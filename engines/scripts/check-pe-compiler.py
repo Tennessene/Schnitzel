@@ -8,7 +8,10 @@
 # This file is part of Schnitzel, licensed under the GNU General Public License v3.0 or later.
 #
 # Usage: check-pe-compiler.py ENGINE_DIR GCC_VERSION
-#   Looks at every file starting with "MZ" in lib/wine/i386-windows and lib/wine/x86_64-windows.
+#        check-pe-compiler.py --dxvk DXVK_DIR GCC_VERSION
+#   Looks at every file starting with "MZ" in lib/wine/i386-windows and lib/wine/x86_64-windows
+#   (with --dxvk: in DXVK's x64 and x32 folders, where every DLL must carry the marker; DXVK is
+#   built with the same GCC first, and compared with CrossOver's GCC 10 build, see the plan).
 #   GCC records "GCC: (GNU) <version>" in each object file it compiles; the check fails if a
 #   file has another GCC version or any Clang marker, if one of the core DLLs below lacks the
 #   expected marker, or if a file imports one of GCC's or MinGW's runtime DLLs (the engine ships
@@ -30,14 +33,19 @@ RUNTIME_DLLS = (b"libgcc_s_", b"libstdc++-6.dll", b"libwinpthread-1.dll", b"libs
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: check-pe-compiler.py ENGINE_DIR GCC_VERSION")
-    root, version = sys.argv[1], sys.argv[2]
+    args = sys.argv[1:]
+    dxvk = bool(args) and args[0] == "--dxvk"
+    if dxvk:
+        args = args[1:]
+    if len(args) != 2:
+        raise SystemExit("usage: check-pe-compiler.py [--dxvk] DIR GCC_VERSION")
+    root, version = args
+    folders = ([("x64", os.path.join(root, "x64")), ("x32", os.path.join(root, "x32"))] if dxvk else
+               [(arch, os.path.join(root, "lib", "wine", arch)) for arch in ("i386-windows", "x86_64-windows")])
     expected = f"GCC: (GNU) {version}".encode()
     marker = re.compile(rb"GCC: \([^)]*\) [0-9][0-9.]*")
     problems, checked, unmarked = [], 0, []
-    for arch in ("i386-windows", "x86_64-windows"):
-        folder = os.path.join(root, "lib", "wine", arch)
+    for arch, folder in folders:
         if not os.path.isdir(folder):
             problems.append(f"{arch}: folder missing")
             continue
@@ -56,7 +64,7 @@ def main():
             if others:
                 problems.append(f"{rel}: built with {', '.join(others)}")
             if expected not in markers:
-                if name.lower() in NO_CODE and not markers and name.lower() not in CORE:
+                if not dxvk and name.lower() in NO_CODE and not markers and name.lower() not in CORE:
                     unmarked.append(rel)
                 else:
                     problems.append(f"{rel}: no '{expected.decode()}' marker")

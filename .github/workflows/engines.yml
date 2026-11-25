@@ -420,9 +420,66 @@ jobs:
         if: always()
         run: df -h . | tail -1
 
+  # CodeWeavers' DXVK 1.10.3 (M6), with the same MinGW-w64 GCC as Wine. It doesn't need Wine,
+  # so it builds alongside it; the package job packs it next to the engine.
+  dxvk:
+    name: DXVK (M6)
+    needs: [config, mingw-gcc, inputs]
+    runs-on: ${{ needs.config.outputs.build-runner }}
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rosetta 2
+        if: runner.arch == 'ARM64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+      - id: key
+        run: echo "key=engine-dxvk-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-dxvk.sh', 'engines/scripts/check-pe-compiler.py') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the built DXVK
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/dxvk
+          key: ${{ steps.key.outputs.key }}
+      - name: Restore the inputs cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/.cache/inputs
+          key: engine-inputs-${{ hashFiles('engines/inputs.json') }}
+          fail-on-cache-miss: true
+      - name: Restore the 32-bit toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/mingw-gcc-i686
+          key: engine-${{ needs.config.outputs.toolchain-key }}-i686-${{ needs.config.outputs.build-runner }}
+          fail-on-cache-miss: true
+      - name: Restore the 64-bit toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/mingw-gcc-x86_64
+          key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
+          fail-on-cache-miss: true
+      - name: Build DXVK, then check its compiler
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ${{ needs.config.outputs.run }} engines/scripts/build-dxvk.sh engines/.cache/inputs engines/build
+      - name: Keep the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dxvk-logs
+          path: |
+            engines/build/work-dxvk/*.log
+            engines/build/work-dxvk/build-*/meson-logs/*.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
   package:
     name: Package and check the engine (M4)
-    needs: [config, mingw-gcc, unix-libs, moltenvk, wine]
+    needs: [config, mingw-gcc, unix-libs, moltenvk, wine, dxvk]
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 60
     outputs:
@@ -488,6 +545,14 @@ jobs:
           fail-on-cache-miss: true
       - name: Package, then check the package
         run: ${{ needs.config.outputs.run }} engines/scripts/package-engine.sh engines/.cache/inputs engines/build "${{ steps.version.outputs.version }}"
+      - name: Restore the built DXVK
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/dxvk
+          key: ${{ needs.dxvk.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Package DXVK
+        run: engines/scripts/package-dxvk.sh engines/build "${{ steps.version.outputs.version }}"
       - name: Keep the engine archive
         # A single archive file, so the artifact keeps symlinks and permissions inside it.
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -578,6 +643,7 @@ jobs:
           python3 engines/scripts/fetch.py --dest engines/.cache/inputs --milestone M4
           mkdir release
           cp "engine/schnitzel-engine-$VERSION.tar.xz" release/
+          cp "engine/schnitzel-dxvk-$VERSION.tar.xz" release/
           # Every source the engine was built from (not DXMT, which isn't in the engine).
           python3 -c 'import json; [print(i["file"]) for i in json.load(open("engines/inputs.json"))["inputs"] if i["id"] not in ("dxmt", "dxmt-license")]' \
             | while read -r file; do cp "engines/.cache/inputs/$file" release/; done

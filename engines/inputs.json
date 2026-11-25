@@ -189,6 +189,42 @@
       "license": "MIT",
       "checksumSource": "computed on download",
       "milestone": "M5"
+    },
+    {
+      "id": "glslang",
+      "name": "glslang (compiles DXVK's shaders; build tool only)",
+      "version": "11.1.0",
+      "file": "glslang-11.1.0.tar.gz",
+      "url": "https://github.com/KhronosGroup/glslang/archive/refs/tags/11.1.0.tar.gz",
+      "sha256": "a47f1f9ed17a1f53a074fef20787110ef49522c6de68b218db68d04a81d649c5",
+      "size": 3284512,
+      "license": "BSD-3-Clause and others (tool only; its output, the shaders, is DXVK's)",
+      "checksumSource": "computed on download; two separate downloads matched; the version in CodeWeavers' DXVK build image (Debian 11, dxvk/cxlab/image.docker)",
+      "milestone": "M6"
+    },
+    {
+      "id": "meson",
+      "name": "Meson (DXVK's build system; build tool only)",
+      "version": "1.5.2",
+      "file": "meson-1.5.2.tar.gz",
+      "url": "https://github.com/mesonbuild/meson/releases/download/1.5.2/meson-1.5.2.tar.gz",
+      "sha256": "f955e09ab0d71ef180ae85df65991d58ed8430323de7d77a37e11c9ea630910b",
+      "size": 2265788,
+      "license": "Apache-2.0 (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched",
+      "milestone": "M6"
+    },
+    {
+      "id": "ninja",
+      "name": "Ninja (runs Meson's build; build tool only)",
+      "version": "1.12.1",
+      "file": "ninja-1.12.1.tar.gz",
+      "url": "https://github.com/ninja-build/ninja/archive/refs/tags/v1.12.1.tar.gz",
+      "sha256": "821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a",
+      "size": 240483,
+      "license": "Apache-2.0 (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched",
+      "milestone": "M6"
     }
   ]
 }
