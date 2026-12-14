@@ -67,6 +67,8 @@ mkdir -p "$licenses"
 cp "$wine/COPYING.LIB" "$licenses/Wine-COPYING.LIB"
 cp "$wine/LICENSE" "$licenses/Wine-LICENSE"
 cp "$wine/AUTHORS" "$licenses/Wine-AUTHORS"
+# CodeWeavers' vkd3d (lib/wine/*-windows/libvkd3d*.dll, LGPL-2.1-or-later), from build-vkd3d.sh.
+cp "$wine/COPYING.vkd3d" "$licenses/vkd3d-COPYING"
 cp "$deps/licenses/"* "$licenses/"
 cp "$moltenvk/licenses/"* "$licenses/"
 # Wine's Windows-side modules are built with MinGW-w64 GCC and contain parts of its runtime

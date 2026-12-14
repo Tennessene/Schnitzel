@@ -225,6 +225,18 @@
       "license": "Apache-2.0 (tool only)",
       "checksumSource": "computed on download; two separate downloads matched",
       "milestone": "M6"
+    },
+    {
+      "id": "vulkan-headers",
+      "name": "Vulkan-Headers (headers for building vkd3d)",
+      "version": "fc6c06ac529e4b4b6e34c17cc650a8f62dee2eb0",
+      "file": "Vulkan-Headers-fc6c06ac.tar.gz",
+      "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/fc6c06ac529e4b4b6e34c17cc650a8f62dee2eb0.tar.gz",
+      "sha256": "6784d0df61144e5e08e16bfa110e1d287c2a0e3d41ef6a394cfef4b8f03da4c3",
+      "size": 2284566,
+      "license": "Apache-2.0 OR MIT (headers only)",
+      "checksumSource": "computed on download; two separate downloads matched; the revision CodeWeavers' MoltenVK pins (moltenvk/ExternalRevisions/Vulkan-Headers_repo_revision, VK_HEADER_VERSION 290)",
+      "milestone": "M6"
     }
   ]
 }

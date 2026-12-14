@@ -310,7 +310,7 @@ jobs:
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
         # Wine is built against the libraries and MoltenVK, so their scripts are part of its key.
-        run: echo "key=engine-wine-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=engine-wine-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built Wine
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -361,13 +361,14 @@ jobs:
           path: engines/build/mingw-gcc-x86_64
           key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
           fail-on-cache-miss: true
-      - name: Install bison, flex and ccache
-        # Natively: Homebrew doesn't run under Rosetta on Apple Silicon.
+      - name: Install bison, flex, ccache and autotools
+        # Natively: Homebrew doesn't run under Rosetta on Apple Silicon. Autotools are for
+        # vkd3d, whose snapshot in the drop has no generated configure script.
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: brew list bison flex ccache > /dev/null 2>&1 || brew install bison flex ccache
+        run: brew list bison flex ccache autoconf automake libtool > /dev/null 2>&1 || brew install bison flex ccache autoconf automake libtool
       # ccache keeps compiled files between runs, so changing one Wine patch recompiles only
       # what it touches instead of all of Wine (about 1 h 45 min with GCC). Its cache is per
       # runner and toolchain; each run saves a new one and deletes the older ones.
@@ -378,6 +379,10 @@ jobs:
           path: engines/.cache/ccache
           key: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ github.run_id }}
           restore-keys: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-
+      - name: Build vkd3d
+        # CodeWeavers' vkd3d, which Wine then links instead of its bundled copy (M6).
+        if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
+        run: ${{ needs.config.outputs.run }} engines/scripts/build-vkd3d.sh engines/.cache/inputs engines/build
       - name: Build Wine
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         env:
@@ -414,6 +419,7 @@ jobs:
             engines/build/work-wine/*.log
             engines/build/work-wine/build/config.log
             engines/build/work-wine/build/include/config.h
+            engines/build/work-vkd3d/*.log
           retention-days: 7
           if-no-files-found: ignore
       - name: Disk space

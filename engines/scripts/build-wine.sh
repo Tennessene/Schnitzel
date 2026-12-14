@@ -5,8 +5,9 @@
 # This file is part of Schnitzel, licensed under the GNU General Public License v3.0 or later.
 #
 # Usage: engines/scripts/build-wine.sh INPUTS_DIR OUTPUT_DIR
-#   Needs OUTPUT_DIR/deps from build-unix-libs.sh, OUTPUT_DIR/moltenvk from build-moltenvk.sh
-#   and OUTPUT_DIR/mingw-gcc-{i686,x86_64} from build-toolchain.sh.
+#   Needs OUTPUT_DIR/deps from build-unix-libs.sh, OUTPUT_DIR/moltenvk from build-moltenvk.sh,
+#   OUTPUT_DIR/mingw-gcc-{i686,x86_64} from build-toolchain.sh and OUTPUT_DIR/vkd3d from
+#   build-vkd3d.sh (CodeWeavers' vkd3d, linked instead of Wine's bundled copy, as in CrossOver).
 #   Installs Wine into OUTPUT_DIR/wine (bin/, lib/wine/, share/wine/).
 #
 # A WoW64 build (64-bit and 32-bit Windows programs, 64-bit unix side) with MinGW-w64 GCC
@@ -98,6 +99,19 @@ for patch in "${patches[@]}"; do
     echo "ok      $(basename "$patch")"
 done
 
+step "vkd3d"
+# Wine links an external vkd3d with VKD3D_PE_CFLAGS and VKD3D_PE_LIBS, the same flags for both
+# architectures. GCC ignores LIBRARY_PATH when cross-compiling, so each architecture's import
+# libraries go into its own MinGW toolchain's library folder (the build's copy of it).
+vkd3d="$output/vkd3d"
+for pair in "x86_64-windows:$output/mingw-gcc-x86_64/x86_64-w64-mingw32/lib" "i386-windows:$output/mingw-gcc-i686/i686-w64-mingw32/lib"; do
+    arch="${pair%%:*}" libdir="${pair#*:}"
+    [[ -f "$vkd3d/$arch/lib/libvkd3d.dll.a" ]] || { echo "error: $vkd3d/$arch is missing; run build-vkd3d.sh first" >&2; exit 1; }
+    [[ -d "$libdir" ]] || { echo "error: $libdir is missing" >&2; exit 1; }
+    cp "$vkd3d/$arch/lib/"libvkd3d*.dll.a "$libdir/"
+done
+cat "$vkd3d/BUILDINFO.txt"
+
 step "Configure"
 mkdir -p "$work/build"
 cd "$work/build"
@@ -111,6 +125,7 @@ configure_args=(
     --without-gssapi --without-gstreamer --without-krb5 --without-netapi --without-sane
     --without-udev --without-usb --without-v4l2
     i386_CC="$cc_wrap$gcc32" x86_64_CC="$cc_wrap$gcc64"
+    VKD3D_PE_CFLAGS="-I$vkd3d/include" VKD3D_PE_LIBS="-lvkd3d -lvkd3d-shader -lvkd3d-utils"
 )
 "$work/source/configure" --prefix="$install" "${configure_args[@]}" 2>&1 | tee "$work/configure.log"
 
@@ -142,6 +157,9 @@ for pair in "i386_CC:$cc_wrap$gcc32" "x86_64_CC:$cc_wrap$gcc64"; do
     grep -qx "${pair%%:*} = ${pair#*:}" "$work/build/Makefile" \
         || { echo "error: configure didn't take ${pair#*:} as ${pair%%:*}: $(grep "^${pair%%:*} " "$work/build/Makefile")" >&2; missing=1; }
 done
+# And the external vkd3d, not the bundled one.
+grep -q "^VKD3D_PE_LIBS = -lvkd3d -lvkd3d-shader -lvkd3d-utils" "$work/build/Makefile" \
+    || { echo "error: configure didn't take the external vkd3d: $(grep "^VKD3D_PE_LIBS" "$work/build/Makefile")" >&2; missing=1; }
 [[ $missing == 0 ]] || { grep -iE "won't be supported|not found" "$work/configure.log" >&2 || true; exit 1; }
 
 step "Build (this is the long part)"
@@ -161,6 +179,13 @@ cp "$work/patches.txt" "$install/patches.txt"
 for arch in i386-windows x86_64-windows x86_64-unix; do
     [[ -d "$install/lib/wine/$arch" ]] || { echo "error: lib/wine/$arch wasn't installed" >&2; exit 1; }
 done
+# vkd3d's DLLs next to Wine's, where CrossOver has them; wined3d.dll must import them.
+for arch in i386-windows x86_64-windows; do
+    cp "$vkd3d/$arch/bin/"libvkd3d*.dll "$install/lib/wine/$arch/"
+    objdump -p "$install/lib/wine/$arch/wined3d.dll" | grep -q "DLL Name: libvkd3d-1.dll" \
+        || { echo "error: $arch/wined3d.dll doesn't import libvkd3d-1.dll" >&2; exit 1; }
+done
+cp "$vkd3d/COPYING" "$install/COPYING.vkd3d"
 summary "- Wine: $(cat "$work/source/VERSION") (CodeWeavers' copy), built in $(( ($(date +%s) - start) / 60 )) minutes"
 cd "$output"
 rm -rf "$work"
