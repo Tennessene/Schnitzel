@@ -59,7 +59,7 @@ version="$(sed -n "s/^project('dxvk'.* version : '\(v[^']*\)'.*/\1/p" "$work/sou
 [[ "$version" == v1.10.* ]] || { echo "error: expected DXVK 1.10, found '$version'" >&2; exit 1; }
 echo "DXVK $version"
 
-# cross_file ARCH CPU COMPILER: a Meson cross file naming the pinned compiler by full path,
+# cross_file ARCH CPU COMPILER NOPTHREAD_DIR: a Meson cross file naming the pinned compiler by full path,
 # so no other MinGW in PATH can be picked up.
 cross_file() {
     local bin="${3%-gcc}"
@@ -79,6 +79,12 @@ needs_exe_wrapper = true
 # sources rely on that (CodeWeavers build it with GCC 10). Including it first changes nothing
 # else; DXVK 2.x added the includes itself.
 cpp_args = ['-include', 'cstdint']
+# Meson's dependency('threads') adds -pthread, so GCC asks for libpthread. The pinned toolchain
+# uses Windows threads (like CodeWeavers' "10-win32" compiler) and has no winpthreads; DXVK
+# 1.10 uses its own Windows thread wrapper and needs no pthread code (CrossOver's DXVK has
+# none). An empty libpthread.a satisfies the flag; a real pthread use would fail to link.
+c_link_args = ['-L$4']
+cpp_link_args = ['-L$4']
 
 [host_machine]
 system = 'windows'
@@ -91,7 +97,11 @@ EOF
 # build ARCH CPU COMPILER WINE_DIR
 build() {
     step "DXVK for $4"
-    cross_file "$1" "$2" "$3" > "$work/cross-$1.txt"
+    local nopthread="$work/nopthread-$1"
+    mkdir -p "$nopthread"
+    rm -f "$nopthread/libpthread.a"
+    "${3%-gcc}-ar" rcs "$nopthread/libpthread.a"
+    cross_file "$1" "$2" "$3" "$nopthread" > "$work/cross-$1.txt"
     "$3" --version | awk 'NR==1'
     # The options of CodeWeavers' package-release.sh (release, stripped, no tests). The Mac
     # flags from common.sh are for Mac code only; Meson would pass them to the Windows compiler.
@@ -109,6 +119,14 @@ build x86_64 x86_64 "$gcc64" x64
 build x86 i686 "$gcc32" x32
 
 step "Check"
+for dll in "$install"/x64/*.dll "$install"/x32/*.dll; do
+    imports="$(objdump -p "$dll" | awk '/DLL Name/ {print $3}' | tr '\n' ' ')"
+    echo "$(basename "$(dirname "$dll")")/$(basename "$dll"): $imports"
+    if grep -qiE "pthread|libgcc|libstdc" <<< "$imports"; then
+        echo "error: $(basename "$dll") imports a GCC or pthread runtime DLL" >&2
+        exit 1
+    fi
+done
 expected="d3d10.dll d3d10_1.dll d3d10core.dll d3d11.dll d3d9.dll dxgi.dll"
 for arch in x64 x32; do
     found="$(cd "$install/$arch" && ls *.dll | sort | tr '\n' ' ' | sed 's/ $//')"
