@@ -1,0 +1,51 @@
+# Keeps the engine build's GitHub Actions caches alive (see SCHNITZEL_PLAN.md, "CI caches").
+#
+# This file is part of Schnitzel, licensed under the GNU General Public License v3.0 or later.
+#
+# GitHub deletes a cache nobody used for 7 days, and a full engine build without its caches
+# takes about 3 hours. Every 4 days this starts the engine workflow's touch-caches mode, which
+# only looks up each cache a build uses (same keys, paths and runner), so each counts as used.
+# It builds nothing, saves nothing and changes nothing in the repository.
+#
+# Scheduled workflows only run from the default branch (main), and a run can only use caches
+# of its own branch and of main. So this file lives on main and starts the touch run on the
+# branch whose caches matter: own-engine-builds until that is merged, then main. Change the
+# target with the repository variable CACHE_KEEPALIVE_REF (Settings > Secrets and variables >
+# Actions > Variables), or per run with the "ref" field when starting it by hand.
+#
+# Turn it off: Actions > "Keep caches alive" > "..." > Disable workflow (or delete this file).
+# It becomes optional once the repository's cache retention is raised above 7 days.
+
+name: Keep caches alive
+
+on:
+  schedule:
+    # 06:17 UTC on days 1, 5, 9, ... of each month: at most 4 days apart.
+    - cron: "17 6 */4 * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch whose caches to touch (empty: CACHE_KEEPALIVE_REF, or own-engine-builds)"
+        type: string
+        default: ""
+
+# Nothing by default; the one job gets only what starting another workflow needs.
+permissions: {}
+
+jobs:
+  touch:
+    name: Start the touch-caches run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # create a workflow_dispatch event for engines.yml
+    steps:
+      - name: Start engines.yml in touch-caches mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref || vars.CACHE_KEEPALIVE_REF || 'own-engine-builds' }}
+        run: |
+          set -euo pipefail
+          gh workflow run engines.yml --repo "$GITHUB_REPOSITORY" --ref "$REF" -f touch-caches=true
+          echo "Started engines.yml (touch-caches) on $REF:" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/engines.yml?query=branch%3A$REF" | tee -a "$GITHUB_STEP_SUMMARY"
