@@ -554,6 +554,15 @@ jobs:
       - name: Build DXVK, then check its compiler
         if: steps.cache.outputs.cache-hit != 'true'
         run: ${{ needs.config.outputs.run }} engines/scripts/build-dxvk.sh engines/.cache/inputs engines/build
+      # The DLLs on their own, so DXVK can be tested (compared with CrossOver's, see the plan's
+      # M6) before the whole engine is built. Releases use package-dxvk.sh's archive instead.
+      - name: Keep the built DXVK for testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dxvk-build
+          path: engines/build/dxvk
+          retention-days: 7
+          if-no-files-found: error
       - name: Keep the logs of a failed build
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
