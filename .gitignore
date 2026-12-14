@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 engines/.cache/
 engines/build/
+
+# Local note for switching Claude Code sessions on Anston's Mac; never committed (see SCHNITZEL_PLAN.md).
+docs/HANDOFF.md
