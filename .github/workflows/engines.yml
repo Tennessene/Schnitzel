@@ -39,6 +39,10 @@ on:
         description: "Only run the checks, on the engine an earlier run built (its run ID); skips every build job"
         type: string
         default: ""
+      touch-caches:
+        description: "Only touch the caches (keep-alive): look up every cache a build uses so GitHub keeps it; builds nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -61,6 +65,13 @@ jobs:
       arm-runner: ${{ steps.labels.outputs.arm-runner }}
       run: ${{ steps.labels.outputs.run }}
       toolchain-key: ${{ steps.toolchain.outputs.key }}
+      inputs-key: ${{ steps.keys.outputs.inputs-key }}
+      unix-libs-key: ${{ steps.keys.outputs.unix-libs-key }}
+      gstreamer-key: ${{ steps.keys.outputs.gstreamer-key }}
+      moltenvk-key: ${{ steps.keys.outputs.moltenvk-key }}
+      wine-key: ${{ steps.wine-key.outputs.wine-key }}
+      dxvk-key: ${{ steps.keys.outputs.dxvk-key }}
+      ccache-prefix: ${{ steps.keys.outputs.ccache-prefix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The MinGW-w64 GCC toolchain only depends on its own pins, build script and GCC patches,
@@ -87,9 +98,23 @@ jobs:
             echo "build-runner=$intel" >> "$GITHUB_OUTPUT"
             echo "run=/bin/bash" >> "$GITHUB_OUTPUT"
           fi
+      # Every cache key in one place: the build jobs and the touch-caches mode read them from
+      # here, so a keep-alive touch hits exactly the entries the builds use.
+      - id: keys
+        run: |
+          echo "inputs-key=engine-inputs-${{ hashFiles('engines/inputs.json') }}" >> "$GITHUB_OUTPUT"
+          echo "unix-libs-key=engine-unix-libs-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "gstreamer-key=engine-gstreamer-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**') }}" >> "$GITHUB_OUTPUT"
+          echo "moltenvk-key=engine-moltenvk-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-moltenvk.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "dxvk-key=engine-dxvk-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-dxvk.sh', 'engines/scripts/check-pe-compiler.py') }}" >> "$GITHUB_OUTPUT"
+          echo "ccache-prefix=engine-ccache-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-" >> "$GITHUB_OUTPUT"
+      # The Wine key includes the GStreamer key, so it's computed after it.
+      - id: wine-key
+        run: echo "wine-key=engine-wine-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}-${{ steps.keys.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
 
   validate:
     name: Check inputs.json and scripts
+    if: ${{ !inputs.touch-caches }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,7 +126,8 @@ jobs:
   inputs:
     name: Fetch and verify inputs
     needs: [config, validate]
-    if: ${{ !inputs.engine-run }}
+    # Every build job depends on this one, so a touch-caches run builds nothing.
+    if: ${{ !inputs.engine-run && !inputs.touch-caches }}
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 60
     steps:
@@ -226,7 +252,7 @@ jobs:
         if: runner.arch == 'ARM64'
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
-        run: echo "key=engine-unix-libs-${{ needs.config.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=${{ needs.config.outputs.unix-libs-key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built libraries
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -271,7 +297,7 @@ jobs:
         if: runner.arch == 'ARM64'
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
-        run: echo "key=engine-gstreamer-${{ needs.config.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=${{ needs.config.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built GStreamer
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -319,7 +345,7 @@ jobs:
         if: runner.arch == 'ARM64'
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
-        run: echo "key=engine-moltenvk-${{ needs.config.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-moltenvk.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=${{ needs.config.outputs.moltenvk-key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built MoltenVK
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -359,7 +385,7 @@ jobs:
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
         # Wine is built against the libraries and MoltenVK, so their scripts are part of its key.
-        run: echo "key=engine-wine-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}-${{ needs.gstreamer.outputs.key }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=${{ needs.config.outputs.wine-key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built Wine
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -497,7 +523,7 @@ jobs:
         if: runner.arch == 'ARM64'
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
-        run: echo "key=engine-dxvk-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-dxvk.sh', 'engines/scripts/check-pe-compiler.py') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=${{ needs.config.outputs.dxvk-key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built DXVK
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -682,6 +708,93 @@ jobs:
   # prefix checks passed.
   # The release is a draft: Anston downloads it, installs it with Install from file in Schnitzel,
   # tests it, and only then publishes it by hand. Only this job may write to the repository.
+
+  # Keep-alive (started by keep-caches.yml on main, or by hand): GitHub deletes a cache nobody
+  # used for 7 days, and looking a cache up counts as a use. Same keys (from config), paths and
+  # runner as the build jobs; lookup-only, so nothing is downloaded, built or saved.
+  touch-caches:
+    name: Touch the caches (keep-alive)
+    if: ${{ inputs.touch-caches }}
+    needs: [config]
+    runs-on: ${{ needs.config.outputs.build-runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Touch the CrossOver source drop and other inputs
+        id: inputs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/.cache/inputs
+          key: ${{ needs.config.outputs.inputs-key }}
+          lookup-only: true
+      - name: Touch the 32-bit toolchain
+        id: gcc-i686
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/mingw-gcc-i686
+          key: engine-${{ needs.config.outputs.toolchain-key }}-i686-${{ needs.config.outputs.build-runner }}
+          lookup-only: true
+      - name: Touch the 64-bit toolchain
+        id: gcc-x86_64
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/mingw-gcc-x86_64
+          key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
+          lookup-only: true
+      - name: Touch the unix libraries
+        id: unix-libs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/deps
+          key: ${{ needs.config.outputs.unix-libs-key }}
+          lookup-only: true
+      - name: Touch the GLib and GStreamer
+        id: gstreamer
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/gstreamer
+          key: ${{ needs.config.outputs.gstreamer-key }}
+          lookup-only: true
+      - name: Touch the MoltenVK
+        id: moltenvk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/moltenvk
+          key: ${{ needs.config.outputs.moltenvk-key }}
+          lookup-only: true
+      - name: Touch the Wine
+        id: wine
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/wine
+          key: ${{ needs.config.outputs.wine-key }}
+          lookup-only: true
+      - name: Touch the DXVK
+        id: dxvk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/dxvk
+          key: ${{ needs.config.outputs.dxvk-key }}
+          lookup-only: true
+      - name: Touch the ccache (the newest one; there is at most one per runner and toolchain)
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/.cache/ccache
+          key: ${{ needs.config.outputs.ccache-prefix }}touch
+          restore-keys: ${{ needs.config.outputs.ccache-prefix }}
+          lookup-only: true
+      - name: Report
+        run: |
+          echo "CrossOver source drop and other inputs: ${{ steps.inputs.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "32-bit toolchain: ${{ steps.gcc-i686.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "64-bit toolchain: ${{ steps.gcc-x86_64.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "unix libraries: ${{ steps.unix-libs.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "GLib and GStreamer: ${{ steps.gstreamer.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "MoltenVK: ${{ steps.moltenvk.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Wine: ${{ steps.wine.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "DXVK: ${{ steps.dxvk.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "ccache: ${{ steps.ccache.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   release:
     name: Draft release (M5)
     if: inputs.release
