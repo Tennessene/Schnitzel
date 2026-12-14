@@ -15,13 +15,17 @@
 #   GCC records "GCC: (GNU) <version>" in each object file it compiles; the check fails if a
 #   file has another GCC version or any Clang marker, if one of the core DLLs below lacks the
 #   expected marker, or if a file imports one of GCC's or MinGW's runtime DLLs (the engine ships
-#   none; libgcc must be linked in statically). Every other file must carry the marker too,
+#   none; libgcc must be linked in statically). Imports are read from the import and delay-import
+#   tables, not by searching the file: GCC's 32-bit startup code (crtbegin.o, DWARF-2 exceptions)
+#   contains the text "libgcc_s_dw2-1.dll" because it checks whether that DLL is already loaded
+#   and otherwise uses the linked-in copy, which isn't a dependency. Every other file must carry the marker too,
 #   except the few in NO_CODE: type libraries, resource-only and forwarding modules with no
 #   compiled C code (the same ones CrossOver 26.3's Wine has without a marker). Clang builds
 #   often carry no marker at all, so "no marker" is only accepted for those names.
 
 import os
 import re
+import struct
 import sys
 
 CORE = ("ntdll.dll", "kernelbase.dll", "kernel32.dll", "user32.dll", "win32u.dll", "gdi32.dll",
@@ -29,7 +33,60 @@ CORE = ("ntdll.dll", "kernelbase.dll", "kernel32.dll", "user32.dll", "win32u.dll
 NO_CODE = {"activeds.tlb", "apisetschema.dll", "icmp.dll", "light.msstyles", "lz32.dll", "mferror.dll",
            "mshtml.tlb", "msimsg.dll", "normaliz.dll", "security.dll", "sfc.dll", "shdoclc.dll",
            "stdole2.tlb", "stdole32.tlb", "tzres.dll", "usp10.dll", "wmi.dll"}
-RUNTIME_DLLS = (b"libgcc_s_", b"libstdc++-6.dll", b"libwinpthread-1.dll", b"libssp-0.dll")
+RUNTIME_DLLS = ("libgcc_s_", "libstdc++-6.dll", "libwinpthread-1.dll", "libssp-0.dll")
+
+
+def pe_imports(data):
+    """The DLL names in a PE file's import and delay-import tables (lowercase), or None if the
+    headers can't be read."""
+    try:
+        pe = struct.unpack_from("<I", data, 0x3C)[0]
+        if data[pe:pe + 4] != b"PE\0\0":
+            return None
+        sections_count, optional_size = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+        opt = pe + 24
+        magic = struct.unpack_from("<H", data, opt)[0]
+        if magic == 0x10B:
+            image_base, dirs_count, dirs = struct.unpack_from("<I", data, opt + 28)[0], struct.unpack_from("<I", data, opt + 92)[0], opt + 96
+        elif magic == 0x20B:
+            image_base, dirs_count, dirs = struct.unpack_from("<Q", data, opt + 24)[0], struct.unpack_from("<I", data, opt + 108)[0], opt + 112
+        else:
+            return None
+        sections = []
+        for i in range(sections_count):
+            vsize, va, raw_size, raw_offset = struct.unpack_from("<IIII", data, opt + optional_size + 40 * i + 8)
+            sections.append((va, max(vsize, raw_size), raw_offset))
+
+        def offset(rva):
+            for va, size, raw_offset in sections:
+                if va <= rva < va + size:
+                    return raw_offset + rva - va
+            raise ValueError(f"RVA {rva:#x} outside every section")
+
+        def name_at(rva):
+            start = offset(rva)
+            return data[start:data.index(b"\0", start)].decode("ascii", "replace").lower()
+
+        def directory(index):
+            return struct.unpack_from("<II", data, dirs + 8 * index) if index < dirs_count else (0, 0)
+
+        names = []
+        rva, size = directory(1)  # imports: 20-byte descriptors, the name's RVA at offset 12
+        if rva and size:
+            at = offset(rva)
+            while any(data[at:at + 20]):
+                names.append(name_at(struct.unpack_from("<I", data, at + 12)[0]))
+                at += 20
+        rva, size = directory(13)  # delay imports: 32-byte descriptors, attributes then the name
+        if rva and size:
+            at = offset(rva)
+            while any(data[at:at + 32]):
+                attributes, name = struct.unpack_from("<II", data, at)
+                names.append(name_at(name if attributes & 1 else name - image_base))
+                at += 32
+        return names
+    except (struct.error, ValueError):
+        return None
 
 
 def main():
@@ -70,9 +127,13 @@ def main():
                     problems.append(f"{rel}: no '{expected.decode()}' marker")
             if b"clang version" in data or b"Apple clang" in data:
                 problems.append(f"{rel}: contains a Clang marker")
-            for dll in RUNTIME_DLLS:
-                if dll in data:
-                    problems.append(f"{rel}: depends on {dll.decode()}…")
+            imports = pe_imports(data)
+            if imports is None:
+                problems.append(f"{rel}: its import table can't be read")
+            else:
+                for dll in imports:
+                    if dll.startswith(RUNTIME_DLLS):
+                        problems.append(f"{rel}: imports {dll}")
     for p in problems[:60]:
         print(f"error: {p}", file=sys.stderr)
     if len(problems) > 60:
