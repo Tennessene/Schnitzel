@@ -131,7 +131,7 @@ for dll in "$install"/x64/*.dll "$install"/x32/*.dll; do
 done
 expected="d3d10.dll d3d10_1.dll d3d10core.dll d3d11.dll d3d9.dll dxgi.dll"
 for arch in x64 x32; do
-    found="$(cd "$install/$arch" && ls *.dll | sort | tr '\n' ' ' | sed 's/ $//')"
+    found="$(cd "$install/$arch" && ls *.dll | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
     [[ "$found" == "$expected" ]] || { echo "error: $arch has '$found', expected '$expected'" >&2; exit 1; }
 done
 {
