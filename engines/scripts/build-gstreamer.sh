@@ -44,9 +44,15 @@ configure_common=(--prefix="$prefix" --host=x86_64-apple-darwin --build=x86_64-a
 meson_common=(--prefix "$prefix" --libdir lib --buildtype release --wrap-mode nodownload
               -Ddefault_library=shared -Db_ndebug=if-release)
 
-# tool_dir NAME: the bin folder of Homebrew's keg-only NAME (as in build-wine.sh).
+# tool_dir NAME: the bin folder of NAME (as in build-wine.sh): build-tools.sh's in CI,
+# otherwise Homebrew's keg-only one.
 tool_dir() {
     local prefix
+    if [[ -n "${SCHNITZEL_BUILD_TOOLS:-}" ]]; then  # build-tools.sh's pinned tools (CI)
+        [[ -x "$SCHNITZEL_BUILD_TOOLS/bin/$1" ]] && { echo "$SCHNITZEL_BUILD_TOOLS/bin"; return; }
+        echo "error: $1 isn't in SCHNITZEL_BUILD_TOOLS ($SCHNITZEL_BUILD_TOOLS); run build-tools.sh" >&2
+        return 1
+    fi
     for prefix in /usr/local /opt/homebrew; do
         [[ -x "$prefix/opt/$1/bin/$1" ]] && { echo "$prefix/opt/$1/bin"; return; }
     done
@@ -54,6 +60,7 @@ tool_dir() {
     return 1
 }
 export PATH="$(tool_dir bison):$(tool_dir flex):$PATH"
+echo "bison: $(command -v bison) ($(bison --version | awk 'NR==1 {print $NF}')), flex: $(command -v flex) ($(flex --version | awk '{print $NF}'))"
 
 step "Ninja and Meson"
 build_meson_tools "$inputs" "$work"

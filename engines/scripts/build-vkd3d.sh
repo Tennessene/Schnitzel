@@ -37,9 +37,15 @@ for compiler in "$gcc64" "$gcc32"; do
     [[ -x "$compiler" ]] || { echo "error: $compiler is missing; run build-toolchain.sh first" >&2; exit 1; }
 done
 
-# tool_dir NAME: the bin folder of Homebrew's keg-only NAME (as in build-wine.sh).
+# tool_dir NAME: the bin folder of NAME (as in build-wine.sh). In CI that is build-tools.sh's
+# folder, which holds Autoconf, Automake and Libtool too.
 tool_dir() {
     local prefix
+    if [[ -n "${SCHNITZEL_BUILD_TOOLS:-}" ]]; then  # build-tools.sh's pinned tools (CI)
+        [[ -x "$SCHNITZEL_BUILD_TOOLS/bin/$1" ]] && { echo "$SCHNITZEL_BUILD_TOOLS/bin"; return; }
+        echo "error: $1 isn't in SCHNITZEL_BUILD_TOOLS ($SCHNITZEL_BUILD_TOOLS); run build-tools.sh" >&2
+        return 1
+    fi
     for prefix in /usr/local /opt/homebrew; do
         [[ -x "$prefix/opt/$1/bin/$1" ]] && { echo "$prefix/opt/$1/bin"; return; }
     done
@@ -47,6 +53,7 @@ tool_dir() {
     return 1
 }
 export PATH="$(tool_dir bison):$(tool_dir flex):$PATH"
+echo "bison: $(command -v bison) ($(bison --version | awk 'NR==1 {print $NF}')), flex: $(command -v flex) ($(flex --version | awk '{print $NF}'))"
 for tool in autoreconf automake perl; do
     command -v "$tool" > /dev/null || { echo "error: $tool is missing" >&2; exit 1; }
 done

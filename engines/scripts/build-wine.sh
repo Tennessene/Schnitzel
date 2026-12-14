@@ -43,8 +43,14 @@ done
 # Wine needs a newer bison and flex than macOS has; Homebrew's are keg-only. They are looked
 # up by path, not with brew: under Rosetta on Apple Silicon (the fallback build), Homebrew
 # in /opt/homebrew refuses to run, so CI installs them natively before this script.
-tool_dir() {  # tool_dir NAME: the bin folder of Homebrew's keg-only NAME
+# SCHNITZEL_BUILD_TOOLS (set in CI) names build-tools.sh's folder, which also holds ccache.
+tool_dir() {  # tool_dir NAME: the bin folder of NAME (build tools, or Homebrew's keg-only)
     local prefix
+    if [[ -n "${SCHNITZEL_BUILD_TOOLS:-}" ]]; then  # build-tools.sh's pinned tools (CI)
+        [[ -x "$SCHNITZEL_BUILD_TOOLS/bin/$1" ]] && { echo "$SCHNITZEL_BUILD_TOOLS/bin"; return; }
+        echo "error: $1 isn't in SCHNITZEL_BUILD_TOOLS ($SCHNITZEL_BUILD_TOOLS); run build-tools.sh" >&2
+        return 1
+    fi
     for prefix in /usr/local /opt/homebrew; do
         [[ -x "$prefix/opt/$1/bin/$1" ]] && { echo "$prefix/opt/$1/bin"; return; }
     done
@@ -60,6 +66,7 @@ flex_dir="$(tool_dir flex)"
 # Mac's; Wine's winebuild finds them by prefix. The compilers are also named explicitly
 # (i386_CC, x86_64_CC below), so no other MinGW in PATH (Homebrew's, say) can be picked up.
 export PATH="$bison_dir:$flex_dir:$output/mingw-gcc-x86_64/bin:$output/mingw-gcc-i686/bin:$PATH"
+echo "bison: $(command -v bison) ($(bison --version | awk 'NR==1 {print $NF}')), flex: $(command -v flex) ($(flex --version | awk '{print $NF}'))"
 export CC=/usr/bin/clang CXX=/usr/bin/clang++
 # SCHNITZEL_CCACHE=1 (CI) puts ccache in front of every compiler, the Mac's and both MinGW
 # GCCs, so a rebuild after a small patch only compiles what changed. ccache returns the same

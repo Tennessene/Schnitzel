@@ -71,6 +71,7 @@ jobs:
       moltenvk-key: ${{ steps.keys.outputs.moltenvk-key }}
       wine-key: ${{ steps.wine-key.outputs.wine-key }}
       dxvk-key: ${{ steps.keys.outputs.dxvk-key }}
+      build-tools-key: ${{ steps.keys.outputs.build-tools-key }}
       ccache-prefix: ${{ steps.keys.outputs.ccache-prefix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,13 +105,14 @@ jobs:
         run: |
           echo "inputs-key=engine-inputs-${{ hashFiles('engines/inputs.json') }}" >> "$GITHUB_OUTPUT"
           echo "unix-libs-key=engine-unix-libs-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "gstreamer-key=engine-gstreamer-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**', 'engines/scripts/meson-tools.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "gstreamer-key=engine-gstreamer-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**', 'engines/scripts/meson-tools.sh', 'engines/build-tools.json') }}" >> "$GITHUB_OUTPUT"
           echo "moltenvk-key=engine-moltenvk-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-moltenvk.sh') }}" >> "$GITHUB_OUTPUT"
           echo "dxvk-key=engine-dxvk-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-dxvk.sh', 'engines/scripts/check-pe-compiler.py', 'engines/scripts/meson-tools.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "build-tools-key=engine-build-tools-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/build-tools.json', 'engines/scripts/common.sh', 'engines/scripts/build-tools.sh') }}" >> "$GITHUB_OUTPUT"
           echo "ccache-prefix=engine-ccache-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-" >> "$GITHUB_OUTPUT"
       # The Wine key includes the GStreamer key, so it's computed after it.
       - id: wine-key
-        run: echo "wine-key=engine-wine-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}-${{ steps.keys.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
+        run: echo "wine-key=engine-wine-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**', 'engines/build-tools.json') }}-${{ steps.keys.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
 
   validate:
     name: Check inputs.json and scripts
@@ -124,10 +126,14 @@ jobs:
         run: python3 -m unittest discover -s engines/tests -v
       # Every pinned input must also be in the sources mirror (engines/mirror.json), so the
       # build still works if an original download disappears or changes.
+      - name: Check build-tools.json
+        run: python3 engines/scripts/fetch.py --inputs engines/build-tools.json --check
       - name: Check the sources mirror
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 engines/scripts/fetch.py --check-mirror
+        run: |
+          python3 engines/scripts/fetch.py --check-mirror
+          python3 engines/scripts/fetch.py --inputs engines/build-tools.json --check-mirror
 
   inputs:
     name: Fetch and verify inputs
@@ -245,6 +251,38 @@ jobs:
   # Each build job caches its output folder, keyed by the hash of everything that goes into
   # it, and skips the build when that cache exists. Folders move between jobs through the
   # cache, not artifacts: upload-artifact drops symlinks and file permissions.
+  # m4, Bison, flex, Autoconf, Automake, Libtool and ccache, pinned in engines/build-tools.json
+  # and built from source instead of installed with Homebrew, which has no prebuilt packages
+  # for Intel Macs and compiled LLVM and Python for ccache (see the plan's "Build tools").
+  # A few minutes once, then restored from the cache by the jobs that use them.
+  build-tools:
+    name: Build tools
+    needs: [config, inputs]
+    runs-on: ${{ needs.config.outputs.build-runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rosetta 2
+        if: runner.arch == 'ARM64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+      - name: Restore the build tools
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/build-tools
+          key: ${{ needs.config.outputs.build-tools-key }}
+      - name: Build the tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ${{ needs.config.outputs.run }} engines/scripts/build-tools.sh engines/.cache/build-tools engines/build
+      - name: Keep the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-tools-logs
+          path: engines/build/work-build-tools/*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
   unix-libs:
     name: Unix libraries (M2)
     needs: [config, inputs]
@@ -292,7 +330,7 @@ jobs:
   # GLib and GStreamer for winegstreamer (game videos, M7), with CrossOver's plugin set.
   gstreamer:
     name: GLib and GStreamer (M7)
-    needs: [config, inputs]
+    needs: [config, inputs, build-tools]
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 120
     outputs:
@@ -317,18 +355,20 @@ jobs:
           path: engines/.cache/inputs
           key: engine-inputs-${{ hashFiles('engines/inputs.json') }}
           fail-on-cache-miss: true
-      - name: Install bison and flex
-        # Natively: Homebrew doesn't run under Rosetta on Apple Silicon.
+      - name: Restore the build tools
         if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: brew list bison flex > /dev/null 2>&1 || brew install bison flex
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/build-tools
+          key: ${{ needs.config.outputs.build-tools-key }}
+          fail-on-cache-miss: true
       # Under a watchdog: on the runner this build hung until the runner itself was lost (runs
       # 49365547255 and 49380308171, no log), while it takes 3 minutes on a Mac. 25 minutes is
       # far more than it needs; the watchdog's log shows what was running (see the plan's M7).
       - name: Build GLib and GStreamer
         if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          SCHNITZEL_BUILD_TOOLS: ${{ github.workspace }}/engines/build/build-tools
         run: >-
           /bin/bash engines/scripts/watchdog.sh 25 engines/build/gstreamer-watchdog.log
           ${{ needs.config.outputs.run }} engines/scripts/build-gstreamer.sh engines/.cache/inputs engines/build
@@ -382,7 +422,7 @@ jobs:
 
   wine:
     name: Wine (M4)
-    needs: [config, mingw-gcc, unix-libs, moltenvk, gstreamer]
+    needs: [config, mingw-gcc, unix-libs, moltenvk, gstreamer, build-tools]
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 340
     permissions:
@@ -455,14 +495,15 @@ jobs:
           path: engines/build/mingw-gcc-x86_64
           key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
           fail-on-cache-miss: true
-      - name: Install bison, flex, ccache and autotools
-        # Natively: Homebrew doesn't run under Rosetta on Apple Silicon. Autotools are for
-        # vkd3d, whose snapshot in the drop has no generated configure script.
+      # Bison, flex and ccache for Wine; Autotools for vkd3d, whose snapshot in the drop has no
+      # generated configure script.
+      - name: Restore the build tools
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: brew list bison flex ccache autoconf automake libtool > /dev/null 2>&1 || brew install bison flex ccache autoconf automake libtool
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/build-tools
+          key: ${{ needs.config.outputs.build-tools-key }}
+          fail-on-cache-miss: true
       # ccache keeps compiled files between runs, so changing one Wine patch recompiles only
       # what it touches instead of all of Wine (about 1 h 45 min with GCC). Its cache is per
       # runner and toolchain; each run saves a new one and deletes the older ones.
@@ -476,10 +517,13 @@ jobs:
       - name: Build vkd3d
         # CodeWeavers' vkd3d, which Wine then links instead of its bundled copy (M6).
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
+        env:
+          SCHNITZEL_BUILD_TOOLS: ${{ github.workspace }}/engines/build/build-tools
         run: ${{ needs.config.outputs.run }} engines/scripts/build-vkd3d.sh engines/.cache/inputs engines/build
       - name: Build Wine
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         env:
+          SCHNITZEL_BUILD_TOOLS: ${{ github.workspace }}/engines/build/build-tools
           SCHNITZEL_CCACHE: "1"
           CCACHE_DIR: ${{ github.workspace }}/engines/.cache/ccache
           CCACHE_MAXSIZE: 3G
@@ -760,6 +804,12 @@ jobs:
         with:
           path: engines/build/mingw-gcc-x86_64
           key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
+          lookup-only: true
+      - name: Touch the build tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/build-tools
+          key: ${{ needs.config.outputs.build-tools-key }}
           lookup-only: true
       - name: Touch the unix libraries
         id: unix-libs
