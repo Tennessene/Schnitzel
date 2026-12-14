@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "about": "Where fetch.py falls back to when an input's own URL fails or no longer matches its pin: a release of a separate repository holding every pinned file under its pinned name (see SCHNITZEL_PLAN.md, 'Sources mirror'). The SHA-256 pin is checked either way. Kept out of inputs.json so changing it doesn't change any cache key.",
+  "repository": "Tennessene/schnitzel-sources",
+  "release": "sources"
+}

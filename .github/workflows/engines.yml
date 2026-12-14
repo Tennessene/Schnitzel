@@ -122,6 +122,12 @@ jobs:
         run: python3 engines/scripts/fetch.py --check --summary "$GITHUB_STEP_SUMMARY"
       - name: Test the fetch script
         run: python3 -m unittest discover -s engines/tests -v
+      # Every pinned input must also be in the sources mirror (engines/mirror.json), so the
+      # build still works if an original download disappears or changes.
+      - name: Check the sources mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 engines/scripts/fetch.py --check-mirror
 
   inputs:
     name: Fetch and verify inputs

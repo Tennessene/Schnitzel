@@ -120,6 +120,69 @@ class DownloadTests(unittest.TestCase):
         self.assertIn("couldn't download", str(caught.exception))
 
 
+class MirrorTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.source = self.folder / "source.bin"
+        self.source.write_bytes(b"schnitzel" * 1000)
+        self.mirrored = self.folder / "mirror" / "source.bin.out"
+        self.mirrored.parent.mkdir()
+        self.mirrored.write_bytes(self.source.read_bytes())
+        self.dest = self.folder / "dest"
+        self.dest.mkdir()
+        self.log = []
+        self.real_mirror_url = fetch.mirror_url
+        fetch.mirror_url = lambda mirror, entry: (self.folder / "mirror" / entry["file"]).as_uri()
+
+    def tearDown(self):
+        fetch.mirror_url = self.real_mirror_url
+
+    def fetch(self, entry):
+        return fetch.download(entry, self.dest, retries=1, log=self.log.append, allow_insecure=True,
+                              mirror={"repository": "o/r", "release": "sources"})
+
+    def test_falls_back_when_the_original_is_gone(self):
+        entry = entry_for(self.source, url=(self.folder / "gone.bin").as_uri())
+        path = self.fetch(entry)
+        self.assertEqual(path.read_bytes(), self.source.read_bytes())
+        self.assertIn("from the mirror", self.log[-1])
+
+    def test_falls_back_when_the_original_changed(self):
+        changed = self.folder / "changed.bin"
+        changed.write_bytes(b"different bytes")
+        path = self.fetch(entry_for(self.source, url=changed.as_uri()))
+        self.assertEqual(path.read_bytes(), self.source.read_bytes())
+        self.assertTrue(any("trying the sources mirror" in line for line in self.log))
+
+    def test_uses_the_original_when_it_works(self):
+        self.mirrored.unlink()
+        self.fetch(entry_for(self.source))
+        self.assertNotIn("mirror", self.log[-1])
+
+    def test_a_mirror_copy_must_match_the_pin_too(self):
+        self.mirrored.write_bytes(b"tampered")
+        entry = entry_for(self.source, url=(self.folder / "gone.bin").as_uri())
+        with self.assertRaises(fetch.InputError) as caught:
+            self.fetch(entry)
+        self.assertIn("couldn't download", str(caught.exception))
+        self.assertIn("doesn't match its pin", str(caught.exception))
+        self.assertEqual(list(self.dest.iterdir()), [])
+
+    def test_check_mirror(self):
+        entry = entry_for(self.source)
+        good = {"name": entry["file"], "size": entry["size"], "digest": "sha256:" + entry["sha256"]}
+        self.assertEqual(fetch.check_mirror([entry], {"assets": [good]}), [])
+        self.assertIn("isn't in the mirror", fetch.check_mirror([entry], {"assets": []})[0])
+        bad = dict(good, digest="sha256:" + "0" * 64)
+        self.assertIn("doesn't match its pin", fetch.check_mirror([entry], {"assets": [bad]})[0])
+        self.assertIn("published", fetch.check_mirror([entry], {"draft": True, "assets": [good]})[0])
+
+    def test_the_real_mirror_file_is_valid(self):
+        mirror = fetch.load_mirror(INPUTS.parent / "mirror.json")
+        self.assertEqual(self.real_mirror_url(mirror, {"file": "a.tar.gz"}),
+                         f"https://github.com/{mirror['repository']}/releases/download/{mirror['release']}/a.tar.gz")
+
+
 class CommandLineTests(unittest.TestCase):
     def test_check_mode_succeeds_on_the_real_file(self):
         self.assertEqual(fetch.main(["--check", "--inputs", str(INPUTS)]), 0)
