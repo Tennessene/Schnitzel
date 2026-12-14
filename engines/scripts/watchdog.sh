@@ -49,10 +49,13 @@ while kill -0 "$command_pid" 2>/dev/null; do
                 | awk '{printf "      %s\n", substr($0, 1, 400)}'
         } >> "$log"
         echo "error: stopped after $minutes minutes; see $log" >&2
-        # Children first, so nothing is left running when the job uploads its logs.
-        descendants "$command_pid" | sort -rn | xargs kill -TERM 2>/dev/null
+        # The tree is recorded once: a parent that exits on TERM hands its children to launchd,
+        # and a second lookup would no longer find them. Nothing is left running when the job
+        # uploads its logs.
+        pids=$(descendants "$command_pid")
+        echo "$pids" | xargs kill -TERM 2>/dev/null
         sleep 5
-        descendants "$command_pid" | xargs kill -KILL 2>/dev/null
+        { echo "$pids"; descendants "$command_pid"; } | sort -u | xargs kill -KILL 2>/dev/null
         wait "$command_pid" 2>/dev/null
         exit 124
     fi
