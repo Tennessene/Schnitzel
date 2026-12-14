@@ -26,7 +26,8 @@ IMAGE_BASE = 0x10000000
 SECTION_RVA, SECTION_OFFSET = 0x1000, 0x400
 
 
-def build_pe(imports=(), delay_imports=(), old_style_delay=(), extra=b"", pe32_plus=False):
+def build_pe(imports=(), delay_imports=(), old_style_delay=(), extra=b"", pe32_plus=False,
+             import_rva=SECTION_RVA):
     """A minimal DLL: one section holding the import and delay-import tables, the DLL names,
     GCC's marker and `extra`. `old_style_delay` names use virtual addresses instead of RVAs."""
     section = bytearray(0x400)
@@ -65,7 +66,7 @@ def build_pe(imports=(), delay_imports=(), old_style_delay=(), extra=b"", pe32_p
         struct.pack_into("<I", headers, opt + 92, 16)
         dirs = opt + 96
     if imports:
-        struct.pack_into("<II", headers, dirs + 8 * 1, SECTION_RVA, 20 * (len(imports) + 1))
+        struct.pack_into("<II", headers, dirs + 8 * 1, import_rva, 20 * (len(imports) + 1))
     delay_count = len(delay_imports) + len(old_style_delay)
     if delay_count:
         struct.pack_into("<II", headers, dirs + 8 * 13, SECTION_RVA + delay_at, 32 * (delay_count + 1))
@@ -101,10 +102,11 @@ class PEImportsTests(unittest.TestCase):
             self.assertEqual(check.pe_imports(data), ["kernel32.dll", "msvcrt.dll"])
 
     def test_reads_delay_imports_with_rvas_and_addresses(self):
-        data = build_pe(imports=("KERNEL32.dll",), delay_imports=("libstdc++-6.dll",),
-                        old_style_delay=("libgcc_s_dw2-1.dll",))
-        self.assertEqual(check.pe_imports(data),
-                         ["kernel32.dll", "libstdc++-6.dll", "libgcc_s_dw2-1.dll"])
+        for pe32_plus in (False, True):
+            data = build_pe(imports=("KERNEL32.dll",), delay_imports=("libstdc++-6.dll",),
+                            old_style_delay=("libgcc_s_dw2-1.dll",), pe32_plus=pe32_plus)
+            self.assertEqual(check.pe_imports(data),
+                             ["kernel32.dll", "libstdc++-6.dll", "libgcc_s_dw2-1.dll"])
 
     def test_no_import_table(self):
         self.assertEqual(check.pe_imports(build_pe()), [])
@@ -115,6 +117,11 @@ class PEImportsTests(unittest.TestCase):
         broken[0x40:0x44] = b"XX\0\0"
         self.assertIsNone(check.pe_imports(bytes(broken)))
 
+    def test_tables_outside_the_file_are_unreadable(self):
+        # An import table outside every section, and one cut off by the end of the file.
+        self.assertIsNone(check.pe_imports(build_pe(imports=("KERNEL32.dll",), import_rva=0x9000)))
+        self.assertIsNone(check.pe_imports(build_pe(imports=("KERNEL32.dll",))[:SECTION_OFFSET + 10]))
+
 
 class RuntimeDependencyTests(unittest.TestCase):
     def test_crtbegin_text_is_not_a_dependency(self):
@@ -123,6 +130,20 @@ class RuntimeDependencyTests(unittest.TestCase):
         code, stderr = run_dxvk_check({"x64/d3d11.dll": build_pe(imports=("KERNEL32.dll",), pe32_plus=True),
                                        "x32/d3d11.dll": data})
         self.assertEqual((code, stderr), (0, ""))
+
+    def test_crtbegin_name_fails_when_imported(self):
+        code, stderr = run_dxvk_check({"x32/d3d11.dll": build_pe(imports=("KERNEL32.dll", "libgcc_s_dw2-1.dll"))})
+        self.assertEqual(code, 1)
+        self.assertIn("x32/d3d11.dll: imports libgcc_s_dw2-1.dll", stderr)
+
+    def test_other_runtime_names_as_text_fail(self):
+        # Wine's own delay loading isn't in the PE delay-import table, so any other runtime name
+        # anywhere in a file counts.
+        for name in ("libstdc++-6.dll", "libwinpthread-1.dll", "libssp-0.dll", "libgcc_s_seh-1.dll"):
+            data = build_pe(imports=("KERNEL32.dll",), extra=name.encode() + b"\0", pe32_plus=True)
+            code, stderr = run_dxvk_check({"x64/d3d11.dll": data})
+            self.assertEqual(code, 1, name)
+            self.assertIn(f"x64/d3d11.dll: mentions {name}", stderr)
 
     def test_imported_runtime_dlls_fail(self):
         code, stderr = run_dxvk_check({
@@ -134,7 +155,8 @@ class RuntimeDependencyTests(unittest.TestCase):
         self.assertIn("x32/d3d11.dll: imports libwinpthread-1.dll", stderr)
 
     def test_unreadable_import_table_fails(self):
-        code, stderr = run_dxvk_check({"x64/d3d11.dll": b"MZ" + b"\0" * 62 + MARKER})
+        code, stderr = run_dxvk_check({"x64/d3d11.dll": build_pe(imports=("KERNEL32.dll",), import_rva=0x9000,
+                                                                 pe32_plus=True)})
         self.assertEqual(code, 1)
         self.assertIn("import table can't be read", stderr)
 

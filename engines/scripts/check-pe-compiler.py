@@ -15,11 +15,14 @@
 #   GCC records "GCC: (GNU) <version>" in each object file it compiles; the check fails if a
 #   file has another GCC version or any Clang marker, if one of the core DLLs below lacks the
 #   expected marker, or if a file imports one of GCC's or MinGW's runtime DLLs (the engine ships
-#   none; libgcc must be linked in statically). Imports are read from the import and delay-import
-#   tables, not by searching the file: GCC's 32-bit startup code (crtbegin.o, DWARF-2 exceptions)
-#   contains the text "libgcc_s_dw2-1.dll" because it checks whether that DLL is already loaded
-#   and otherwise uses the linked-in copy, which isn't a dependency. Every other file must carry the marker too,
-#   except the few in NO_CODE: type libraries, resource-only and forwarding modules with no
+#   none; libgcc must be linked in statically). Runtime DLL names are found by searching the
+#   whole file, which also covers Wine's own delay loading (winebuild's descriptors, which the
+#   PE delay-import table doesn't list). One exception: GCC's 32-bit startup code (crtbegin.o,
+#   DWARF-2 exceptions, libgcc/config/i386/cygming-crtbegin.c) contains the text
+#   "libgcc_s_dw2-1.dll" because it checks whether that DLL is already loaded and otherwise uses
+#   the linked-in copy, which isn't a dependency. That name is accepted as text, but a file must
+#   not import it (import table) or delay-import it (PE delay-import table).
+#   Every other file must carry the marker too, except the few in NO_CODE: type libraries, resource-only and forwarding modules with no
 #   compiled C code (the same ones CrossOver 26.3's Wine has without a marker). Clang builds
 #   often carry no marker at all, so "no marker" is only accepted for those names.
 
@@ -34,6 +37,8 @@ NO_CODE = {"activeds.tlb", "apisetschema.dll", "icmp.dll", "light.msstyles", "lz
            "mshtml.tlb", "msimsg.dll", "normaliz.dll", "security.dll", "sfc.dll", "shdoclc.dll",
            "stdole2.tlb", "stdole32.tlb", "tzres.dll", "usp10.dll", "wmi.dll"}
 RUNTIME_DLLS = ("libgcc_s_", "libstdc++-6.dll", "libwinpthread-1.dll", "libssp-0.dll")
+RUNTIME_NAME = re.compile(rb"(?i)(libgcc_s_[a-z0-9_.-]*|libstdc\+\+-6\.dll|libwinpthread-1\.dll|libssp-0\.dll)")
+CRTBEGIN_PROBE = "libgcc_s_dw2-1.dll"
 
 
 def pe_imports(data):
@@ -55,17 +60,24 @@ def pe_imports(data):
         sections = []
         for i in range(sections_count):
             vsize, va, raw_size, raw_offset = struct.unpack_from("<IIII", data, opt + optional_size + 40 * i + 8)
-            sections.append((va, max(vsize, raw_size), raw_offset))
+            sections.append((va, raw_size, raw_offset))  # only what the file holds
 
         def offset(rva):
             for va, size, raw_offset in sections:
                 if va <= rva < va + size:
+                    if raw_offset + rva - va >= len(data):
+                        raise ValueError(f"RVA {rva:#x} past the end of the file")
                     return raw_offset + rva - va
             raise ValueError(f"RVA {rva:#x} outside every section")
 
         def name_at(rva):
             start = offset(rva)
             return data[start:data.index(b"\0", start)].decode("ascii", "replace").lower()
+
+        def record(at, size):
+            if at + size > len(data):
+                raise ValueError("table runs past the end of the file")
+            return data[at:at + size]
 
         def directory(index):
             return struct.unpack_from("<II", data, dirs + 8 * index) if index < dirs_count else (0, 0)
@@ -74,13 +86,13 @@ def pe_imports(data):
         rva, size = directory(1)  # imports: 20-byte descriptors, the name's RVA at offset 12
         if rva and size:
             at = offset(rva)
-            while any(data[at:at + 20]):
+            while any(record(at, 20)):
                 names.append(name_at(struct.unpack_from("<I", data, at + 12)[0]))
                 at += 20
         rva, size = directory(13)  # delay imports: 32-byte descriptors, attributes then the name
         if rva and size:
             at = offset(rva)
-            while any(data[at:at + 32]):
+            while any(record(at, 32)):
                 attributes, name = struct.unpack_from("<II", data, at)
                 names.append(name_at(name if attributes & 1 else name - image_base))
                 at += 32
@@ -134,6 +146,9 @@ def main():
                 for dll in imports:
                     if dll.startswith(RUNTIME_DLLS):
                         problems.append(f"{rel}: imports {dll}")
+            for name in sorted({m.decode().lower() for m in RUNTIME_NAME.findall(data)} - {CRTBEGIN_PROBE}):
+                if imports is None or name not in imports:
+                    problems.append(f"{rel}: mentions {name}")
     for p in problems[:60]:
         print(f"error: {p}", file=sys.stderr)
     if len(problems) > 60:
