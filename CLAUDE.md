@@ -18,9 +18,10 @@ needs before reading it; the reasons live in the plan. Don't copy plan content i
 
 ## Hard rules (the plan section explains why)
 - Never bundle Apple's D3DMetal. (Ground rules)
-- Never copy, decompile or ship CrossOver's closed files. Reimplementing behavior from
-  observation and CodeWeavers' open source is fine; symlinking CrossOver's files into a scratch
-  prefix for a one-off comparison is fine, never into the repo or a release. (Ground rules)
+- Never open, decompile, copy or ship CrossOver's closed files. Reimplementing behavior from
+  observation and CodeWeavers' open source is fine (Ground rules); symlinking CrossOver's files
+  into a scratch prefix for a one-off comparison is fine, never into the repo or a release
+  (Phase 3, M6: DXVK compiler).
 - When debugging, compare against CrossOver's own Wine, not Sikarugir's engine. (Ground rules:
   Diagnosing)
 - Windows-side files are built only with the pinned MinGW-w64 GCC 13.2, never Clang or
@@ -31,7 +32,8 @@ needs before reading it; the reasons live in the plan. Don't copy plan content i
 - Work on copies of his Pfannen and logs, never the originals. (Ground rules: Diagnosing)
 - Don't run the Rockstar Games Launcher in CrossOver and Schnitzel at the same time.
   (Findings: Rockstar Games Launcher with D3DMetal 3.0)
-- Don't run two things at once that use his Mac's Wine, Pfannen or the same files.
+- Don't run two things at once that use his Mac's Wine, Pfannen or the same files. (Anston's
+  rule; one example of why: the Rockstar finding above)
 
 ## UI wording
 - Containers are "Pfanne"/"Pfannen"; everything else is in English.
@@ -39,8 +41,9 @@ needs before reading it; the reasons live in the plan. Don't copy plan content i
 
 ## Keeping things current
 - When you learn something that changes the plan, update `SCHNITZEL_PLAN.md` in the same commit
-  and tell Anston why. Anything that matters long-term goes in the plan, not in the handoff note
-  or this file.
+  and tell Anston why. Ask him first if it's a major change (decisions, rules, milestones);
+  status and evidence updates are fine. (Ground rules: Working with Anston)
+- Anything that matters long-term goes in the plan, not in the handoff note or this file.
 
 ## When context gets full
 - Commit and push what works, and update the plan.
