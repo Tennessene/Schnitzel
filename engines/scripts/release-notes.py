@@ -28,9 +28,8 @@ def main():
     w(f"Schnitzel engine **{version}**: Wine {wine_upstream} built from CodeWeavers' Wine source "
       f"(CrossOver {wine['version']} source drop) by this repository's open build scripts.")
     w("")
-    w("**Early build.** It is offered in Schnitzel under *Schnitzel engines*, but not recommended yet. "
-      "Sikarugir's 10.0_8 engine stays the recommended engine until this engine also plays game videos "
-      "(GStreamer, milestone M7) and has been tested on Apple Silicon.")
+    w("**Early build.** It is offered in Schnitzel under *Schnitzel engines*, but not recommended yet: "
+      "Sikarugir's 10.0_8 engine stays the recommended engine until this engine has been tested on Apple Silicon.")
     w("")
     w("## What's in it")
     w("")
@@ -39,10 +38,13 @@ def main():
     w("- **32-bit and 64-bit** Windows programs (WoW64). x86_64 only: on Apple Silicon it runs under Rosetta 2.")
     w("- Its own runtime libraries: FreeType, GnuTLS (CodeWeavers' copy), GMP, SDL2, libinotify and "
       "MoltenVK (CodeWeavers' copy). Pfannen using it don't need the separate runtime-libraries component.")
+    w("- **GStreamer** for game videos: GLib 2.78.0 and GStreamer 1.24.4 with the same plugins CrossOver ships "
+      "(H.264 and HEVC are decoded by macOS's VideoToolbox; no other video codecs are included).")
+    w("- **vkd3d**: CodeWeavers' newer copy as separate DLLs, which WineD3D uses for its shaders, as in CrossOver.")
+    w("- **DXVK** 1.10.3 (CodeWeavers' copy) as its own archive, `schnitzel-dxvk-<version>.tar.xz`, "
+      "installed in Schnitzel's Components window.")
     w("- **No D3DMetal.** Apple doesn't allow it to be redistributed. Import your own from Apple's Game "
       "Porting Toolkit in Schnitzel's Components window.")
-    w("")
-    w("Not in this build yet: GStreamer (some games' videos won't play), vkd3d and Schnitzel's own DXVK build (M6).")
     w("")
     w("## Checks this build passed")
     w("")

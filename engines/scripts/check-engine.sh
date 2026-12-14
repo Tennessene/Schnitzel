@@ -18,6 +18,9 @@
 #   - every Windows-side (PE) file was built with the pinned MinGW-w64 GCC and nothing else
 #     (check-pe-compiler.py);
 #   - Apple's D3DMetal is not in the package (Schnitzel never distributes it);
+#   - vkd3d (M6): CodeWeavers' libvkd3d*.dll in both Windows folders, imported by wined3d.dll;
+#   - GStreamer (M7): winegstreamer.so, GLib and GStreamer in lib/, CrossOver's plugin set in
+#     lib/gstreamer-1.0;
 #   - CodeWeavers' features are compiled in: the D3DMetal hooks in winemac.so, the
 #     CX_APPLEGPTK_LIBD3DSHARED_PATH loader code in ntdll.so, and MSync in ntdll.so and
 #     wineserver. Strings are used, not symbols, so the check also works on stripped files.
@@ -39,6 +42,25 @@ done
 for library in libfreetype.6.dylib libgnutls.30.dylib libgmp.10.dylib libSDL2-2.0.0.dylib libinotify.0.dylib libMoltenVK.dylib; do
     [[ -e "$engine/lib/$library" ]] && ok "lib/$library" || fail "lib/$library is missing"
 done
+for arch in x86_64-windows i386-windows; do
+    for dll in libvkd3d-1.dll libvkd3d-shader-1.dll libvkd3d-utils-1.dll; do
+        [[ -f "$engine/lib/wine/$arch/$dll" ]] && ok "lib/wine/$arch/$dll" || fail "lib/wine/$arch/$dll is missing"
+    done
+    if objdump -p "$engine/lib/wine/$arch/wined3d.dll" 2>/dev/null | grep -q "DLL Name: libvkd3d-1.dll"; then
+        ok "$arch/wined3d.dll uses the separate vkd3d"
+    else
+        fail "$arch/wined3d.dll doesn't import libvkd3d-1.dll"
+    fi
+done
+for path in lib/wine/x86_64-unix/winegstreamer.so lib/libglib-2.0.0.dylib lib/libgobject-2.0.0.dylib \
+    lib/libgstreamer-1.0.0.dylib lib/libffi.8.dylib lib/libintl.8.dylib lib/libpcre2-8.0.dylib; do
+    [[ -e "$engine/$path" ]] && ok "$path" || fail "$path is missing"
+done
+for plugin in coreelements typefindfunctions playback audioconvert audioresample videoconvertscale opengl \
+    audioparsers avi deinterlace id3demux isomp4 videofilter wavparse applemedia videoparsersbad asf; do
+    [[ -f "$engine/lib/gstreamer-1.0/libgst$plugin.dylib" ]] || fail "GStreamer plugin $plugin is missing"
+done
+ok "GStreamer plugins: $(ls "$engine/lib/gstreamer-1.0" 2>/dev/null | grep -c '\.dylib$')"
 if [[ -f "$engine/BUILDINFO.json" ]]; then
     python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$engine/BUILDINFO.json" || fail "BUILDINFO.json isn't valid JSON"
 fi

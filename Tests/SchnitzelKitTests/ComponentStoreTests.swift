@@ -269,6 +269,27 @@ struct Scratch {
         #expect(plain["SCHNITZEL_WINE_GRAPHICS_PROGRAMS"] == nil)
     }
 
+    @Test func enginesWithGStreamerGetTheirOwnRegistry() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        var files = Self.sikarugirStyleEngine
+        _ = try await store.install(
+            .engine, version: "Plain",
+            archive: try await scratch.archive(try scratch.tree("p", files), name: "p.tar.gz"), source: "test")
+        files["wswine.bundle/lib/gstreamer-1.0/libgstcoreelements.dylib"] = "plugin"
+        _ = try await store.install(
+            .engine, version: "Videos",
+            archive: try await scratch.archive(try scratch.tree("v", files), name: "v.tar.gz"), source: "test")
+        let pfannen = PfanneStore(root: scratch.url.appending(path: "Pfannen"))
+
+        let plain = try WineRuntime.prepare(for: try pfannen.create(name: "A", engine: "Plain"), store: store)
+        #expect(plain.environment()["GST_REGISTRY_1_0"] == nil)
+        let videos = try WineRuntime.prepare(for: try pfannen.create(name: "B", engine: "Videos"), store: store)
+        let registry = try #require(videos.environment()["GST_REGISTRY_1_0"])
+        #expect(registry.hasSuffix("/GStreamer/Videos.x86_64.bin"))
+        #expect(registry.hasPrefix(SchnitzelInfo.cachesFolder().path))
+    }
+
     @Test func assembliesWithoutWineOriginalsAreRebuilt() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let store = ComponentStore(root: scratch.url.appending(path: "Components"))

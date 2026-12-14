@@ -6,8 +6,9 @@
 #
 # Usage: engines/scripts/build-wine.sh INPUTS_DIR OUTPUT_DIR
 #   Needs OUTPUT_DIR/deps from build-unix-libs.sh, OUTPUT_DIR/moltenvk from build-moltenvk.sh,
-#   OUTPUT_DIR/mingw-gcc-{i686,x86_64} from build-toolchain.sh and OUTPUT_DIR/vkd3d from
-#   build-vkd3d.sh (CodeWeavers' vkd3d, linked instead of Wine's bundled copy, as in CrossOver).
+#   OUTPUT_DIR/mingw-gcc-{i686,x86_64} from build-toolchain.sh, OUTPUT_DIR/vkd3d from
+#   build-vkd3d.sh (CodeWeavers' vkd3d, linked instead of Wine's bundled copy, as in CrossOver)
+#   and OUTPUT_DIR/gstreamer from build-gstreamer.sh (for winegstreamer, M7).
 #   Installs Wine into OUTPUT_DIR/wine (bin/, lib/wine/, share/wine/).
 #
 # A WoW64 build (64-bit and 32-bit Windows programs, 64-bit unix side) with MinGW-w64 GCC
@@ -76,7 +77,9 @@ $CC --version | awk 'NR==1'
 bison --version | awk 'NR==1'
 flex --version | awk 'NR==1'
 
-export PKG_CONFIG_PATH="$deps/lib/pkgconfig"
+gstreamer="$output/gstreamer"
+[[ -f "$gstreamer/lib/pkgconfig/gstreamer-1.0.pc" ]] || { echo "error: $gstreamer is missing; run build-gstreamer.sh first" >&2; exit 1; }
+export PKG_CONFIG_PATH="$deps/lib/pkgconfig:$gstreamer/lib/pkgconfig"
 export CPPFLAGS="-I$deps/include"
 # The rpaths let build tools that run during the build (sfnt2fon links FreeType) find the
 # @rpath libraries. package-engine.sh removes these build paths again.
@@ -122,7 +125,7 @@ configure_args=(
     --with-pcap --with-sdl --with-vulkan
     --without-x --without-wayland --without-alsa --without-oss --without-pulse
     --without-capi --without-dbus --without-ffmpeg --without-fontconfig --without-gphoto
-    --without-gssapi --without-gstreamer --without-krb5 --without-netapi --without-sane
+    --without-gssapi --with-gstreamer --without-krb5 --without-netapi --without-sane
     --without-udev --without-usb --without-v4l2
     i386_CC="$cc_wrap$gcc32" x86_64_CC="$cc_wrap$gcc64"
     VKD3D_PE_CFLAGS="-I$vkd3d/include" VKD3D_PE_LIBS="-lvkd3d -lvkd3d-shader -lvkd3d-utils"
@@ -157,6 +160,9 @@ for pair in "i386_CC:$cc_wrap$gcc32" "x86_64_CC:$cc_wrap$gcc64"; do
     grep -qx "${pair%%:*} = ${pair#*:}" "$work/build/Makefile" \
         || { echo "error: configure didn't take ${pair#*:} as ${pair%%:*}: $(grep "^${pair%%:*} " "$work/build/Makefile")" >&2; missing=1; }
 done
+# winegstreamer (game videos) needs GStreamer found.
+grep -q "^GSTREAMER_LIBS = .*-lgstreamer-1.0" "$work/build/Makefile" \
+    || { echo "error: configure didn't find GStreamer: $(grep "^GSTREAMER_LIBS" "$work/build/Makefile")" >&2; missing=1; }
 # And the external vkd3d, not the bundled one.
 grep -q "^VKD3D_PE_LIBS = -lvkd3d -lvkd3d-shader -lvkd3d-utils" "$work/build/Makefile" \
     || { echo "error: configure didn't take the external vkd3d: $(grep "^VKD3D_PE_LIBS" "$work/build/Makefile")" >&2; missing=1; }
@@ -186,6 +192,7 @@ for arch in i386-windows x86_64-windows; do
         || { echo "error: $arch/wined3d.dll doesn't import libvkd3d-1.dll" >&2; exit 1; }
 done
 cp "$vkd3d/COPYING" "$install/COPYING.vkd3d"
+[[ -f "$install/lib/wine/x86_64-unix/winegstreamer.so" ]] || { echo "error: winegstreamer.so wasn't built" >&2; exit 1; }
 summary "- Wine: $(cat "$work/source/VERSION") (CodeWeavers' copy), built in $(( ($(date +%s) - start) / 60 )) minutes"
 cd "$output"
 rm -rf "$work"

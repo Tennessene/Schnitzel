@@ -81,3 +81,19 @@ step() {
 summary() {
     if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then echo "$1" >> "$GITHUB_STEP_SUMMARY"; fi
 }
+
+# build_meson_tools INPUTS_DIR WORK: builds the pinned Ninja and sets up the pinned Meson
+# (pure Python, run from its source) in WORK/tools/bin, and puts that folder first in PATH.
+build_meson_tools() {
+    local inputs="$1" work="$2"
+    mkdir -p "$work/tools/bin"
+    unpack "$(input_archive "$inputs" ninja)" "$work/ninja"
+    (cd "$work/ninja" && python3 configure.py --bootstrap > "$work/ninja.log" 2>&1) \
+        || { tail -30 "$work/ninja.log" >&2; return 1; }
+    cp "$work/ninja/ninja" "$work/tools/bin/"
+    unpack "$(input_archive "$inputs" meson)" "$work/meson"
+    printf '#!/bin/sh\nexec python3 "%s/meson.py" "$@"\n' "$work/meson" > "$work/tools/bin/meson"
+    chmod +x "$work/tools/bin/meson"
+    export PATH="$work/tools/bin:$PATH"
+    echo "Ninja $(ninja --version), Meson $(meson --version)"
+}

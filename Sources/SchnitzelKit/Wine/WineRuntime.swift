@@ -83,6 +83,7 @@ public struct WineRuntime: Sendable {
         }
         env.merge(graphicsEnvironment) { $1 }
         env.merge(wineGraphicsEnvironment) { $1 }
+        env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
         env.merge(extra) { $1 }
         return env
@@ -115,6 +116,18 @@ public struct WineRuntime: Sendable {
         let programs = ProgramDefaults.wineGraphicsList(pfanne.settings.effectivePrograms)
         guard !programs.isEmpty, ComponentInspector.isDirectory(folder) else { return [:] }
         return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
+    }
+
+    /// For engines with GStreamer (game videos): its plugin list, which GStreamer rebuilds when
+    /// missing, goes to Schnitzel's cache folder, one file per engine. By default GStreamer keeps it
+    /// in ~/.cache/gstreamer-1.0, shared with every other x86_64 GStreamer on the Mac (CrossOver's,
+    /// for example). GStreamer finds the plugins itself, in lib/gstreamer-1.0 next to its library.
+    var gstreamerEnvironment: [String: String] {
+        guard ComponentInspector.isDirectory(engineRoot.appending(path: "lib/gstreamer-1.0")) else { return [:] }
+        let registry = SchnitzelInfo.cachesFolder()
+            .appending(path: "GStreamer", directoryHint: .isDirectory)
+            .appending(path: "\(engine.version).x86_64.bin")
+        return ["GST_REGISTRY_1_0": registry.path]
     }
 
     /// Fingerprint of everything `PfanneSetup.apply` writes into the prefix. When it

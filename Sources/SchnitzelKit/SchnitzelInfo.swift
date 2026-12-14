@@ -63,6 +63,15 @@ public enum SchnitzelInfo {
             .appending(path: "Components", directoryHint: .isDirectory)
     }
 
+    /// `~/Library/Caches/Schnitzel`: things that are rebuilt when missing.
+    public static func cachesFolder(fileManager: FileManager = .default) -> URL {
+        if let override = dataFolderOverride() {
+            return override.appending(path: "Caches", directoryHint: .isDirectory)
+        }
+        let base = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return base.appending(path: appName, directoryHint: .isDirectory)
+    }
+
     /// `~/Library/Logs/Schnitzel`
     public static func logsFolder(fileManager: FileManager = .default) -> URL {
         if let override = dataFolderOverride() {

@@ -257,6 +257,55 @@ jobs:
         if: always()
         run: df -h . | tail -1
 
+  # GLib and GStreamer for winegstreamer (game videos, M7), with CrossOver's plugin set.
+  gstreamer:
+    name: GLib and GStreamer (M7)
+    needs: [config, inputs]
+    runs-on: ${{ needs.config.outputs.build-runner }}
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rosetta 2
+        if: runner.arch == 'ARM64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
+      - id: key
+        run: echo "key=engine-gstreamer-${{ needs.config.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the built GStreamer
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/gstreamer
+          key: ${{ steps.key.outputs.key }}
+      - name: Restore the inputs cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/.cache/inputs
+          key: engine-inputs-${{ hashFiles('engines/inputs.json') }}
+          fail-on-cache-miss: true
+      - name: Install bison and flex
+        # Natively: Homebrew doesn't run under Rosetta on Apple Silicon.
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew list bison flex > /dev/null 2>&1 || brew install bison flex
+      - name: Build GLib and GStreamer
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ${{ needs.config.outputs.run }} engines/scripts/build-gstreamer.sh engines/.cache/inputs engines/build
+      - name: Keep the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gstreamer-logs
+          path: |
+            engines/build/work-gstreamer/*.log
+            engines/build/work-gstreamer/*/build/meson-logs/meson-log.txt
+          retention-days: 7
+          if-no-files-found: ignore
+
   moltenvk:
     name: MoltenVK (M3)
     needs: [config, inputs]
@@ -295,7 +344,7 @@ jobs:
 
   wine:
     name: Wine (M4)
-    needs: [config, mingw-gcc, unix-libs, moltenvk]
+    needs: [config, mingw-gcc, unix-libs, moltenvk, gstreamer]
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 340
     permissions:
@@ -310,7 +359,7 @@ jobs:
         run: arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - id: key
         # Wine is built against the libraries and MoltenVK, so their scripts are part of its key.
-        run: echo "key=engine-wine-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=engine-wine-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**') }}-${{ needs.gstreamer.outputs.key }}" >> "$GITHUB_OUTPUT"
       - name: Restore the built Wine
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -346,6 +395,13 @@ jobs:
         with:
           path: engines/build/moltenvk
           key: ${{ needs.moltenvk.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Restore the built GStreamer
+        if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/gstreamer
+          key: ${{ needs.gstreamer.outputs.key }}
           fail-on-cache-miss: true
       - name: Restore the 32-bit toolchain
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
@@ -485,7 +541,7 @@ jobs:
 
   package:
     name: Package and check the engine (M4)
-    needs: [config, mingw-gcc, unix-libs, moltenvk, wine, dxvk]
+    needs: [config, mingw-gcc, unix-libs, moltenvk, gstreamer, wine, dxvk]
     runs-on: ${{ needs.config.outputs.build-runner }}
     timeout-minutes: 60
     outputs:
@@ -530,6 +586,12 @@ jobs:
         with:
           path: engines/build/moltenvk
           key: ${{ needs.moltenvk.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Restore the built GStreamer
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engines/build/gstreamer
+          key: ${{ needs.gstreamer.outputs.key }}
           fail-on-cache-miss: true
       - name: Restore the built Wine
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -646,7 +708,7 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           set -euo pipefail
-          python3 engines/scripts/fetch.py --dest engines/.cache/inputs --milestone M4
+          python3 engines/scripts/fetch.py --dest engines/.cache/inputs
           mkdir release
           cp "engine/schnitzel-engine-$VERSION.tar.xz" release/
           cp "engine/schnitzel-dxvk-$VERSION.tar.xz" release/

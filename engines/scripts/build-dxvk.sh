@@ -35,22 +35,10 @@ for compiler in "$gcc64" "$gcc32"; do
     [[ -x "$compiler" ]] || { echo "error: $compiler is missing; run build-toolchain.sh first" >&2; exit 1; }
 done
 rm -rf "$work" "$install"
-mkdir -p "$work/tools/bin" "$install"
-export PATH="$work/tools/bin:$PATH"
+mkdir -p "$work" "$install"
 
-step "Ninja"
-unpack "$(input_archive "$inputs" ninja)" "$work/ninja"
-(cd "$work/ninja" && python3 configure.py --bootstrap > "$work/ninja.log" 2>&1) \
-    || { tail -30 "$work/ninja.log" >&2; exit 1; }
-cp "$work/ninja/ninja" "$work/tools/bin/"
-ninja --version
-
-step "Meson"
-unpack "$(input_archive "$inputs" meson)" "$work/meson"
-# Meson is pure Python and runs from its source folder.
-printf '#!/bin/sh\nexec python3 "%s/meson.py" "$@"\n' "$work/meson" > "$work/tools/bin/meson"
-chmod +x "$work/tools/bin/meson"
-meson --version
+step "Ninja and Meson"
+build_meson_tools "$inputs" "$work"
 
 step "glslang"
 unpack "$(input_archive "$inputs" glslang)" "$work/glslang"

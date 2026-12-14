@@ -33,7 +33,8 @@ name="schnitzel-engine-$version"
 wine="$output/wine"
 deps="$output/deps"
 moltenvk="$output/moltenvk"
-for folder in "$wine/bin" "$wine/lib/wine" "$deps/lib" "$moltenvk/lib"; do
+gstreamer="$output/gstreamer"
+for folder in "$wine/bin" "$wine/lib/wine" "$deps/lib" "$moltenvk/lib" "$gstreamer/lib/gstreamer-1.0"; do
     [[ -d "$folder" ]] || { echo "error: $folder is missing; build first" >&2; exit 1; }
 done
 stage="$output/package/$name"
@@ -55,7 +56,10 @@ find "$stage/lib/wine" -name '*.a' -delete
 
 step "Copy the libraries"
 # Only the shared libraries; headers, static archives and pkg-config files stay behind.
-find "$deps/lib" "$moltenvk/lib" -maxdepth 1 -name '*.dylib' -exec cp -a {} "$stage/lib/" \;
+find "$deps/lib" "$moltenvk/lib" "$gstreamer/lib" -maxdepth 1 -name '*.dylib' -exec cp -a {} "$stage/lib/" \;
+# GStreamer finds its plugins in gstreamer-1.0 next to libgstreamer (as in CrossOver's lib64).
+mkdir -p "$stage/lib/gstreamer-1.0"
+cp -a "$gstreamer/lib/gstreamer-1.0/"*.dylib "$stage/lib/gstreamer-1.0/"
 ls -l "$stage/lib" | grep -v '^total'
 
 step "Make the package self-contained and re-sign it"
@@ -71,6 +75,7 @@ cp "$wine/AUTHORS" "$licenses/Wine-AUTHORS"
 cp "$wine/COPYING.vkd3d" "$licenses/vkd3d-COPYING"
 cp "$deps/licenses/"* "$licenses/"
 cp "$moltenvk/licenses/"* "$licenses/"
+cp "$gstreamer/licenses/"* "$licenses/"
 # Wine's Windows-side modules are built with MinGW-w64 GCC and contain parts of its runtime
 # (libgcc, under the GCC Runtime Library Exception; MinGW-w64 runtime pieces).
 toolchain="$output/mingw-gcc-x86_64"
@@ -126,7 +131,8 @@ info = {
     "features": {
         "msync": "compiled in; turned on with WINEMSYNC=1 for every Wine process and wineserver",
         "d3dmetalHooks": "Wine's side only; Apple's D3DMetal is never included",
-        "gstreamer": False,
+        "gstreamer": "GLib 2.78.0 and GStreamer 1.24.4 with CrossOver's plugin set (lib/gstreamer-1.0)",
+        "vkd3d": "CodeWeavers' snapshot as libvkd3d-*.dll in lib/wine/<arch>-windows, linked by wined3d",
     },
     "configure": configure_args,
     "inputs": [{k: i[k] for k in ("id", "name", "version", "url", "sha256", "license")} for i in used],
