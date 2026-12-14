@@ -21,6 +21,7 @@ source "$(dirname "$0")/common.sh"
 
 inputs="${1:?usage: build-wine.sh INPUTS_DIR OUTPUT_DIR}"
 output="${2:?usage: build-wine.sh INPUTS_DIR OUTPUT_DIR}"
+mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 deps="$output/deps"
 moltenvk="$output/moltenvk"

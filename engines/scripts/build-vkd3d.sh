@@ -26,7 +26,9 @@
 
 source "$(dirname "$0")/common.sh"
 inputs="$(cd "${1:?usage: build-vkd3d.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
-output="$(cd "${2:?usage: build-vkd3d.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
+output="${2:?usage: build-vkd3d.sh INPUTS_DIR OUTPUT_DIR}"
+mkdir -p "$output"
+output="$(cd "$output" && pwd)"
 work="$output/work-vkd3d"
 install="$output/vkd3d"
 gcc64="${SCHNITZEL_VKD3D_GCC64:-$output/mingw-gcc-x86_64/bin/x86_64-w64-mingw32-gcc}"
