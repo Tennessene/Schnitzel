@@ -24,6 +24,7 @@
 # needs no GST_PLUGIN_PATH.
 
 source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/meson-tools.sh"
 inputs="$(cd "${1:?usage: build-gstreamer.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
 output="$(cd "${2:?usage: build-gstreamer.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
 work="$output/work-gstreamer"

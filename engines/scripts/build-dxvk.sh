@@ -25,6 +25,7 @@
 # D3DMetal Pfanne (per-game graphics), where DXVK's d3d11 would otherwise meet D3DMetal's dxgi.
 
 source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/meson-tools.sh"
 inputs="$(cd "${1:?usage: build-dxvk.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
 output="$(cd "${2:?usage: build-dxvk.sh INPUTS_DIR OUTPUT_DIR}" && pwd)"
 work="$output/work-dxvk"
