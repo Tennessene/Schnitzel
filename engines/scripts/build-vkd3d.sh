@@ -92,6 +92,11 @@ step "Unpack CodeWeavers' vkd3d"
 unpack_crossover "$inputs" vkd3d "$work/source"
 version="$(sed -n 's/^AC_INIT(\[vkd3d\],\[\([^]]*\)\].*/\1/p' "$work/source/configure.ac")"
 echo "vkd3d $version (CodeWeavers' snapshot)"
+# configure.ac needs pkg-config's Autoconf macros (pkg.m4). None of the build tools installs
+# them (Homebrew's aclocal found the runner's pkgconf copy), so the drop's own copy is used:
+# the one GnuTLS carries (pkg-config 0.29.2's, serial 12).
+tar -xf "$(input_archive "$inputs" crossover-sources)" -O "$(crossover_path gnutls)/m4/pkg.m4" > "$work/source/m4/pkg.m4"
+grep -q "PKG_PROG_PKG_CONFIG" "$work/source/m4/pkg.m4" || { echo "error: the drop's pkg.m4 is missing" >&2; exit 1; }
 (cd "$work/source" && autoreconf -ifv > "$work/autoreconf.log" 2>&1) \
     || { tail -30 "$work/autoreconf.log" >&2; exit 1; }
 
