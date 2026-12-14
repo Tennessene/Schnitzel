@@ -318,15 +318,21 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew list bison flex > /dev/null 2>&1 || brew install bison flex
+      # Under a watchdog: on the runner this build hung until the runner itself was lost (runs
+      # 49365547255 and 49380308171, no log), while it takes 3 minutes on a Mac. 25 minutes is
+      # far more than it needs; the watchdog's log shows what was running (see the plan's M7).
       - name: Build GLib and GStreamer
         if: steps.cache.outputs.cache-hit != 'true'
-        run: ${{ needs.config.outputs.run }} engines/scripts/build-gstreamer.sh engines/.cache/inputs engines/build
+        run: >-
+          /bin/bash engines/scripts/watchdog.sh 25 engines/build/gstreamer-watchdog.log
+          ${{ needs.config.outputs.run }} engines/scripts/build-gstreamer.sh engines/.cache/inputs engines/build
       - name: Keep the logs of a failed build
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gstreamer-logs
           path: |
+            engines/build/gstreamer-watchdog.log
             engines/build/work-gstreamer/*.log
             engines/build/work-gstreamer/*/build/meson-logs/meson-log.txt
           retention-days: 7
