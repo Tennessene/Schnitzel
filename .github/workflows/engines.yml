@@ -806,6 +806,7 @@ jobs:
           key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
           lookup-only: true
       - name: Touch the build tools
+        id: build-tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: engines/build/build-tools
@@ -859,6 +860,7 @@ jobs:
           echo "CrossOver source drop and other inputs: ${{ steps.inputs.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "32-bit toolchain: ${{ steps.gcc-i686.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "64-bit toolchain: ${{ steps.gcc-x86_64.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "build tools: ${{ steps.build-tools.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "unix libraries: ${{ steps.unix-libs.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "GLib and GStreamer: ${{ steps.gstreamer.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "MoltenVK: ${{ steps.moltenvk.outputs.cache-matched-key || 'no cache' }}" | tee -a "$GITHUB_STEP_SUMMARY"
