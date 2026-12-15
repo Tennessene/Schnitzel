@@ -36,6 +36,11 @@ gcc32="${SCHNITZEL_VKD3D_GCC32:-$output/mingw-gcc-i686/bin/i686-w64-mingw32-gcc}
 for compiler in "$gcc64" "$gcc32"; do
     [[ -x "$compiler" ]] || { echo "error: $compiler is missing; run build-toolchain.sh first" >&2; exit 1; }
 done
+# The toolchains' other tools (x86_64-w64-mingw32-ar, -ranlib, -dlltool, ...) are found by
+# their prefixed names in PATH: without them, libtool falls back to the Mac's ar and ranlib,
+# which drop the Windows object files (an empty libvkd3d-common.a, then undefined
+# vkd3d_dbg_printf). Prefixed, they can't shadow the Mac's own tools.
+export PATH="$(dirname "$gcc64"):$(dirname "$gcc32"):$PATH"
 
 # tool_dir NAME: the bin folder of NAME (as in build-wine.sh). In CI that is build-tools.sh's
 # folder, which holds Autoconf, Automake and Libtool too.
@@ -70,8 +75,11 @@ mkdir -p "$work" "$install"
 step "Wine's widl (vkd3d generates its headers with it)"
 unpack_crossover "$inputs" wine "$work/wine"
 mkdir -p "$work/wine-tools"
-# Only the build tools: no Windows side, no optional libraries.
+# Only the build tools: no Windows side, no optional libraries. --enable-archs=x86_64 still
+# makes configure look for a PE compiler, so it gets the pinned one by name (as build-wine.sh
+# does); on a runner no other MinGW is in PATH.
 (cd "$work/wine-tools" && "$work/wine/configure" --without-mingw --enable-archs=x86_64 --disable-tests \
+    x86_64_CC="$gcc64" \
     --without-x --without-freetype --without-gnutls --without-cups --without-sdl --without-pcap \
     --without-opencl --without-vulkan --without-gstreamer --without-krb5 --without-netapi \
     --without-gphoto --without-sane --without-usb --without-v4l2 --without-capi --without-dbus \
