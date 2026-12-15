@@ -104,12 +104,18 @@ def is_valid(path, entry):
     return path.is_file() and path.stat().st_size == entry["size"] and sha256_of(path) == entry["sha256"]
 
 
+# A server that accepts the connection and then sends (almost) nothing counts as failed after
+# this many seconds, so the mirror is tried long before the CI job's own time limit.
+STALL_SECONDS = 60
+
+
 def transfer(url, path, allow_insecure=False):
     """Downloads `url` to `path` with curl. Raises on any failure."""
     curl = shutil.which("curl")
     if not curl:
         raise RuntimeError("curl is required but wasn't found")
     command = [curl, "--fail", "--location", "--silent", "--show-error", "--max-time", "1800",
+               "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", str(STALL_SECONDS),
                "--user-agent", USER_AGENT, "--output", str(path)]
     if not allow_insecure:
         command += ["--proto", "=https", "--proto-redir", "=https"]

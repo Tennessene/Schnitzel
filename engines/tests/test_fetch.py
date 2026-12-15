@@ -9,10 +9,13 @@
 import copy
 import hashlib
 import json
+import socket
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import fetch  # noqa: E402
@@ -153,6 +156,20 @@ class MirrorTests(unittest.TestCase):
         path = self.fetch(entry_for(self.source, url=changed.as_uri()))
         self.assertEqual(path.read_bytes(), self.source.read_bytes())
         self.assertTrue(any("trying the sources mirror" in line for line in self.log))
+
+    def test_falls_back_when_the_original_stalls(self):
+        # A server that accepts the connection and never answers.
+        server = socket.socket()
+        self.addCleanup(server.close)
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        entry = entry_for(self.source, url=f"http://127.0.0.1:{server.getsockname()[1]}/file")
+        started = time.monotonic()
+        with mock.patch.object(fetch, "STALL_SECONDS", 2):
+            path = self.fetch(entry)
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual(path.read_bytes(), self.source.read_bytes())
+        self.assertIn("from the mirror", self.log[-1])
 
     def test_uses_the_original_when_it_works(self):
         self.mirrored.unlink()
