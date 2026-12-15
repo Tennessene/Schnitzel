@@ -18,6 +18,8 @@
 #   - every Windows-side (PE) file was built with the pinned MinGW-w64 GCC and nothing else
 #     (check-pe-compiler.py);
 #   - Apple's D3DMetal is not in the package (Schnitzel never distributes it);
+#   - every Windows-side (PE) file carries Wine's builtin marker; Wine doesn't copy a file
+#     without it into a prefix, so programs couldn't load it;
 #   - vkd3d (M6): CodeWeavers' libvkd3d*.dll in both Windows folders, imported by wined3d.dll;
 #   - GStreamer (M7): winegstreamer.so, GLib and GStreamer in lib/, CrossOver's plugin set in
 #     lib/gstreamer-1.0;
@@ -54,6 +56,24 @@ for arch in x86_64-windows i386-windows; do
         fail "$arch/wined3d.dll doesn't import libvkd3d-1.dll"
     fi
 done
+if python3 -I - "$engine/lib/wine" <<'PY'
+import pathlib, sys
+checked, unmarked = 0, []
+for folder in ("i386-windows", "x86_64-windows"):
+    for path in sorted((pathlib.Path(sys.argv[1]) / folder).iterdir()):
+        with open(path, "rb") as file:
+            header = file.read(0x51)
+        if header[:2] != b"MZ":
+            continue
+        checked += 1
+        if header[0x40:] != b"Wine builtin DLL\0":
+            unmarked.append(f"{folder}/{path.name}")
+for name in unmarked:
+    print(f"error: {name} has no Wine builtin marker", file=sys.stderr)
+print(f"        {checked} Windows files checked for the marker")
+sys.exit(1 if unmarked or not checked else 0)
+PY
+then ok "every Windows file carries Wine's builtin marker"; else fail "Windows files without Wine's builtin marker (above)"; fi
 for path in lib/wine/x86_64-unix/winegstreamer.so lib/libglib-2.0.0.dylib lib/libgobject-2.0.0.dylib \
     lib/libgstreamer-1.0.0.dylib lib/libffi.8.dylib lib/libintl.8.dylib lib/libpcre2-8.0.dylib; do
     [[ -e "$engine/$path" ]] && ok "$path" || fail "$path is missing"

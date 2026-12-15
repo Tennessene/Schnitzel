@@ -48,6 +48,11 @@ cp -a "$wine/bin" "$stage/bin"
 mkdir -p "$stage/lib" "$stage/share"
 cp -a "$wine/lib/wine" "$stage/lib/wine"
 cp -a "$wine/share/wine" "$stage/share/wine"
+# vkd3d isn't built by Wine, so its DLLs lack Wine's builtin marker (the text "Wine builtin
+# DLL" at offset 0x40). Without it wineboot doesn't copy them into the prefix and the loader
+# doesn't find them, so wined3d.dll and every Direct3D DLL would fail to load. Wine's own
+# tool adds it; CrossOver's vkd3d DLLs carry the same marker.
+"$wine/bin/winebuild" --builtin "$stage"/lib/wine/*-windows/libvkd3d*.dll
 # Developer tools and import libraries aren't needed to run programs.
 for tool in function_grep.pl widl winebuild winecpp winedump wineg++ winegcc winemaker wmc wrc; do
     rm -f "$stage/bin/$tool"
@@ -88,9 +93,13 @@ commit="${GITHUB_SHA:-$(git -C "$ENGINE_REPO" rev-parse HEAD)}"
 repository="${GITHUB_REPOSITORY:-Tennessene/Schnitzel}"
 printf '%s\n' "$version" > "$stage/version"
 python3 -I - "$ENGINE_INPUTS_JSON" "$stage" "$version" "$commit" "$repository" "$moltenvk/revisions.txt" "$wine/configure-args.txt" "$wine/wine-version.txt" "$wine/patches.txt" <<'PY'
-import json, os, platform, subprocess, sys, datetime
+import datetime, glob, hashlib, json, os, platform, subprocess, sys
 inputs_json, stage, version, commit, repository, revisions, configure_args_file, wine_version_file, patches_file = sys.argv[1:]
-patches = [line.split(" ") for line in open(patches_file).read().splitlines() if line.strip()]
+patches = [["wine/" + p[0], p[1]] for p in (line.split(" ") for line in open(patches_file).read().splitlines() if line.strip())]
+# GLib's patches, from the checkout: build-gstreamer.sh applies all of them, and they are in
+# the GStreamer cache key.
+for path in sorted(glob.glob(os.path.join(os.path.dirname(inputs_json), "patches/glib/*.patch"))):
+    patches.append(["glib/" + os.path.basename(path), hashlib.sha256(open(path, "rb").read()).hexdigest()])
 
 def out(*args):
     try:
@@ -140,7 +149,7 @@ info = {
         {"component": "MoltenVK dependency " + d[0], "source": d[1], "commit": d[2]} for d in moltenvk_deps if len(d) == 3
     ],
     "patches": [
-        {"file": p[0], "sha256": p[1], "source": f"https://github.com/{repository}/blob/{commit}/engines/patches/wine/{p[0]}"}
+        {"file": p[0], "sha256": p[1], "source": f"https://github.com/{repository}/blob/{commit}/engines/patches/{p[0]}"}
         for p in patches
     ],
 }
@@ -169,11 +178,11 @@ for i in used:
     lines.append(f"  - SHA-256 `{i['sha256']}`")
     for p in i.get("provides", []):
         lines.append(f"  - `{p['path']}`: {p['component']} (upstream {p['upstreamVersion']})")
-lines += ["", "## Schnitzel's patches to Wine", ""]
+lines += ["", "## Schnitzel's patches to Wine and GLib", ""]
 if not patches:
     lines.append("- none")
 for p in patches:
-    lines.append(f"- `{p[0]}` (SHA-256 `{p[1]}`): https://github.com/{repository}/blob/{commit}/engines/patches/wine/{p[0]}")
+    lines.append(f"- `{p[0]}` (SHA-256 `{p[1]}`): https://github.com/{repository}/blob/{commit}/engines/patches/{p[0]}")
 lines += ["", "## Fetched by MoltenVK's build (git commits)", ""]
 for d in moltenvk_deps:
     if len(d) == 3:

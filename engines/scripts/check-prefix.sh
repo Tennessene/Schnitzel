@@ -7,7 +7,8 @@
 #
 # Usage: engines/scripts/check-prefix.sh ENGINE_ARCHIVE TEST_PROGRAMS_DIR WORK_DIR
 #   ENGINE_ARCHIVE     schnitzel-engine-<version>.tar.xz
-#   TEST_PROGRAMS_DIR  schnitzel-test-i686.exe and schnitzel-test-x86_64.exe (check-toolchain.sh)
+#   TEST_PROGRAMS_DIR  schnitzel-test and schnitzel-load-test, each for i686 and x86_64
+#                      (check-toolchain.sh)
 #   WORK_DIR           scratch folder; the engine is unpacked and the prefix created here
 #
 # The environment is the one Schnitzel's WineRuntime builds (nothing inherited from the
@@ -61,7 +62,7 @@ wine_env=(
 # run_wine SECONDS LOGNAME [VAR=VALUE ...] -- PROGRAM ARGS...: runs a Wine program with a
 # time limit (macOS has no timeout command). Sets $status and leaves output in the log.
 run_wine() {
-    local seconds="$1" log="$logs/$2.log" extra=()
+    local seconds="$1" name="$2" log="$logs/$2.log" extra=()
     shift 2
     while [[ "$1" != "--" ]]; do extra+=("$1"); shift; done
     shift
@@ -69,7 +70,7 @@ run_wine() {
     local pid=$! waited=0
     while kill -0 "$pid" 2>/dev/null; do
         if (( waited >= seconds )); then
-            echo "error: $2 still running after $seconds seconds; stopping it" >&2
+            echo "error: $name still running after $seconds seconds; stopping it" >&2
             kill -9 "$pid" 2>/dev/null || true
             break
         fi
@@ -78,7 +79,7 @@ run_wine() {
     done
     status=0
     wait "$pid" || status=$?
-    echo "        $2: exit $status after ${waited}s"
+    echo "        $name: exit $status after ${waited}s"
 }
 
 show_log() { sed 's/^/        | /' "$logs/$1.log" | tail -n "${2:-40}"; }
@@ -99,6 +100,11 @@ count="$(find "$prefix/drive_c/windows/system32" -maxdepth 1 -type f 2>/dev/null
 (( count >= 50 )) && ok "system32 has $count files" || fail "system32 has only $count files (at least 50 expected)"
 count32="$(find "$prefix/drive_c/windows/syswow64" -maxdepth 1 -type f 2>/dev/null | wc -l | tr -d ' ')"
 (( count32 >= 50 )) && ok "syswow64 has $count32 files" || fail "syswow64 has only $count32 files (at least 50 expected)"
+for folder in system32 syswow64; do
+    for dll in libvkd3d-1.dll libvkd3d-shader-1.dll libvkd3d-utils-1.dll; do
+        [[ -f "$prefix/drive_c/windows/$folder/$dll" ]] && ok "$folder/$dll" || fail "$folder/$dll is missing"
+    done
+done
 
 echo "== MSync"
 if grep -q "msync: up and running" "$logs"/wineboot.log; then
@@ -139,6 +145,13 @@ check_program() {  # check_program ARCH EXPECTED_LINE
 }
 check_program x86_64 "schnitzel-test arch=x86_64 bits=64 wow64=no"
 check_program i686 "schnitzel-test arch=i686 bits=32 wow64=yes"
+
+echo "== Direct3D DLLs and GStreamer load"
+for arch in x86_64 i686; do
+    run_wine 180 "load-test-$arch" -- "$engine/bin/wine" "$programs/schnitzel-load-test-$arch.exe"
+    show_log "load-test-$arch"
+    [[ $status == 42 ]] && ok "$arch: every DLL loads and GStreamer starts" || fail "$arch: load test exited $status, not 42"
+done
 
 run_wine 120 wineserver-kill -- "$engine/bin/wineserver" -k
 if [[ $failed != 0 ]]; then
