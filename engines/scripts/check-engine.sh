@@ -46,7 +46,9 @@ for arch in x86_64-windows i386-windows; do
     for dll in libvkd3d-1.dll libvkd3d-shader-1.dll libvkd3d-utils-1.dll; do
         [[ -f "$engine/lib/wine/$arch/$dll" ]] && ok "lib/wine/$arch/$dll" || fail "lib/wine/$arch/$dll is missing"
     done
-    if objdump -p "$engine/lib/wine/$arch/wined3d.dll" 2>/dev/null | grep -q "DLL Name: libvkd3d-1.dll"; then
+    # Not "objdump | grep -q": see build-wine.sh.
+    imports="$(objdump -p "$engine/lib/wine/$arch/wined3d.dll" 2>/dev/null)" || imports=""
+    if grep -q "DLL Name: libvkd3d-1.dll" <<< "$imports"; then
         ok "$arch/wined3d.dll uses the separate vkd3d"
     else
         fail "$arch/wined3d.dll doesn't import libvkd3d-1.dll"
@@ -117,8 +119,10 @@ for arch in x86_64-windows i386-windows; do
     fi
 done
 # Symbols too, where the files still have them (informational).
-if nm "$engine/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null | grep -q '_msync_init$'; then ok "ntdll.so has the msync_init symbol"; fi
-if nm "$engine/bin/wineserver" 2>/dev/null | grep -q '_msync_init$'; then ok "wineserver has the msync_init symbol"; fi
+symbols="$(nm "$engine/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null)" || symbols=""
+if grep -q '_msync_init$' <<< "$symbols"; then ok "ntdll.so has the msync_init symbol"; fi
+symbols="$(nm "$engine/bin/wineserver" 2>/dev/null)" || symbols=""
+if grep -q '_msync_init$' <<< "$symbols"; then ok "wineserver has the msync_init symbol"; fi
 
 echo "== Size"
 du -sh "$engine" | awk '{print "        " $1 " unpacked"}'

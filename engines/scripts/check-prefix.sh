@@ -116,7 +116,7 @@ version="$(tr -d '\r' < "$logs/winecfg.log" | grep -E '^win[0-9a-z]+$' | awk 'NR
 [[ $status == 0 && -n "$version" ]] && ok "winecfg /v reports $version" || { fail "winecfg /v didn't print a Windows version"; show_log winecfg; }
 
 run_wine 120 cmd -- "$engine/bin/wine" cmd /c echo schnitzel-ok
-if [[ $status == 0 ]] && tr -d '\r' < "$logs/cmd.log" | grep -qx "schnitzel-ok"; then ok "cmd /c echo works"; else fail "cmd /c echo didn't work"; show_log cmd; fi
+if [[ $status == 0 ]] && grep -qx "schnitzel-ok" <<< "$(tr -d '\r' < "$logs/cmd.log")"; then ok "cmd /c echo works"; else fail "cmd /c echo didn't work"; show_log cmd; fi
 
 run_wine 120 reg -- "$engine/bin/wine" reg query 'HKLM\Software\Microsoft\Windows NT\CurrentVersion' /v CurrentBuild
 if [[ $status == 0 ]] && grep -q "CurrentBuild" "$logs/reg.log"; then

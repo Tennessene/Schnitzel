@@ -201,9 +201,12 @@ for arch in i386-windows x86_64-windows x86_64-unix; do
     [[ -d "$install/lib/wine/$arch" ]] || { echo "error: lib/wine/$arch wasn't installed" >&2; exit 1; }
 done
 # vkd3d's DLLs next to Wine's, where CrossOver has them; wined3d.dll must import them.
+# Not "objdump | grep -q": grep stops reading at the first match, objdump then fails with a
+# broken pipe, and pipefail reports the import as missing exactly when it's there.
 for arch in i386-windows x86_64-windows; do
     cp "$vkd3d/$arch/bin/"libvkd3d*.dll "$install/lib/wine/$arch/"
-    objdump -p "$install/lib/wine/$arch/wined3d.dll" | grep -q "DLL Name: libvkd3d-1.dll" \
+    imports="$(objdump -p "$install/lib/wine/$arch/wined3d.dll")"
+    grep -q "DLL Name: libvkd3d-1.dll" <<< "$imports" \
         || { echo "error: $arch/wined3d.dll doesn't import libvkd3d-1.dll" >&2; exit 1; }
 done
 cp "$vkd3d/COPYING" "$install/COPYING.vkd3d"

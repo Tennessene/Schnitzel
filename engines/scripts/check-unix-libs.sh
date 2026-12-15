@@ -25,7 +25,7 @@ for name in "${required[@]}"; do
     archs="$(lipo -archs "$library")"
     [[ "$archs" == "x86_64" ]] || fail "$name is built for '$archs', not x86_64"
 
-    minos="$(otool -l "$library" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')"
+    minos="$(otool -l "$library" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/&&!seen{print $2; seen=1}')"
     [[ -n "$minos" && "${minos%%.*}" -le 14 ]] || fail "$name requires macOS $minos (must be 14 or older)"
 
     id="$(otool -D "$library" | tail -1)"
@@ -43,7 +43,8 @@ for name in "${required[@]}"; do
 done
 
 # GnuTLS must not need libraries CrossOver doesn't ship.
-if otool -L "$prefix/lib/libgnutls.30.dylib" | grep -qE 'nettle|hogweed|tasn1|unistring|p11-kit|idn'; then
+linked="$(otool -L "$prefix/lib/libgnutls.30.dylib")"
+if grep -qE 'nettle|hogweed|tasn1|unistring|p11-kit|idn' <<< "$linked"; then
     fail "libgnutls.30.dylib links to a library that should have been built in"
 fi
 

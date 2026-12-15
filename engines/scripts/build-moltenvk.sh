@@ -74,7 +74,8 @@ if otool -L "$prefix/lib/libMoltenVK.dylib" | tail -n +3 | awk '{print $1}' | gr
     echo "error: libMoltenVK.dylib links to libraries outside the system" >&2
     exit 1
 fi
-nm -gU "$prefix/lib/libMoltenVK.dylib" | grep -q ' _vkGetInstanceProcAddr$' \
+symbols="$(nm -gU "$prefix/lib/libMoltenVK.dylib")"
+grep -q ' _vkGetInstanceProcAddr$' <<< "$symbols" \
     || { echo "error: libMoltenVK.dylib doesn't export vkGetInstanceProcAddr" >&2; exit 1; }
 version="$(grep -E '#define MVK_VERSION_(MAJOR|MINOR|PATCH) ' "$work/moltenvk/MoltenVK/MoltenVK/API/mvk_private_api.h" | awk '{print $3}' | paste -sd. -)" || version="unknown"
 echo "ok      libMoltenVK.dylib $version (CodeWeavers), $archs"
