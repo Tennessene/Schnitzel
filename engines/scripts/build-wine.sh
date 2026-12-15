@@ -122,6 +122,13 @@ for pair in "x86_64-windows:$output/mingw-gcc-x86_64/x86_64-w64-mingw32/lib" "i3
     cp "$vkd3d/$arch/lib/"libvkd3d*.dll.a "$libdir/"
 done
 cat "$vkd3d/BUILDINFO.txt"
+# vkd3d installs its headers in include/vkd3d (Automake's pkginclude). Wine's configure takes
+# VKD3D_PE_CFLAGS as given without checking the headers, so a wrong path only shows up deep in
+# the build (run 49428415039); check it here.
+vkd3d_include="$vkd3d/include/vkd3d"
+for header in vkd3d.h vkd3d_shader.h vkd3d_utils.h; do
+    [[ -f "$vkd3d_include/$header" ]] || { echo "error: $vkd3d_include/$header is missing" >&2; exit 1; }
+done
 
 step "Configure"
 mkdir -p "$work/build"
@@ -136,7 +143,7 @@ configure_args=(
     --without-gssapi --with-gstreamer --without-krb5 --without-netapi --without-sane
     --without-udev --without-usb --without-v4l2
     i386_CC="$cc_wrap$gcc32" x86_64_CC="$cc_wrap$gcc64"
-    VKD3D_PE_CFLAGS="-I$vkd3d/include" VKD3D_PE_LIBS="-lvkd3d -lvkd3d-shader -lvkd3d-utils"
+    VKD3D_PE_CFLAGS="-I$vkd3d_include" VKD3D_PE_LIBS="-lvkd3d -lvkd3d-shader -lvkd3d-utils"
 )
 "$work/source/configure" --prefix="$install" "${configure_args[@]}" 2>&1 | tee "$work/configure.log"
 
