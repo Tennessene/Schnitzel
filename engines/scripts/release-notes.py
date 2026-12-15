@@ -52,7 +52,8 @@ def main():
       "everything ad-hoc signed, no D3DMetal, CodeWeavers' MSync and D3DMetal support compiled in.")
     w("- Prefix check on an Intel Mac and on an Apple Silicon Mac (Rosetta 2): `wineboot` creates a "
       "complete prefix with MSync running, `winecfg`, `cmd` and `reg` work, and a 32-bit and a 64-bit "
-      "test program run with the expected output.")
+      "test program run with the expected output. Every Direct3D DLL loads and GStreamer starts, in "
+      "32-bit and 64-bit. These checks don't draw anything or play a video.")
     w(f"- Build and checks: {run_url}")
     w("")
     w("## Files")
@@ -62,8 +63,9 @@ def main():
     for digest, name in sums:
         w(f"| `{name.lstrip('*')}` | `{digest}` |")
     w("")
-    w("The engine archive is the only file Schnitzel downloads. The others are the exact sources it was "
-      "built from (Wine and GnuTLS are LGPL; see `SOURCE.md` and `LICENSES/` inside the archive).")
+    w("Schnitzel installs two of these files: the engine archive and the DXVK archive. `SHA256SUMS` "
+      "holds the checksums; the others are the exact sources both were built from (Wine, GnuTLS, GLib "
+      "and GStreamer are LGPL; see `SOURCE.md` and `LICENSES/` inside the engine archive).")
     w("")
     w("## Built from")
     w("")

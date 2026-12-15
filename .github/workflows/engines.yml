@@ -923,7 +923,12 @@ jobs:
           if gh release view "$TAG" --json isDraft --jq .isDraft > is-draft.txt 2>/dev/null; then
             # Re-running the workflow refreshes the files of a draft, never of a published release.
             [[ "$(cat is-draft.txt)" == "true" ]] || { echo "error: $TAG is already published" >&2; exit 1; }
-            gh release edit "$TAG" --notes-file notes.md
+            # The tag doesn't exist until the draft is published, so the draft must also point
+            # at this commit now, and files this build doesn't have are removed.
+            gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
+            gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r asset; do
+              [[ -e "release/$asset" ]] || gh release delete-asset "$TAG" "$asset" --yes
+            done
             gh release upload "$TAG" release/* --clobber
           else
             gh release create "$TAG" release/* --draft --target "$GITHUB_SHA" \
