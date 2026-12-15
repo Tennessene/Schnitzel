@@ -38,16 +38,17 @@ export CFLAGS="-O2 -arch x86_64" CXXFLAGS="-O2 -arch x86_64" LDFLAGS="-arch x86_
 # tool_archive ID: the verified archive of a build tool (downloaded if needed, with the
 # sources mirror as fallback).
 tool_archive() {
-    python3 "$ENGINE_REPO/engines/scripts/fetch.py" --inputs "$pins" --dest "$inputs" --only "$1" > /dev/null
+    python3 "$ENGINE_REPO/engines/scripts/fetch.py" --inputs "$pins" --dest "$inputs" --only "$1" > /dev/null || return 1
     echo "$inputs/$(input_field "$1" file)"
 }
 
 # build_gnu ID LICENSE_FILE [CONFIGURE_ARGUMENTS...]: configure, make, make install.
 build_gnu() {
-    local id="$1" license="$2"
+    local id="$1" license="$2" archive
     shift 2
     step "$(input_field "$id" name) $(input_field "$id" version)"
-    unpack "$(tool_archive "$id")" "$work/$id"
+    archive="$(tool_archive "$id")"  # On its own line, so a failure stops the script.
+    unpack "$archive" "$work/$id"
     (cd "$work/$id" && ./configure --prefix="$prefix" --disable-dependency-tracking "$@" > "$work/$id.log" 2>&1 \
         && make -j"$JOBS" >> "$work/$id.log" 2>&1 && make install >> "$work/$id.log" 2>&1) \
         || { tail -40 "$work/$id.log" >&2; exit 1; }
@@ -67,7 +68,8 @@ build_gnu bison COPYING --disable-nls
 build_gnu flex COPYING --disable-nls --disable-shared
 
 step "ccache $(input_field ccache version) (official macOS binary)"
-unpack "$(tool_archive ccache)" "$work/ccache"
+ccache_archive="$(tool_archive ccache)"
+unpack "$ccache_archive" "$work/ccache"
 cp "$work/ccache/ccache" "$prefix/bin/ccache"
 cp "$work/ccache/LICENSE.md" "$prefix/licenses/ccache-LICENSE.md"
 

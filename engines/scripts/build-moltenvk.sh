@@ -10,15 +10,17 @@
 #   It has its own folder so CI can cache it apart from the unix libraries.
 #
 # CodeWeavers changed MoltenVK and the copy of SPIRV-Cross next to it (External/SPIRV-Cross),
-# so that copy is used instead of fetching SPIRV-Cross. MoltenVK's fetchDependencies script
-# still fetches Vulkan-Headers, glslang, Vulkan-Tools, Volk and cereal from GitHub, each at
-# the exact commit listed in the drop's ExternalRevisions folder.
+# so that copy is used instead of fetching SPIRV-Cross. The other repositories MoltenVK's
+# fetchDependencies script would clone from GitHub are restored first, at the exact commits
+# it asks for, from the bundles pinned in engines/moltenvk-deps.json. The script then finds
+# every commit, and Git isn't allowed to use the network.
 
 source "$(dirname "$0")/common.sh"
 
 inputs="${1:?usage: build-moltenvk.sh INPUTS_DIR OUTPUT_DIR}"
 output="${2:?usage: build-moltenvk.sh INPUTS_DIR OUTPUT_DIR}"
 mkdir -p "$output"
+inputs="$(cd "$inputs" && pwd)"
 output="$(cd "$output" && pwd)"
 prefix="$output/moltenvk"
 work="$output/work-moltenvk"
@@ -35,19 +37,40 @@ unpack_crossover "$inputs" moltenvk "$work/moltenvk"
 mv "$work/moltenvk/External/SPIRV-Cross" "$work/spirv-cross-codeweavers"
 echo "SPIRV-Cross: CodeWeavers' copy (drop revision $(cat "$work/moltenvk/ExternalRevisions/SPIRV-Cross_repo_revision"))"
 
-step "Fetch and build MoltenVK's other dependencies"
-(cd "$work/moltenvk" && ./fetchDependencies --macos --spirv-cross-root "$work/spirv-cross-codeweavers")
+step "Restore MoltenVK's other dependencies"
+deps_json="$ENGINE_REPO/engines/moltenvk-deps.json"
+python3 "$ENGINE_REPO/engines/scripts/fetch.py" --inputs "$deps_json" --dest "$inputs"
+# One line per repository: file, path in MoltenVK's folder, origin, commit, tag (or "-").
+# In the file's order, which puts glslang before the repositories inside it.
+python3 -I -c 'import json, sys
+for e in json.load(open(sys.argv[1]))["inputs"]:
+    print(e["file"], e["path"], e["origin"], e["commit"], e.get("tag", "-"))' "$deps_json" > "$work/deps.txt"
+while read -r file path origin commit tag; do
+    repo="$work/moltenvk/$path"
+    mkdir -p "$repo"
+    git init -q "$repo"
+    # The bundle holds one commit without its history, which Git must be told.
+    echo "$commit" > "$repo/.git/shallow"
+    git -C "$repo" fetch -q "$inputs/$file" refs/heads/pinned
+    found="$(git -C "$repo" rev-parse FETCH_HEAD)"
+    [[ "$found" == "$commit" ]] || { echo "error: $file holds commit $found, not $commit" >&2; exit 1; }
+    git -C "$repo" checkout -q --detach "$commit"
+    git -C "$repo" remote add origin "$origin"
+    [[ "$tag" == "-" ]] || git -C "$repo" update-ref "refs/tags/$tag" "$commit"
+    echo "restored $path at $commit"
+done < "$work/deps.txt"
 
-# Record what was fetched, for BUILDINFO.json.
-{
-    echo "SPIRV-Cross codeweavers-copy $(cat "$work/moltenvk/ExternalRevisions/SPIRV-Cross_repo_revision")"
-    for repo in cereal Vulkan-Headers glslang Vulkan-Tools Volk; do
-        echo "$repo $(git -C "$work/moltenvk/External/$repo" remote get-url origin) $(git -C "$work/moltenvk/External/$repo" rev-parse HEAD)"
-    done
-    for repo in "$work"/moltenvk/External/glslang/External/*/; do
-        [[ -d "$repo/.git" ]] && echo "glslang/External/$(basename "$repo") $(git -C "$repo" remote get-url origin) $(git -C "$repo" rev-parse HEAD)"
-    done
-} > "$work/revisions.txt"
+step "Build MoltenVK's other dependencies"
+# GIT_ALLOW_PROTOCOL: anything the script still wants to fetch is an error, not a download.
+(cd "$work/moltenvk" && GIT_ALLOW_PROTOCOL=file ./fetchDependencies --macos --spirv-cross-root "$work/spirv-cross-codeweavers")
+
+# Record what was used, for BUILDINFO.json, and check that the script changed no commit.
+echo "SPIRV-Cross codeweavers-copy $(cat "$work/moltenvk/ExternalRevisions/SPIRV-Cross_repo_revision")" > "$work/revisions.txt"
+while read -r file path origin commit tag; do
+    found="$(git -C "$work/moltenvk/$path" rev-parse HEAD)"
+    [[ "$found" == "$commit" ]] || { echo "error: fetchDependencies left $path at $found, not $commit" >&2; exit 1; }
+    echo "${path#External/} $origin $commit" >> "$work/revisions.txt"
+done < "$work/deps.txt"
 cat "$work/revisions.txt"
 
 step "Build MoltenVK"
@@ -65,6 +88,14 @@ install_name_tool -id "@rpath/libMoltenVK.dylib" "$prefix/lib/libMoltenVK.dylib"
 codesign --force --sign - "$prefix/lib/libMoltenVK.dylib"  # install_name_tool breaks the signature.
 cp "$work/moltenvk/LICENSE" "$prefix/licenses/MoltenVK-LICENSE"
 cp "$work/spirv-cross-codeweavers/LICENSE" "$prefix/licenses/SPIRV-Cross-LICENSE"
+# The dependencies whose code MoltenVK's build compiles in or includes (the rest are for its
+# demos and glslang's tests).
+external="$work/moltenvk/External"
+cp "$external/cereal/LICENSE" "$prefix/licenses/cereal-LICENSE"
+cp "$external/Vulkan-Headers/LICENSE.md" "$prefix/licenses/Vulkan-Headers-LICENSE.md"
+cp "$external/glslang/LICENSE.txt" "$prefix/licenses/glslang-LICENSE.txt"
+cp "$external/glslang/External/spirv-tools/LICENSE" "$prefix/licenses/SPIRV-Tools-LICENSE"
+cp "$external/glslang/External/spirv-tools/external/spirv-headers/LICENSE" "$prefix/licenses/SPIRV-Headers-LICENSE"
 cp "$work/revisions.txt" "$prefix/revisions.txt"
 
 step "Check MoltenVK"

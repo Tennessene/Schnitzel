@@ -92,14 +92,15 @@ step "BUILDINFO.json and SOURCE.md"
 commit="${GITHUB_SHA:-$(git -C "$ENGINE_REPO" rev-parse HEAD)}"
 repository="${GITHUB_REPOSITORY:-Tennessene/Schnitzel}"
 printf '%s\n' "$version" > "$stage/version"
-python3 -I - "$ENGINE_INPUTS_JSON" "$stage" "$version" "$commit" "$repository" "$moltenvk/revisions.txt" "$wine/configure-args.txt" "$wine/wine-version.txt" "$wine/patches.txt" <<'PY'
+python3 -I - "$ENGINE_INPUTS_JSON" "$stage" "$version" "$commit" "$repository" "$moltenvk/revisions.txt" "$ENGINE_REPO/engines/moltenvk-deps.json" "$ENGINE_REPO/engines/build-tools.json" "$wine/configure-args.txt" "$wine/wine-version.txt" "$wine/patches.txt" <<'PY'
 import datetime, glob, hashlib, json, os, platform, subprocess, sys
-inputs_json, stage, version, commit, repository, revisions, configure_args_file, wine_version_file, patches_file = sys.argv[1:]
+inputs_json, stage, version, commit, repository, revisions, moltenvk_json, tools_json, configure_args_file, wine_version_file, patches_file = sys.argv[1:]
 patches = [["wine/" + p[0], p[1]] for p in (line.split(" ") for line in open(patches_file).read().splitlines() if line.strip())]
-# GLib's patches, from the checkout: build-gstreamer.sh applies all of them, and they are in
-# the GStreamer cache key.
-for path in sorted(glob.glob(os.path.join(os.path.dirname(inputs_json), "patches/glib/*.patch"))):
-    patches.append(["glib/" + os.path.basename(path), hashlib.sha256(open(path, "rb").read()).hexdigest()])
+# GLib's and GCC's (the Windows-side compiler), from the checkout: the build scripts apply all
+# of them, and they are in the cache keys.
+for part in ("glib", "gcc"):
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(inputs_json), f"patches/{part}/*.patch"))):
+        patches.append([f"{part}/{os.path.basename(path)}", hashlib.sha256(open(path, "rb").read()).hexdigest()])
 
 def out(*args):
     try:
@@ -110,6 +111,13 @@ def out(*args):
 inputs = json.load(open(inputs_json))["inputs"]
 used = [i for i in inputs if i["id"] not in ("dxmt", "dxmt-license")]
 moltenvk_deps = [line.split(" ") for line in open(revisions).read().splitlines() if line.strip()]
+# What MoltenVK was really built with (revisions.txt) must be what is pinned and released.
+bundles = json.load(open(moltenvk_json))["inputs"]
+pinned = {(b["origin"], b["commit"]) for b in bundles}
+built = {(d[1], d[2]) for d in moltenvk_deps if len(d) == 3 and d[1] != "codeweavers-copy"}
+if built != pinned:
+    sys.exit(f"error: MoltenVK was built with {sorted(built)}, but moltenvk-deps.json pins {sorted(pinned)}")
+tools = json.load(open(tools_json))["inputs"]
 configure_args = open(configure_args_file).read().split("\n")
 configure_args = [a for a in configure_args if a]
 info = {
@@ -145,9 +153,8 @@ info = {
     },
     "configure": configure_args,
     "inputs": [{k: i[k] for k in ("id", "name", "version", "url", "sha256", "license")} for i in used],
-    "fetchedDuringBuild": [
-        {"component": "MoltenVK dependency " + d[0], "source": d[1], "commit": d[2]} for d in moltenvk_deps if len(d) == 3
-    ],
+    "moltenvkDependencies": [{k: b[k] for k in ("name", "origin", "commit", "file", "sha256", "license")} for b in bundles],
+    "buildTools": [{k: t[k] for k in ("id", "version", "url", "sha256")} for t in tools],
     "patches": [
         {"file": p[0], "sha256": p[1], "source": f"https://github.com/{repository}/blob/{commit}/engines/patches/{p[0]}"}
         for p in patches
@@ -178,17 +185,19 @@ for i in used:
     lines.append(f"  - SHA-256 `{i['sha256']}`")
     for p in i.get("provides", []):
         lines.append(f"  - `{p['path']}`: {p['component']} (upstream {p['upstreamVersion']})")
-lines += ["", "## Schnitzel's patches to Wine and GLib", ""]
+lines += ["", "## Schnitzel's patches to Wine, GLib and GCC", ""]
 if not patches:
     lines.append("- none")
 for p in patches:
     lines.append(f"- `{p[0]}` (SHA-256 `{p[1]}`): https://github.com/{repository}/blob/{commit}/engines/patches/{p[0]}")
-lines += ["", "## Fetched by MoltenVK's build (git commits)", ""]
+lines += ["", "## MoltenVK's dependencies", "",
+          "Git bundles of one commit each, also attached to the release.", ""]
 for d in moltenvk_deps:
-    if len(d) == 3:
-        lines.append(f"- {d[0]}: {d[1]} at `{d[2]}`")
-    elif len(d) >= 2:
+    if len(d) == 2 or (len(d) == 3 and d[1] == "codeweavers-copy"):
         lines.append(f"- {d[0]}: CodeWeavers' copy in the CrossOver drop (revision `{d[-1]}`)")
+for b in bundles:
+    lines.append(f"- **{b['name']}** ({b['license']}): {b['origin']} at `{b['commit']}`")
+    lines.append(f"  - `{b['file']}`, SHA-256 `{b['sha256']}`")
 lines.append("")
 open(os.path.join(stage, "SOURCE.md"), "w").write("\n".join(lines))
 PY
