@@ -21,7 +21,7 @@
 # external vkd3d) and ships the DLLs in lib/wine/<arch>-windows, as CrossOver does.
 #
 # Needs: autoconf, automake and libtool (vkd3d's snapshot has no generated configure),
-# bison and flex (Homebrew's, as for Wine), Perl with its JSON module (macOS has it), and
+# bison and flex (the pinned build tools, as for Wine), macOS's Perl (it has JSON), and
 # Wine's widl, which is built here from the drop's Wine.
 
 source "$(dirname "$0")/common.sh"
@@ -54,12 +54,16 @@ tool_dir() {
 }
 export PATH="$(tool_dir bison):$(tool_dir flex):$PATH"
 echo "bison: $(command -v bison) ($(bison --version | awk 'NR==1 {print $NF}')), flex: $(command -v flex) ($(flex --version | awk '{print $NF}'))"
-for tool in autoreconf automake perl; do
+# vkd3d's build runs Perl scripts that need its JSON module. macOS's own Perl has it; the
+# runners put Homebrew's Perl first in PATH, which doesn't (run 49422145141). configure
+# takes PERL as given.
+export PERL=/usr/bin/perl
+for tool in autoreconf automake; do
     command -v "$tool" > /dev/null || { echo "error: $tool is missing" >&2; exit 1; }
 done
 command -v libtoolize > /dev/null || command -v glibtoolize > /dev/null \
     || { echo "error: libtool is missing (brew install libtool)" >&2; exit 1; }
-perl -MJSON -e 1 || { echo "error: Perl's JSON module is missing" >&2; exit 1; }
+"$PERL" -MJSON -e 1 || { echo "error: $PERL has no JSON module" >&2; exit 1; }
 rm -rf "$work" "$install"
 mkdir -p "$work" "$install"
 
