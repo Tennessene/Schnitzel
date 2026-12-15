@@ -59,6 +59,24 @@ import Testing
         #expect(throws: LocalInstallError.self) { try LocalArchive.inspect(archive, kind: .dxvk) }
     }
 
+    /// The DXVK archive of an engine release, with package-dxvk.sh's layout.
+    @Test func installsSchnitzelsDXVKArchive() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let top = "schnitzel-dxvk-26.3.0-4"
+        let archive = try await Self.archive(in: scratch, name: "\(top).tar.xz", files: [
+            "\(top)/x64/d3d11.dll": "64", "\(top)/x64/dxgi.dll": "64", "\(top)/x32/d3d11.dll": "32",
+            "\(top)/LICENSE": "zlib", "\(top)/BUILDINFO.txt": "info"
+        ])
+        try Self.writeSums("\(try Command.sha256(of: archive))  \(top).tar.xz\n", next: archive)
+        let local = try LocalArchive.inspect(archive, kind: .dxvk)
+        #expect(local.source == .schnitzelDXVK)
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        let installed = try await store.installLocal(local)
+        #expect(installed.version == top)
+        #expect(installed.manifest.rootPath == top)
+        #expect(installed.manifest.sourceID == ComponentSource.schnitzelDXVK.id)
+    }
+
     @Test func checksAgainstSHA256SUMSAndInstallsThroughTheNormalPath() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let archive = try await Self.archive(in: scratch)

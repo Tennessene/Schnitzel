@@ -116,6 +116,18 @@ import Testing
         #expect(!ComponentSource.schnitzelEngines.matches(tag: "v0.3.0"))
     }
 
+    /// Every engine release also carries Schnitzel's DXVK. Each source finds only its own file.
+    @Test func schnitzelDXVKComesFromTheEngineReleasesAndIsNotTheDefault() {
+        let engine = "schnitzel-engine-26.3.0-4.tar.xz", dxvk = "schnitzel-dxvk-26.3.0-4.tar.xz"
+        #expect(ComponentSource.schnitzelDXVK.version(fromAssetName: dxvk) == "schnitzel-dxvk-26.3.0-4")
+        #expect(ComponentSource.schnitzelDXVK.matches(tag: "engine-26.3.0-4"))
+        #expect(!ComponentSource.schnitzelDXVK.matches(assetName: engine))
+        #expect(!ComponentSource.schnitzelEngines.matches(assetName: dxvk))
+        #expect(!ComponentSource.dxvk.matches(assetName: dxvk))
+        #expect(ComponentSource.sources(for: .dxvk).contains(.schnitzelDXVK))
+        #expect(ComponentSource.defaultSource(for: .dxvk) == .dxvk)
+    }
+
     @Test func versionNamesCannotClashBetweenSources() {
         // Versions are "<prefix>-<core>". If no prefix equals another or starts with
         // another followed by "-", two sources can never produce the same name.
@@ -202,8 +214,8 @@ import Testing
     func everySourceListsVersionsOnGitHub() async throws {
         for source in ComponentSource.all {
             let available = try await ReleaseCatalog().available(from: source)
-            // Schnitzel's engines list nothing until the first release is published by hand.
-            #expect(!available.isEmpty || source == .schnitzelEngines, "\(source.id) lists nothing")
+            // Schnitzel's own builds list nothing until the first release is published by hand.
+            #expect(!available.isEmpty || source.repository == "Tennessene/Schnitzel", "\(source.id) lists nothing")
             if let newest = available.first {
                 print("\(source.id): \(available.count) versions, recommended \(newest.version), sha256: \(newest.sha256 != nil)")
             }

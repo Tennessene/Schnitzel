@@ -73,10 +73,10 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// Schnitzel's own engine, built from CodeWeavers' Wine source by this repository's
     /// GitHub Actions workflow (`engines/`). Each release is tagged `engine-<CrossOver
     /// version>-<build>` and holds `schnitzel-engine-<CrossOver version>-<build>.tar.xz`.
-    /// Not the default until it has GStreamer (M7) and has been tested on Apple Silicon.
+    /// Not the default until a release with GStreamer (M7) has been tested on Apple Silicon.
     public static let schnitzelEngines = ComponentSource(
         id: "schnitzel-engines", kind: .engine, displayName: "Schnitzel engines",
-        summary: "Schnitzel's own engine: Wine built in the open from CodeWeavers' Wine source, with MSync, D3DMetal support and its own runtime libraries. Early test builds; no game video playback (GStreamer) yet.",
+        summary: "Schnitzel's own engine: Wine built in the open from CodeWeavers' Wine source, with MSync, D3DMetal support and its own runtime libraries. Early test builds.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-engine-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-engine",
         tagPrefix: "engine-", includesPrereleases: true)
@@ -95,6 +95,15 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         assetPattern: #"^dxvk-macOS-async-(.+)\.tar\.gz$"#, excludePattern: #"(builtin|CrossOver)"#,
         versionPrefix: "dxvk-macos")
 
+    /// CodeWeavers' DXVK 1.10.3, built by the same workflow and released next to the engine
+    /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`.
+    public static let schnitzelDXVK = ComponentSource(
+        id: "schnitzel-dxvk", kind: .dxvk, displayName: "Schnitzel DXVK",
+        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source. Early test builds.",
+        repository: "Tennessene/Schnitzel",
+        assetPattern: #"^schnitzel-dxvk-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-dxvk",
+        tagPrefix: "engine-", includesPrereleases: true)
+
     public static let dxmt = ComponentSource(
         id: "dxmt", kind: .dxmt, displayName: "DXMT",
         summary: "DirectX 10 and 11 through Metal, by 3Shain for CodeWeavers.",
@@ -111,7 +120,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         isTemporaryReference: true)
 
     public static let all: [ComponentSource] = [
-        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .dxmt, .sikarugirTemplateLibraries
+        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .sikarugirTemplateLibraries
     ]
 
     /// The one setting that decides which source is the default for each kind: its
