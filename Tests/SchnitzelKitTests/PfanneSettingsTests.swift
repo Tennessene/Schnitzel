@@ -151,6 +151,25 @@ import Testing
         #expect(plan.regFileText.contains(#"[HKEY_CURRENT_USER\Software\Wine\AppDefaults\steamwebhelper.exe]"#))
     }
 
+    @Test func browserHelpersStayOffDXVK() {
+        let programs = PfanneSettings(name: "P").effectivePrograms
+        for helper in ["steamwebhelper.exe", "socialclubhelper.exe"] {
+            let key = PfanneRegistry.appDefaultsKey + "\\" + helper + #"\DllOverrides"#
+            let dxvk = PfanneRegistry.plan(
+                graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true),
+                dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
+            for dll in dxvkDLLs {
+                #expect(dxvk.value(PfanneRegistry.dllOverridesKey, dll) == .string("native,builtin"))
+                #expect(dxvk.value(key, dll) == .string("builtin"))
+            }
+            // Back on Auto the entries go away again.
+            let auto = PfanneRegistry.plan(
+                graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: true),
+                dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
+            for dll in dxvkDLLs { #expect(auto.value(key, dll) == .delete) }
+        }
+    }
+
     @Test func aPfanneCanChangeOrTurnOffAProgramSetting() {
         var settings = PfanneSettings(name: "P")
         settings.programs[#"C:\Games\Steam\SteamWebHelper.EXE"#] = ProgramSettings(commandLineAppend: "  ")

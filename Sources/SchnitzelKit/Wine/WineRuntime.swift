@@ -143,7 +143,10 @@ public struct WineRuntime: Sendable {
             "slot=\(graphics.defaultSlot.rawValue)",
             "dxvk=\(dxvk?.version ?? "-")",
             "programs=" + settings.effectivePrograms.keys.sorted()
-                .map { "\($0):\(settings.effectivePrograms[$0]?.commandLineAppend ?? "")" }.joined(separator: ",")
+                .map { name in
+                    let program = settings.effectivePrograms[name]
+                    return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
+                }.joined(separator: ",")
         ]
         return parts.joined(separator: ";")
     }

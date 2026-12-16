@@ -37,14 +37,19 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// For generic file names such as `launcher.exe`: `usesWineGraphics` only applies when the
     /// program's Windows path ends with this (for example `Rockstar Games\Launcher\Launcher.exe`).
     public var pathEnding: String?
+    /// Keep the program off DXVK: in a Pfanne whose graphics setting is DXVK it gets the builtin
+    /// d3d DLLs, as in an Auto Pfanne. By file name only (`pathEnding` doesn't apply), through
+    /// the registry, so it works with every engine.
+    public var avoidsDXVK: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
+        self.avoidsDXVK = avoidsDXVK
         self.reason = reason
     }
 
@@ -65,13 +70,18 @@ public enum ProgramDefaults {
         // separate GPU process can't show anything: the window stays invisible or black.
         // CrossOver runs it without the sandbox, with the GPU part in-process, drawing in
         // software. Checked with CrossOver 26.3 and Steam's client of November 2026.
+        // It also brings its own Vulkan loader, which asks dxgi for the graphics cards. With
+        // DXVK's dxgi the two call each other until the stack overflows and Steam never opens.
         "steamwebhelper.exe": ProgramSettings(
             commandLineAppend: "--no-sandbox --in-process-gpu --disable-gpu",
+            avoidsDXVK: true,
             reason: "Steam's window stays invisible or black without these on Wine for macOS"),
         // Rockstar's Social Club (Rockstar Games Launcher, GTA V) is Chromium too. CrossOver
         // keeps its GPU part in-process and draws it with ANGLE's software renderer.
+        // It brings its own Vulkan loader too (see above).
         "socialclubhelper.exe": ProgramSettings(
             commandLineAppend: "--in-process-gpu --use-gl=angle --use-angle=swiftshader",
+            avoidsDXVK: true,
             reason: "Rockstar's launcher and Social Club overlay need these on Wine for macOS"),
         // The Rockstar Games Launcher draws with Direct2D, which needs a Direct3D 10.1 device;
         // D3DMetal's dxgi doesn't implement that, so the launcher fails to initialize.

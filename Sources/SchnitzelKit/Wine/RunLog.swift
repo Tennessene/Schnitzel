@@ -67,6 +67,9 @@ public enum RunLog {
                runtime.graphics.provider != .wineD3D {
                 header += "Program setting: \(wine.pathEnding ?? program) uses Wine's own graphics DLLs\n"
             }
+            if settings.effectivePrograms[program]?.avoidsDXVK == true, runtime.graphics.defaultSlot == .native {
+                header += "Program setting: \(program) doesn't use DXVK\n"
+            }
         }
         header += "\n"
         handle.write(line: header)

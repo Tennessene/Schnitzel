@@ -115,6 +115,15 @@ public enum PfanneRegistry {
         plan.set(macDriverKey, "RetinaMode", .string(highResolutionMode ? "y" : "n"))
         plan.set(desktopKey, "LogPixels", .dword(highResolutionMode ? 192 : 96))
 
+        // Wine prefers a program's own DllOverrides to the Pfanne-wide ones above.
+        for program in programs.keys.sorted() {
+            guard let avoids = programs[program]?.avoidsDXVK else { continue }
+            let builtin = avoids && graphics.defaultSlot == .native
+            for dll in all where dxvk.contains(dll) || !builtin {
+                plan.set(appDefaultsKey + "\\" + program + "\\DllOverrides", dll, builtin ? .string("builtin") : .delete)
+            }
+        }
+
         // Read by Schnitzel's Wine patch 0001 when the program starts.
         for program in programs.keys.sorted() {
             guard let append = programs[program]?.commandLineAppend else { continue }

@@ -404,6 +404,12 @@ Read-only observation of Anston's CrossOver 26.3.0 bottle "GTA V" (template `win
 - **Also seen:** 5.5-6.6 GB of swap in use, GTA V itself 4.3 GB. No heat or low power limits.
 - **Also different, not tested:** CrossOver's `Direct3D\cb_access_map_w=1` (a WineD3D setting; GTA V uses D3DMetal) and its `native, builtin` overrides for old Microsoft components.
 
+**Steam never opens in a Pfanne set to DXVK (found and fixed, December 16, 2026).** Anston switched `poopsoup` to DXVK (`schnitzel-dxvk-26.3.0-4`) to test GTA V with it; Steam stayed stuck loading.
+- **Cause:** Steam's browser brings its own Vulkan loader (`cef.win64/vulkan-1.dll`), which calls `CreateDXGIFactory1` to look for graphics cards. With DXVK's `dxgi.dll`, that creates a Vulkan instance through `vulkan-1.dll`, which in that process is the browser's loader again. The two call each other until the stack overflows (DXVK's log: 26 starts in `steamwebhelper.exe`, the last one unfinished; the crash is in that `vulkan-1.dll`). The crashed thread holds ntdll's `peb_lock`, so the helper hangs and Steam waits forever. CrossOver ships DXVK without `dxgi.dll`, so it can't happen there. Social Club brings its own loader as well.
+- **Fix:** the program setting `avoidsDXVK`, on for `steamwebhelper.exe` and `socialclubhelper.exe`: in a DXVK Pfanne they get `builtin` for DXVK's DLLs through `AppDefaults\<program>\DllOverrides`; on other graphics settings the entries are deleted. No engine change.
+- **Tested in an APFS clone of `poopsoup`:** without the fix the same crash at the same place (26 starts), with it Steam's window loads in about 20 s; the Rockstar Games Launcher's window opens with DXVK in `Launcher.exe` and the builtin `dxgi.dll` in `SocialClubHelper.exe`.
+- **Still open:** every other program that brings its own Vulkan loader and uses DXVK's `dxgi` can hit this (other Chromium or Electron launchers, for example). A general fix would be in DXVK: load `vulkan-1.dll` from `system32` by its full path. That needs a DXVK source patch and a new DXVK build; Anston decides.
+
 ### Toolchain
 
 Every Windows-side (PE) file Schnitzel builds (Wine's DLLs for i386 and x86_64, the test programs, and later vkd3d and DXVK in M6) is built with **MinGW-w64 GCC 13.2.0, binutils 2.41 and MinGW-w64 v11.0.1**. These are the versions CrossOver 26.3.0's Wine records: "GCC: (GNU) 13.2.0" in each DLL, and GNU ld 2.41 in the PE headers. CodeWeavers' Wine is developed and tested with this compiler.
@@ -437,7 +443,7 @@ Every Windows-side (PE) file Schnitzel builds (Wine's DLLs for i386 and x86_64, 
 
 ### Program settings
 
-Per-program settings live in SchnitzelKit's `ProgramSettings`, keyed by the program's file name (as Wine's `AppDefaults` are). Today they hold command line additions and `usesWineGraphics` (Wine's own d3d DLLs while the Pfanne uses D3DMetal or DXMT, Wine patch 0002, with an optional `pathEnding` for generic names; passed as environment variables, not the registry); recipes add more.
+Per-program settings live in SchnitzelKit's `ProgramSettings`, keyed by the program's file name (as Wine's `AppDefaults` are). Today they hold command line additions `avoidsDXVK` (builtin d3d DLLs in a DXVK Pfanne, through the registry, by file name) and `usesWineGraphics` (Wine's own d3d DLLs while the Pfanne uses D3DMetal or DXMT, Wine patch 0002, with an optional `pathEnding` for generic names; passed as environment variables, not the registry); recipes add more.
 - `ProgramDefaults.builtIn` is what every Pfanne gets: only entries observed working in CrossOver (Steam's and Social Club's web helpers, and Wine's own graphics for the Rockstar Games Launcher).
 - A Pfanne's own `programs` entries (from recipes or the user) are laid over them; an empty value turns a built-in one off.
 - Pfanne setup writes them to `HKCU\Software\Wine\AppDefaults\<program>\CommandLineAppend` and counts them in the applied fingerprint, so existing Pfannen pick up new defaults on their next launch. The run log lists them.
