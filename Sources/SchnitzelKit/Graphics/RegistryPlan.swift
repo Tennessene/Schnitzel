@@ -111,7 +111,7 @@ public enum PfanneRegistry {
             let useNative = graphics.defaultSlot == .native && dxvk.contains(dll)
             plan.set(dllOverridesKey, dll, .string(useNative ? "native,builtin" : "builtin"))
         }
-        // D3DMetal's d3d12 only works with D3DMetal's dxgi: given an adapter from DXVK's dxgi it
+        // D3DMetal's d3d12 only works with D3DMetal's dxgi: with DXVK's, creating a device
         // jumps to a garbage address. Rockstar's overlay tries Direct3D 12 in every game, so GTA V
         // crashed at the start. An empty value turns d3d12 off, as on a PC without it.
         if graphics.defaultSlot == .native, graphics.provider == .d3dMetal, dxvk.contains("dxgi") {
