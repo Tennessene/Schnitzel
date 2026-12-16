@@ -234,6 +234,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
 
         if metal.metalHud {
             wineEnv["MTL_HUD_ENABLED"] = "1"
+            // Also writes every frame's times to the run log, one "metal-HUD:" line a second.
+            wineEnv["MTL_HUD_LOG_ENABLED"] = "1"
         }
         if wine.avxEnabled {
             wineEnv["ROSETTA_ADVERTISE_AVX"] = "1"

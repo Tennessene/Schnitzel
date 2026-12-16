@@ -84,6 +84,16 @@ import Testing
         }
     }
 
+    @Test func metalHUDAlsoLogsFrameTimes() {
+        var settings = PfanneSettings(name: "Test")
+        var env: [String: String] = [:]
+        settings.environmentVariables(wineEnv: &env)
+        #expect(env["MTL_HUD_ENABLED"] == nil && env["MTL_HUD_LOG_ENABLED"] == nil)
+        settings.metal.metalHud = true
+        settings.environmentVariables(wineEnv: &env)
+        #expect(env["MTL_HUD_ENABLED"] == "1" && env["MTL_HUD_LOG_ENABLED"] == "1")
+    }
+
     @Test func msyncAlsoSetsESyncForD3DMetal() {
         var env: [String: String] = [:]
         PfanneSettings(name: "Test").environmentVariables(wineEnv: &env)
