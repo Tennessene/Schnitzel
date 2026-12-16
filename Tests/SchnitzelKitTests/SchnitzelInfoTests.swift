@@ -29,4 +29,16 @@ import Testing
         #expect(SchnitzelInfo.pfanneSingular == "Pfanne")
         #expect(SchnitzelInfo.pfannePlural == "Pfannen")
     }
+
+    /// Without this text macOS never answers a Windows program's microphone request, and Wine
+    /// waits for the answer forever (GTA V on its loading screen).
+    @Test func appExplainsMicrophoneUse() throws {
+        let plist = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Resources/Info.plist")
+        let info = try #require(try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: plist), format: nil) as? [String: Any])
+        let text = try #require(info["NSMicrophoneUsageDescription"] as? String)
+        #expect(!text.isEmpty)
+    }
 }
