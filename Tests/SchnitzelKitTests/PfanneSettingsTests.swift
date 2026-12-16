@@ -170,6 +170,21 @@ import Testing
         }
     }
 
+    @Test func changingOneProgramSettingKeepsTheOthers() {
+        var settings = PfanneSettings(name: "P")
+        settings.programs["steamwebhelper.exe"] = ProgramSettings(commandLineAppend: "--x")
+        #expect(settings.effectivePrograms["steamwebhelper.exe"]?.commandLineAppend == "--x")
+        #expect(settings.effectivePrograms["steamwebhelper.exe"]?.avoidsDXVK == true)
+
+        settings.programs["steamwebhelper.exe"] = ProgramSettings(avoidsDXVK: false)
+        let plan = PfanneRegistry.plan(
+            graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true),
+            dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: settings.effectivePrograms)
+        let key = PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#
+        #expect(plan.value(key + #"\DllOverrides"#, "dxgi") == .delete)
+        #expect(plan.value(key, "CommandLineAppend") == .string("--no-sandbox --in-process-gpu --disable-gpu"))
+    }
+
     @Test func aPfanneCanChangeOrTurnOffAProgramSetting() {
         var settings = PfanneSettings(name: "P")
         settings.programs[#"C:\Games\Steam\SteamWebHelper.EXE"#] = ProgramSettings(commandLineAppend: "  ")

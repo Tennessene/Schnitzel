@@ -53,6 +53,15 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
         self.reason = reason
     }
 
+    /// These settings, with everything not set here taken from `other`.
+    func filled(from other: ProgramSettings?) -> ProgramSettings {
+        ProgramSettings(commandLineAppend: commandLineAppend ?? other?.commandLineAppend,
+                        usesWineGraphics: usesWineGraphics ?? other?.usesWineGraphics,
+                        pathEnding: pathEnding ?? other?.pathEnding,
+                        avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
+                        reason: reason ?? other?.reason)
+    }
+
     /// Normalizes a program name the way Wine compares them: file name only, lowercased.
     public static func key(for program: String) -> String {
         let name = program.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map(String.init) ?? program
@@ -62,7 +71,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
 
 /// Program settings every Pfanne gets, for programs known to need them on Wine for macOS.
 ///
-/// Each entry was observed in CrossOver 26.3 (November 2026), which adds the same options
+/// Each entry except `avoidsDXVK` was observed in CrossOver 26.3 (November 2026), which adds the same options
 /// through its closed compatibility layer; see SCHNITZEL_PLAN.md, "Program settings".
 public enum ProgramDefaults {
     public static let builtIn: [String: ProgramSettings] = [
@@ -108,7 +117,9 @@ public enum ProgramDefaults {
     public static func effective(_ pfanne: [String: ProgramSettings]) -> [String: ProgramSettings] {
         var result = builtIn
         for (program, settings) in pfanne {
-            result[ProgramSettings.key(for: program)] = settings
+            let key = ProgramSettings.key(for: program)
+            // Field by field, so changing one setting doesn't drop the others.
+            result[key] = settings.filled(from: result[key])
         }
         return result
     }
