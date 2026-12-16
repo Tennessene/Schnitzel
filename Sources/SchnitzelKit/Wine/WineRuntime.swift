@@ -136,7 +136,7 @@ public struct WineRuntime: Sendable {
         let settings = pfanne.settings
         let parts = [
             // Raise this when PfanneRegistry.plan writes something new for the same settings.
-            "registry=2",
+            "registry=3",
             "engine=\(engine.version)",
             "windows=\(settings.wine.windowsVersion.rawValue)",
             "highres=\(settings.wine.highResolutionMode)",

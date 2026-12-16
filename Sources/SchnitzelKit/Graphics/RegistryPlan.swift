@@ -103,19 +103,17 @@ public enum PfanneRegistry {
                             programs: [String: ProgramSettings] = [:]) -> RegistryPlan {
         var plan = RegistryPlan()
 
-        let dxvk = Set(graphics.installsDXVK ? dxvkDLLs : [])
+        // Never DXVK's dxgi. Wine's hands the swap chain to DXVK's d3d10/11 by itself
+        // (IWineDXGISwapChainFactory), as in CrossOver, which ships DXVK without dxgi. With
+        // DXVK's own, Steam's browser and DXVK call each other until the stack overflows, and
+        // D3DMetal's d3d12 jumps to a garbage address.
+        let dxvk = Set(graphics.installsDXVK ? dxvkDLLs : []).subtracting(["dxgi"])
         let all = (managedGraphicsDLLs + dxvk.sorted()).reduce(into: [String]()) { names, name in
             if !names.contains(name) { names.append(name) }
         }
         for dll in all {
             let useNative = graphics.defaultSlot == .native && dxvk.contains(dll)
             plan.set(dllOverridesKey, dll, .string(useNative ? "native,builtin" : "builtin"))
-        }
-        // D3DMetal's d3d12 only works with D3DMetal's dxgi: with DXVK's, creating a device
-        // jumps to a garbage address. Rockstar's overlay tries Direct3D 12 in every game, so GTA V
-        // crashed at the start. An empty value turns d3d12 off, as on a PC without it.
-        if graphics.defaultSlot == .native, graphics.provider == .d3dMetal, dxvk.contains("dxgi") {
-            plan.set(dllOverridesKey, "d3d12", .string(""))
         }
 
         plan.set(macDriverKey, "RetinaMode", .string(highResolutionMode ? "y" : "n"))

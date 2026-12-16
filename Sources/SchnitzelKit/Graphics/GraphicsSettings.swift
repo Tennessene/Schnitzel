@@ -124,8 +124,9 @@ public struct ResolvedGraphics: Equatable, Sendable {
             return ResolvedGraphics(provider: .dxmt, defaultSlot: .builtin, installsDXVK: hasDXVK)
         case .dxvk:
             guard hasDXVK else { throw GraphicsError.notPinned(.dxvk) }
-            // Keep Auto's builtin provider too, so single games can still use it later.
-            return ResolvedGraphics(provider: autoProvider(pins: pins), defaultSlot: .native, installsDXVK: true)
+            // DXVK's d3d10/11 draw through Wine's own dxgi (see PfanneRegistry), so the builtin
+            // slot has to hold Wine's DLLs, never D3DMetal's.
+            return ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true)
         case .wineD3D:
             return ResolvedGraphics(provider: .wineD3D, defaultSlot: .builtin, installsDXVK: hasDXVK)
         }

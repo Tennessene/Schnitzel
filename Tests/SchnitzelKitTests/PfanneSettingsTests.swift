@@ -130,10 +130,10 @@ import Testing
         #expect(throws: GraphicsError.notPinned(.dxmt)) { try ResolvedGraphics.resolve(layer: .dxmt, pins: pins) }
     }
 
-    @Test func dxvkLayerKeepsTheBuiltinProviderForLaterPerGameUse() throws {
+    @Test func dxvkLayerUsesWinesOwnBuiltins() throws {
         let pins = ComponentPins(engine: "E", dxvk: "V", d3dMetal: "D")
         let resolved = try ResolvedGraphics.resolve(layer: .dxvk, pins: pins)
-        #expect(resolved == ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true))
+        #expect(resolved == ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true))
     }
 }
 
@@ -159,7 +159,7 @@ import Testing
                 graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true),
                 dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
             for dll in dxvkDLLs {
-                #expect(dxvk.value(PfanneRegistry.dllOverridesKey, dll) == .string("native,builtin"))
+                #expect(dxvk.value(PfanneRegistry.dllOverridesKey, dll) == .string(dll == "dxgi" ? "builtin" : "native,builtin"))
                 #expect(dxvk.value(key, dll) == .string("builtin"))
             }
             // Back on Auto the entries go away again.
@@ -246,23 +246,8 @@ import Testing
         let graphics = ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true)
         let plan = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: dxvkDLLs, highResolutionMode: false)
         #expect(plan.value(PfanneRegistry.dllOverridesKey, "d3d11") == .string("native,builtin"))
-        #expect(plan.value(PfanneRegistry.dllOverridesKey, "dxgi") == .string("native,builtin"))
+        #expect(plan.value(PfanneRegistry.dllOverridesKey, "dxgi") == .string("builtin"))
         #expect(plan.value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
-    }
-
-    @Test func d3dMetalsD3D12IsOffWithDXVKsDXGI() {
-        let programs = PfanneSettings(name: "P").effectivePrograms
-        func plan(_ provider: BuiltinProvider, _ slot: DllSlot, _ dlls: [String]) -> RegistryPlan {
-            PfanneRegistry.plan(graphics: ResolvedGraphics(provider: provider, defaultSlot: slot, installsDXVK: true),
-                                dxvkDLLs: dlls, highResolutionMode: false, programs: programs)
-        }
-        let mixed = plan(.d3dMetal, .native, dxvkDLLs)
-        #expect(mixed.value(PfanneRegistry.dllOverridesKey, "d3d12") == .string(""))
-        #expect(mixed.regFileText.contains(#""d3d12"="""#))
-        // Programs kept off DXVK have D3DMetal's dxgi, so they keep its d3d12 too.
-        #expect(mixed.value(PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe\DllOverrides"#, "d3d12") == .string("builtin"))
-        #expect(plan(.d3dMetal, .builtin, dxvkDLLs).value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
-        #expect(plan(.d3dMetal, .native, ["d3d9", "d3d11"]).value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
     }
 
     @Test func highResolutionModeSetsRetinaAndDPI() {
