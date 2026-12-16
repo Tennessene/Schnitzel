@@ -429,8 +429,11 @@ Read-only observation of Anston's CrossOver 26.3.0 bottle "GTA V" (template `win
 - **GTA V's settings reset to a small window:** GTA V stores the graphics card's name with its settings (`VideoCardDescription`). D3DMetal says "AMD Compatibility Mode", DXVK "Apple M5", so it very likely took DXVK for a new card and started over at 800x600. The file is shared with CrossOver, which ran second and found the new name already there. Expect it again when switching back.
 
 **For the next engine draft, 26.3.0-5 (collected December 16, 2026):**
-- **Crash window:** Wine's "serious problem" window links to CodeWeavers' compatibility page (`programs/winedbg/winedbg.rc`, CodeWeavers' change). It should name Schnitzel and link to its own GitHub issues (Anston agrees). Licenses and credits stay.
-- **Microphone safety net:** if macOS never answers Wine's microphone request, go on without a microphone instead of waiting forever (`winecoreaudio.drv/authorization.m`).
+- **Schnitzel's name (Wine patch 0003; Anston approved the list on December 16, 2026):** the crash window's two links (to Schnitzel's GitHub issues), "Schnitzel Web Browser", "Schnitzel HTML engine", the name and bundle identifier macOS sees (`io.github.tennessene.Schnitzel.wineloader`, was CodeWeavers'), and the fixed Windows user name, now `schnitzel`. `check-engine.sh` checks them. Copyright, licenses, source credits and internal names (`CX_...`, `CrossOverFallback`) stay. The README now credits CodeWeavers.
+  - **The user name breaks older Pfannen on purpose** (Anston: breaking older ones is fine, no migration): they start with an empty `C:\users\schnitzel`, so programs sign in again; the old files stay in `C:\users\crossover`. Documents and the other linked folders are unaffected.
+  - **The bundle identifier is a deliberate difference from CrossOver.** macOS can treat programs differently by identifier, so test GTA V with it, speed included.
+- **Microphone safety net (Wine patch 0004):** after 60 seconds without an answer from macOS, go on as if the microphone was denied (`winecoreaudio.drv/authorization.m`).
+- **State:** both patches written, all four apply to a clean source copy, and the changed 64-bit files build on Anston's Mac (Homebrew GCC, experiment only). Not run yet.
 - **DXVK's Vulkan loader: dropped.** Since Schnitzel uses Wine's `dxgi`, the loop can't start. The DXVK package can leave out `dxgi.dll` then, as CrossOver's does (also update the comment in `build-dxvk.sh`, which still explains why it's shipped).
 
 ### Toolchain

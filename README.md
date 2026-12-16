@@ -54,6 +54,7 @@ Schnitzel builds on the work of these projects and people:
 - [Kegworks](https://github.com/Sikarugir-App/Sikarugir) and [Wineskin](https://github.com/vitor251093/wineskin): doh123 created Wineskin, and [VitorMM](https://github.com/vitor251093) modernized it and wrote Sikarugir-App. [PaulTheTall](https://www.paulthetall.com/) provided constant test data and bug finding.
 - [Whisky](https://github.com/Whisky-App/Whisky) by Isaac Marovitz and contributors. Parts of WhiskyKit are reused in Schnitzel under the GPL-3.0; those files keep their original copyright headers and note Schnitzel's changes.
 - [Wine](https://www.winehq.org), which does the actual work of running Windows programs.
+- [CodeWeavers](https://www.codeweavers.com), whose open-source Wine, DXVK, MoltenVK and vkd3d changes Schnitzel's own engine is built from. They also sponsor and write much of Wine. CrossOver is their trademark.
 - [Gcenx](https://github.com/Gcenx), who maintains the Wine builds for macOS, DXVK-macOS and much more.
 
 Schnitzel is not affiliated with or endorsed by any of these projects.

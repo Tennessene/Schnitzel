@@ -138,6 +138,27 @@ for arch in x86_64-windows i386-windows; do
         fail "patch 0001 missing: lib/wine/$arch/kernelbase.dll has no CommandLineAppend"
     fi
 done
+# Patch 0003: nothing users or macOS see names CodeWeavers or CrossOver. Only these files are
+# checked: credits, licenses and CodeWeavers' internal names elsewhere stay.
+name_check() {  # name_check FILE EXPECTED: FILE has EXPECTED and neither of the other names
+    if python3 -I -c '
+import sys
+data = open(sys.argv[1], "rb").read()
+has = lambda text: text.encode() in data or text.encode("utf-16-le") in data
+sys.exit(0 if has(sys.argv[2]) and not any(map(has, sys.argv[3:])) else 1)' \
+        "$engine/$1" "$2" "codeweavers.com" "com.codeweavers" "CrossOver Web Browser" "CrossOver HTML engine" "CrossOver-Hosted" 2>/dev/null; then
+        ok "Schnitzel's name ($1 has \"$2\", patch 0003)"
+    else
+        fail "patch 0003 missing: $1 doesn't have \"$2\" or still names CodeWeavers or CrossOver"
+    fi
+}
+name_check lib/wine/x86_64-unix/wine "io.github.tennessene.Schnitzel.wineloader"
+for arch in x86_64-windows i386-windows; do
+    name_check "lib/wine/$arch/winedbg.exe" "github.com/Tennessene/Schnitzel/issues"
+    name_check "lib/wine/$arch/ieframe.dll" "Schnitzel Web Browser"
+    name_check "lib/wine/$arch/iexplore.exe" "Schnitzel HTML engine"
+    name_check "lib/wine/$arch/advapi32.dll" "schnitzel"
+done
 # Symbols too, where the files still have them (informational).
 symbols="$(nm "$engine/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null)" || symbols=""
 if grep -q '_msync_init$' <<< "$symbols"; then ok "ntdll.so has the msync_init symbol"; fi

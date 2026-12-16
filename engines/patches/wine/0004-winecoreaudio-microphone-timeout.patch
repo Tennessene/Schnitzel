@@ -1,0 +1,43 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+winecoreaudio: don't wait forever for macOS's answer about the microphone.
+
+macOS aborts the request without calling back when the app it holds responsible for Wine
+doesn't explain its microphone use. Wine catches the abort, and the thread that opened the
+microphone then waited forever (GTA V on its loading screen). After 60 seconds without an
+answer, go on as if it was denied. Schnitzel's app has the explanation, so this only matters
+when something else starts the engine.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/winecoreaudio.drv/authorization.m	2026-06-01 06:05:58
++++ b/dlls/winecoreaudio.drv/authorization.m	2026-12-16 17:32:24
+@@ -78,6 +78,7 @@
+ {
+     __block int ret = -1;
+     dispatch_semaphore_t semaphore;
++    BOOL answered = YES;
+     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+ 
+     if ([AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)])
+@@ -91,14 +92,18 @@
+             ret = granted ? 1 : 0;
+         }];
+ 
+-        dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
++        /* Schnitzel: macOS never answers when the app responsible for Wine has no
++         * NSMicrophoneUsageDescription, so don't wait forever. The block keeps the semaphore
++         * and ret alive if the user answers later. */
++        if (dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)))
++            answered = NO;
+         dispatch_release(semaphore);
+         [[NSNotificationCenter defaultCenter] postNotificationName:WineDidShowPermissionDialogNotification
+                                                             object:nil];
+     }
+ 
+     [pool release];
+-    return ret;
++    return answered ? ret : 0;
+ }
+ 
+ #else
