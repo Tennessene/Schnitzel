@@ -250,6 +250,21 @@ import Testing
         #expect(plan.value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
     }
 
+    @Test func d3dMetalsD3D12IsOffWithDXVKsDXGI() {
+        let programs = PfanneSettings(name: "P").effectivePrograms
+        func plan(_ provider: BuiltinProvider, _ slot: DllSlot, _ dlls: [String]) -> RegistryPlan {
+            PfanneRegistry.plan(graphics: ResolvedGraphics(provider: provider, defaultSlot: slot, installsDXVK: true),
+                                dxvkDLLs: dlls, highResolutionMode: false, programs: programs)
+        }
+        let mixed = plan(.d3dMetal, .native, dxvkDLLs)
+        #expect(mixed.value(PfanneRegistry.dllOverridesKey, "d3d12") == .string(""))
+        #expect(mixed.regFileText.contains(#""d3d12"="""#))
+        // Programs kept off DXVK have D3DMetal's dxgi, so they keep its d3d12 too.
+        #expect(mixed.value(PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe\DllOverrides"#, "d3d12") == .string("builtin"))
+        #expect(plan(.d3dMetal, .builtin, dxvkDLLs).value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
+        #expect(plan(.d3dMetal, .native, ["d3d9", "d3d11"]).value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
+    }
+
     @Test func highResolutionModeSetsRetinaAndDPI() {
         let graphics = ResolvedGraphics(provider: .wineD3D, defaultSlot: .builtin, installsDXVK: false)
         let on = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: [], highResolutionMode: true)
