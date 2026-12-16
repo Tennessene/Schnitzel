@@ -145,7 +145,8 @@ name_check() {  # name_check FILE EXPECTED: FILE has EXPECTED and neither of the
 import sys
 data = open(sys.argv[1], "rb").read()
 has = lambda text: text.encode() in data or text.encode("utf-16-le") in data
-sys.exit(0 if has(sys.argv[2]) and not any(map(has, sys.argv[3:])) else 1)' \
+old_user = "crossover\0".encode("utf-16-le")
+sys.exit(0 if has(sys.argv[2]) and old_user not in data and not any(map(has, sys.argv[3:])) else 1)' \
         "$engine/$1" "$2" "codeweavers.com" "com.codeweavers" "CrossOver Web Browser" "CrossOver HTML engine" "CrossOver-Hosted" 2>/dev/null; then
         ok "Schnitzel's name ($1 has \"$2\", patch 0003)"
     else
@@ -158,6 +159,7 @@ for arch in x86_64-windows i386-windows; do
     name_check "lib/wine/$arch/ieframe.dll" "Schnitzel Web Browser"
     name_check "lib/wine/$arch/iexplore.exe" "Schnitzel HTML engine"
     name_check "lib/wine/$arch/advapi32.dll" "schnitzel"
+    name_check "lib/wine/$arch/shell32.dll" "schnitzel"
 done
 # Symbols too, where the files still have them (informational).
 symbols="$(nm "$engine/lib/wine/x86_64-unix/ntdll.so" 2>/dev/null)" || symbols=""

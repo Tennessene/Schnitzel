@@ -5,7 +5,7 @@ Use Schnitzel's name where users or macOS see CodeWeavers' or CrossOver's.
 - winedbg: the crash window's links go to Schnitzel's issues page.
 - ieframe, iexplore: Wine's built-in browser and its entry among the installed programs.
 - loader: the name and bundle identifier macOS sees for every Windows program.
-- advapi32: the fixed Windows user name, and so C:\users\schnitzel (CodeWeavers' hack 12735
+- advapi32, shell32: the fixed Windows user name, and so C:\users\schnitzel (CodeWeavers' hack 12735
   with another name; CX_REPORT_REAL_USERNAME still turns it off).
 
 Copyright notices, licenses and credits are unchanged. Licensed like Wine
@@ -48,8 +48,19 @@ Copyright notices, licenses and credits are unchanged. Licensed like Wine
  
  static LONG obj_cnt;
  static DWORD dde_inst;
+--- a/dlls/shell32/shellpath.c	2026-07-15 06:37:33
++++ b/dlls/shell32/shellpath.c	2026-12-16 17:42:01
+@@ -2633,7 +2633,7 @@
+         else if (!wcsnicmp(szTemp, L"%USERPROFILE%", lstrlenW(L"%USERPROFILE%")))
+         {
+             /* CrossOver Hack 12735 */
+-            static const WCHAR userName[] = {'c','r','o','s','s','o','v','e','r',0};
++            static const WCHAR userName[] = {'s','c','h','n','i','t','z','e','l',0};
+ 
+             lstrcpyW(szDest, szProfilesPrefix);
+             PathAppendW(szDest, userName);
 --- a/loader/wine_info.plist.in	2026-06-01 06:05:58
-+++ b/loader/wine_info.plist.in	2026-12-16 17:32:20
++++ b/loader/wine_info.plist.in	2026-12-16 17:42:01
 @@ -9,11 +9,11 @@
      <key>CFBundleExecutable</key>
      <string>wineloader</string><!-- CrossOver Hack 10913 -->
