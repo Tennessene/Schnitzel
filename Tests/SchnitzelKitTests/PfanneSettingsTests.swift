@@ -156,7 +156,7 @@ import Testing
         for helper in ["steamwebhelper.exe", "socialclubhelper.exe"] {
             let key = PfanneRegistry.appDefaultsKey + "\\" + helper + #"\DllOverrides"#
             let dxvk = PfanneRegistry.plan(
-                graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true),
+                graphics: ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true),
                 dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
             for dll in dxvkDLLs {
                 #expect(dxvk.value(PfanneRegistry.dllOverridesKey, dll) == .string(dll == "dxgi" ? "builtin" : "native,builtin"))
@@ -178,7 +178,7 @@ import Testing
 
         settings.programs["steamwebhelper.exe"] = ProgramSettings(avoidsDXVK: false)
         let plan = PfanneRegistry.plan(
-            graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true),
+            graphics: ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true),
             dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: settings.effectivePrograms)
         let key = PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#
         #expect(plan.value(key + #"\DllOverrides"#, "dxgi") == .delete)

@@ -37,8 +37,8 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// For generic file names such as `launcher.exe`: `usesWineGraphics` only applies when the
     /// program's Windows path ends with this (for example `Rockstar Games\Launcher\Launcher.exe`).
     public var pathEnding: String?
-    /// Keep the program off DXVK: in a Pfanne whose graphics setting is DXVK it gets the builtin
-    /// d3d DLLs, as in an Auto Pfanne. By file name only (`pathEnding` doesn't apply), through
+    /// Keep the program off DXVK: in a Pfanne whose graphics setting is DXVK it gets Wine's
+    /// own d3d DLLs (WineD3D). By file name only (`pathEnding` doesn't apply), through
     /// the registry, so it works with every engine.
     public var avoidsDXVK: Bool?
     /// Why the program needs this, for logs and the interface.
