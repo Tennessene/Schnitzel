@@ -4,32 +4,41 @@ winecoreaudio: don't wait forever for macOS's answer about the microphone.
 
 macOS aborts the request without calling back when the app it holds responsible for Wine
 doesn't explain its microphone use. Wine catches the abort, and the thread that opened the
-microphone then waited forever (GTA V on its loading screen). After 60 seconds without an
-answer, go on as if it was denied. Schnitzel's app has the explanation, so this only matters
+microphone then waited forever (GTA V on its loading screen). After two minutes without
+an answer, go on as if it was denied, and don't ask again in that process. Schnitzel's app has the explanation, so this only matters
 when something else starts the engine.
 
 Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
 
 --- a/dlls/winecoreaudio.drv/authorization.m	2026-06-01 06:05:58
-+++ b/dlls/winecoreaudio.drv/authorization.m	2026-12-16 17:32:24
-@@ -78,6 +78,7 @@
++++ b/dlls/winecoreaudio.drv/authorization.m	2026-12-16 18:17:58
+@@ -76,10 +76,17 @@
+  */
+ int CoreAudio_request_capture_authorization(void)
  {
++    /* Schnitzel: macOS never answers when the app responsible for Wine has no
++     * NSMicrophoneUsageDescription, so don't wait forever, and only wait once per process.
++     * If the user answers later, the status is no longer undetermined and this isn't called. */
++    static volatile int unanswered;
      __block int ret = -1;
      dispatch_semaphore_t semaphore;
-+    BOOL answered = YES;
-     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+-    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
++    NSAutoreleasePool* pool;
  
++    if (unanswered) return 0;
++    pool = [[NSAutoreleasePool alloc] init];
++
      if ([AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)])
-@@ -91,14 +92,18 @@
+     {
+         [[NSNotificationCenter defaultCenter] postNotificationName:WineWillShowPermissionDialogNotification
+@@ -91,14 +98,16 @@
              ret = granted ? 1 : 0;
          }];
  
 -        dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-+        /* Schnitzel: macOS never answers when the app responsible for Wine has no
-+         * NSMicrophoneUsageDescription, so don't wait forever. The block keeps the semaphore
-+         * and ret alive if the user answers later. */
-+        if (dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)))
-+            answered = NO;
++        /* The block keeps the semaphore and ret alive for a late answer. */
++        if (dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC)))
++            unanswered = 1;
          dispatch_release(semaphore);
          [[NSNotificationCenter defaultCenter] postNotificationName:WineDidShowPermissionDialogNotification
                                                              object:nil];
@@ -37,7 +46,7 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
  
      [pool release];
 -    return ret;
-+    return answered ? ret : 0;
++    return unanswered ? 0 : ret;
  }
  
  #else

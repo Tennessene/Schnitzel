@@ -6,7 +6,7 @@ Use Schnitzel's name where users or macOS see CodeWeavers' or CrossOver's.
 - ieframe, iexplore: Wine's built-in browser and its entry among the installed programs.
 - loader: the name and bundle identifier macOS sees for every Windows program.
 - advapi32, shell32: the fixed Windows user name, and so C:\users\schnitzel (CodeWeavers' hack 12735
-  with another name; CX_REPORT_REAL_USERNAME still turns it off).
+  with another name; CX_REPORT_REAL_USERNAME still turns it off in advapi32 only).
 
 Copyright notices, licenses and credits are unchanged. Licensed like Wine
 (LGPL-2.1-or-later).
