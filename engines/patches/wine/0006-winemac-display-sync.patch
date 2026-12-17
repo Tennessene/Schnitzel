@@ -1,0 +1,32 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+winemac: keep D3DMetal's frames in step with the display.
+
+When a program presents without a sync interval, D3DMetal turns the Metal layer's display sync off.
+In full screen, frames then appear whenever they are ready: GTA V's loading screens (about 64 frames
+per second on a 60 Hz display) look uneven, while DXVK shows them evenly. The layer now keeps its
+display sync on. SCHNITZEL_DISPLAY_SYNC=0 leaves the choice to the program, as in CrossOver.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/winemac.drv/d3dmetal_objc.m
++++ b/dlls/winemac.drv/d3dmetal_objc.m
+@@ -70,6 +70,18 @@
+         return [super nextDrawable];
+     }
+ 
++    /* Schnitzel: keep frames in step with the display.
++     *
++     * When a program presents without a sync interval, D3DMetal turns the layer's display sync
++     * off. In full screen macOS then shows each frame whenever it is ready, so a program that
++     * paces itself near the refresh rate (GTA V's loading screens, about 64 frames per second)
++     * looks uneven. SCHNITZEL_DISPLAY_SYNC=0 leaves the choice to the program. */
++    - (void) setDisplaySyncEnabled:(BOOL)enabled
++    {
++        const char *sync = getenv("SCHNITZEL_DISPLAY_SYNC");
++        [super setDisplaySyncEnabled:(sync && sync[0] == '0') ? enabled : YES];
++    }
++
+ @end
+ 
+ #endif
