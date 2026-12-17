@@ -91,6 +91,7 @@ func run(_ arguments: [String]) async throws -> Int32 {
         var pfanne = try pfanneStore.create(name: rest[0], engine: rest[2])
         do {
             pfanne.settings.pins = componentStore.defaultPins(engine: rest[2])
+            pfanne.settings.wine.highResolutionMode = PfanneDefaults.highResolutionMode
             try pfanne.save()
             try await PfanneSetup(store: componentStore).createPrefix(for: pfanne)
         } catch {

@@ -16,9 +16,10 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
+import CoreGraphics
 import Foundation
 
-/// Which installed components a new Pfanne gets. Shared by the app and `schnitzel-cli`,
+/// What a new Pfanne gets: installed components and settings. Shared by the app and `schnitzel-cli`,
 /// so the CI checks create Pfannen exactly as the app does.
 public enum PfanneDefaults {
     /// Why an installed component doesn't work in Schnitzel, if that is known.
@@ -52,6 +53,18 @@ public enum PfanneDefaults {
             d3dMetal: preferred(.d3dMetal, among: installed(.d3dMetal))?.version,
             libraries: needsLibraries(engine: engine, engines: installed(.engine))
                 ? preferred(.libraries, among: installed(.libraries))?.version : nil)
+    }
+
+    /// High Resolution Mode of a new Pfanne: on if the main display is a Retina one. On any
+    /// other display it would only make everything twice as large, because it also sets
+    /// Windows to 192 DPI. CrossOver leaves it off; Anston's choice (December 16, 2026).
+    public static var highResolutionMode: Bool {
+        guard let mode = CGDisplayCopyDisplayMode(CGMainDisplayID()) else { return false }
+        return highResolutionMode(pixelWidth: mode.pixelWidth, width: mode.width)
+    }
+
+    static func highResolutionMode(pixelWidth: Int, width: Int) -> Bool {
+        width > 0 && pixelWidth >= width * 2
     }
 }
 

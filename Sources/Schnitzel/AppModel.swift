@@ -254,6 +254,7 @@ final class AppModel {
             created = pfanne
             // The same choice `schnitzel-cli create` makes (PfanneDefaults).
             pfanne.settings.pins = PfanneDefaults.pins(engine: engine) { installed($0) }
+            pfanne.settings.wine.highResolutionMode = PfanneDefaults.highResolutionMode
             try pfanne.save()
             reload()
             selection = .pfanne(pfanne.id)

@@ -112,7 +112,7 @@ struct NewPfanneSheet: View {
     var body: some View {
         let engines = model.installed(.engine)
         Form {
-            TextField("Name", text: $name, prompt: Text("For example: GTA V"))
+            TextField("Name", text: $name, prompt: Text("For example: Rockstar"))
             Picker("Wine engine", selection: $engine) {
                 if engines.isEmpty {
                     Text("None installed").tag(String?.none)

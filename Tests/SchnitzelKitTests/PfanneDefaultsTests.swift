@@ -26,6 +26,12 @@ import Testing
         #expect(PfanneDefaults.preferred(.engine, among: [broken]) == nil)
     }
 
+    @Test func highResolutionOnlyOnRetinaDisplays() {
+        #expect(PfanneDefaults.highResolutionMode(pixelWidth: 2940, width: 1470))
+        #expect(!PfanneDefaults.highResolutionMode(pixelWidth: 1920, width: 1920))
+        #expect(!PfanneDefaults.highResolutionMode(pixelWidth: 0, width: 0))
+    }
+
     @Test func pinsTheGraphicsComponentsAndLibrariesOnlyWhenNeeded() {
         let engine = component(.engine, "schnitzel-engine-26.3.0-3", source: .schnitzelEngines)
         let installed: [ComponentKind: [InstalledComponent]] = [

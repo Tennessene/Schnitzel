@@ -279,20 +279,28 @@ Required check before any engine release is published:
 
 ## Phase 4: New main interface
 
-- **Sidebar:** list of Pfannen, plus "Install" at the bottom.
-- **Pfanne detail view:** installed programs/games with launch buttons, and a settings section:
-  - Windows version (default Windows 10 64-bit)
-  - Graphics: Auto / D3DMetal / DXMT / DXVK / WineD3D
-  - Sync: MSync / ESync / off
-  - Toggles: DLSS, High Resolution Mode
-  - Wine engine version (pinnable)
-- **Install screen:** search box, a list of presets (Phase 5) with Schnitzel's own rating labels, and "Install something not listed" (pick an .exe or installer).
-- "Run command / open .exe in this Pfanne", "Open C: drive in Finder", "Winetricks".
+**Design (chosen by Anston, December 16, 2026):** a mix of three drafts ([canvas, private to him](https://claude.ai/artifact/6YzQje6H6pybSDPFzZ4TBs)).
+- **Sidebar:** each Pfanne is a bold heading with its programs grouped under it: games and programs first, launchers last, smaller and gray. Components and Install are at the bottom. View > Show Programs in Sidebar turns it into a plain list of Pfannen; one switch instead of several complete layouts, so later phases have one interface to build and test.
+- **Program page:** a banner in the app icon's navy and gold with a big Launch button, then the settings that apply and its files. Per-game graphics (Phase 6) and a preset's notes (Phase 5) get their sections here.
+- **Pfanne page:** its programs with Launch buttons, then settings: Graphics, Sync, Windows version (default Windows 10 64-bit), High Resolution Mode, DLSS, Metal HUD, and component versions with Roll Back under Versions. In the toolbar: C: Drive, Show Log, Stop All, and the rest under More.
+- **Install:** "Install something not listed" into an existing or a new Pfanne. Phase 5 adds search, the preset list on the left and the selected preset's steps on the right. Rating labels are plain: Works, Works with extra steps, Doesn't work, Not tested yet.
+- **Moved to Phase 5:** Winetricks. Recipes are what needs it, and it needs tools Schnitzel doesn't include yet (cabextract, the script itself).
+- **High Resolution Mode is on in new Pfannen** when the main display is a Retina one (Anston, December 16, 2026). This differs from CrossOver, whose default is off. Reasons: Steam, the Rockstar Games Launcher and GTA V work with it on his Mac, and the graphics chip wasn't what limited GTA V there (see "GTA V Legacy's speed"). On other displays it stays off, because its 192 DPI would make everything twice as large. Existing Pfannen keep their setting.
+
+**How it works** (`Sources/SchnitzelKit/Programs`):
+- **What's installed** is read from files, without running Wine: `.lnk` shortcuts in the Start Menu and desktop folders (a desktop that is a link to the Mac's is skipped), Steam's own list (`appmanifest_*.acf` in every library folder, fully installed games only, without helper packages), and programs added by hand or remembered after Run Program (only if they are on the Pfanne's C: drive and aren't installers). Uninstallers and Windows' own tools are left out.
+- **Windows doesn't say what is a game**, so Schnitzel doesn't guess: only a short list of launchers (`KnownLaunchers`) is shown differently. The user can change that per program, or hide it (`programList` in `Pfanne.plist`).
+- **Steam games start with `steam.exe steam://rungameid/<number>`**, as Steam's own desktop shortcuts do. Unlike `-applaunch` it lets Steam ask which version to play, which Halo: The Master Chief Collection needs.
+- **What's running** comes from the Mac's process list: Wine's processes carry the Windows path as their name and `WINEPREFIX` in their environment, so programs that another program started are found too. A process belongs to the program with the closest folder around it. "Starting" ends when one of its processes shows a window, or after 60 s without a window or 180 s without a process.
+
+**Status (December 16, 2026):** built on `phase-4-main-interface`, unit-tested, and tried with copies: a test program, and a clone of a Pfanne with the Rockstar Games Launcher (engine 26.3.0-4, D3DMetal), which went from Starting to Running through its own update and restart. Not yet tested: starting a Steam game from Schnitzel, and Anston's own check.
 
 ## Phase 5: Game presets (recipe files)
 
 - A simple, documented recipe format (JSON or YAML), one file per game or launcher, in a `recipes/` folder so the community can add more by pull request.
 - Each recipe has: name, rating, Windows version, graphics layer, sync, toggles, dependencies (Winetricks verbs), launcher(s) to install, notes shown to the user, and the date and component versions it was tested with.
+- Winetricks, for the recipes' dependencies and as a button on the Pfanne page (moved here from Phase 4).
+- To test for the GTA V recipe: whether Steam alone is enough. Steam's copy of GTA V brings `Redistributables/Rockstar-Games-Launcher.exe`, and its `installscript_sdk.vdf` has Steam run it silently (`/s /t`) the first time, as on Windows. If that works in a new Pfanne, the recipe only has to install Steam.
 - First recipes:
   - **GTA V Legacy (Steam):** Windows 10 64-bit; graphics D3DMetal; MSync on; DLSS off; High Resolution Mode off; install Rockstar Games Launcher **and** Steam in the **same Pfanne**; note: in the Rockstar Launcher go to Settings → GTA V and disable BattlEye (story mode only, GTA Online does not work); install "Grand Theft Auto V Legacy", not Enhanced (Enhanced currently needs a DirectX 12 feature D3DMetal lacks).
   - **Halo: The Master Chief Collection (Steam):** Windows 10 64-bit; graphics D3DMetal (fallback DXVK); choose "Play with anti-cheat disabled" at launch (campaign and offline only).
