@@ -138,6 +138,8 @@ for arch in x86_64-windows i386-windows; do
         fail "patch 0001 missing: lib/wine/$arch/kernelbase.dll has no CommandLineAppend"
     fi
 done
+has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_WINE_GRAPHICS_PROGRAMS" "Wine's own graphics per program (patch 0002)"
+has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_PROGRAM_NAMES" "proper program names (patch 0004)"
 # Patch 0003: nothing users or macOS see names CodeWeavers or CrossOver. Only these files are
 # checked: credits, licenses and CodeWeavers' internal names elsewhere stay.
 name_check() {  # name_check FILE EXPECTED: FILE has EXPECTED and neither of the other names
