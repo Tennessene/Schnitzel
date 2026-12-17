@@ -40,6 +40,14 @@ public struct WineProcess: Equatable, Sendable {
         return prefixes.contains(prefix) || prefixes.contains(URL(filePath: prefix).resolvingSymlinksInPath().path)
     }
 
+    /// Whether it was started with the same sync method. Wine refuses to mix them: a program with
+    /// another one quits at once, without a message.
+    public func usesSync(of settings: PfanneSettings) -> Bool {
+        var wanted: [String: String] = [:]
+        settings.environmentVariables(wineEnv: &wanted)
+        return ["WINEMSYNC", "WINEESYNC"].allSatisfy { (environment[$0] ?? "0") == (wanted[$0] ?? "0") }
+    }
+
     /// Every Wine process of this user. Takes a few milliseconds; call it off the main thread.
     public static func all() -> [WineProcess] {
         pids().compactMap { pid in arguments(of: pid).flatMap { parse(pid: pid, $0) } }

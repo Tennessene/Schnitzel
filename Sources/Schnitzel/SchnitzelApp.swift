@@ -85,7 +85,9 @@ private struct PfanneCommands: Commands {
             Toggle("Show Programs in Sidebar", isOn: $showsPrograms)
         }
         CommandMenu(SchnitzelInfo.pfanneSingular) {
-            if let pfanne = model.currentPfanne {
+            // `showingNewPfanne` is only there while the main window is, which shows the name
+            // field and the questions these commands lead to.
+            if let pfanne = model.currentPfanne, showingNewPfanne != nil {
                 PfanneMenuItems(model: model, pfanne: pfanne)
             } else {
                 Button("No \(SchnitzelInfo.pfanneSingular) Selected") {}.disabled(true)

@@ -554,6 +554,7 @@ struct WindowDragArea: NSViewRepresentable {
         /// Follows the mouse until the button goes up. Not `performDrag`: that needs a movable
         /// window, and a movable one can also be dragged by the buttons near its top.
         private func move(_ window: NSWindow) {
+            guard !window.styleMask.contains(.fullScreen) else { return }
             let start = NSEvent.mouseLocation, origin = window.frame.origin
             while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), event.type != .leftMouseUp {
                 let mouse = NSEvent.mouseLocation

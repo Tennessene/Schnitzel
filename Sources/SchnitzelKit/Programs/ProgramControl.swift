@@ -42,12 +42,25 @@ public enum ProgramControl {
 
     /// The same two for a running program that isn't in the list, by its file name.
     public static func quit(other name: String, among programs: [InstalledProgram], in pfanne: Pfanne) {
-        quit(PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne).otherPrograms[name] ?? [])
+        quit(pids(other: name, among: programs, processes: WineProcess.all(), in: pfanne))
     }
 
     public static func forceQuit(other name: String, among programs: [InstalledProgram], in pfanne: Pfanne) {
-        let activity = PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne)
-        for pid in activity.otherPrograms[name] ?? [] { kill(pid, SIGKILL) }
+        for pid in pids(other: name, among: programs, processes: WineProcess.all(), in: pfanne) { kill(pid, SIGKILL) }
+    }
+
+    /// Windows' own tools run `.msi` and batch files, so those processes have other names.
+    static func pids(other name: String, among programs: [InstalledProgram], processes: [WineProcess], in pfanne: Pfanne) -> Set<Int32> {
+        if let pids = PfanneActivity(processes: processes, programs: programs, in: pfanne).otherPrograms[name] { return pids }
+        let tool: String
+        switch name.split(separator: ".").last?.lowercased() {
+        case "msi": tool = "msiexec.exe"
+        case "bat", "cmd": tool = "cmd.exe"
+        default: return []
+        }
+        return Set(processes.filter { process in
+            process.runs(in: pfanne) && process.program.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last?.lowercased() == tool
+        }.map(\.pid))
     }
 
     private static func quit(_ pids: Set<Int32>) {
@@ -62,12 +75,23 @@ public enum ProgramControl {
 
     /// Shuts the Pfanne's Windows down: asks every program to quit, then ends what's left.
     /// Returns false if a program refused, for example because the user chose Cancel when it
-    /// asked whether to save; then nothing else was ended.
+    /// asked whether to save; then the others that hadn't quit yet keep running too.
     @discardableResult
     public static func quitAll(in pfanne: Pfanne, store: ComponentStore) async throws -> Bool {
         let running = WineProcess.all().filter { $0.runs(in: pfanne) }
         guard !running.isEmpty else { return true }
-        return try await join(running, ["wineboot", "--end-session", "--kill", "--shutdown"], logName: "shutdown", in: pfanne, store: store) == 0
+        let run = try await join(running, ["wineboot", "--end-session", "--kill", "--shutdown"], logName: "shutdown", in: pfanne, store: store)
+        // Not by the exit status alone: Steam refuses, then quits all the same.
+        if run.status != 0 {
+            var left = true
+            for _ in 0..<10 where left {
+                try await Task.sleep(for: .seconds(1))
+                left = PfanneActivity(processes: WineProcess.all(), programs: [], in: pfanne).hasPrograms
+            }
+            guard !left else { return false }
+            try? FileManager.default.removeItem(at: run.log)
+        }
+        return true
     }
 
     /// Ends everything in the Pfanne at once, also if Wine itself hangs.
@@ -83,7 +107,7 @@ public enum ProgramControl {
     /// method they were started with; the Pfanne's settings may have changed since.
     @discardableResult
     private static func join(_ running: [WineProcess], _ arguments: [String], logName: String,
-                             in pfanne: Pfanne, store: ComponentStore) async throws -> Int32 {
+                             in pfanne: Pfanne, store: ComponentStore) async throws -> (status: Int32, log: URL) {
         var runtime = try WineRuntime.prepare(for: pfanne, store: store)
         var environment: [String: String] = [:]
         if let started = running.first(where: { $0.environment["WINEDLLPATH"] != nil }), let path = started.environment["WINEDLLPATH"] {
@@ -98,6 +122,6 @@ public enum ProgramControl {
         }
         // Show Log shows the newest log, which should stay the last program's.
         if status == 0 { try? FileManager.default.removeItem(at: run.log) }
-        return status
+        return (status, run.log)
     }
 }

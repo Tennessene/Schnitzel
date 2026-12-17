@@ -394,11 +394,17 @@ final class AppModel {
     /// whether to stop it. Throws `CancellationError` if the user doesn't want to.
     private func makeRoomForChanges(in pfanne: Pfanne) async throws {
         let setup = PfanneSetup(store: componentStore), programs = programs[pfanne.id] ?? []
-        guard pfanne.isPrefixCreated, try setup.needsApplying(to: pfanne) else { return }
-        let activity = await Task.detached {
-            PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne)
+        guard pfanne.isPrefixCreated else { return }
+        let (activity, sameSync) = await Task.detached {
+            let running = WineProcess.all().filter { $0.runs(in: pfanne) }
+            return (PfanneActivity(processes: running, programs: programs, in: pfanne), running.allSatisfy { $0.usesSync(of: pfanne.settings) })
         }.value
-        guard activity.hasPrograms else { return }
+        guard try !sameSync || setup.needsApplying(to: pfanne) else { return }
+        guard activity.hasPrograms else {
+            // Only Windows' own services are left. They'd keep the old sync method in use.
+            if !sameSync { try await Wine.kill(runtime: try WineRuntime.prepare(for: pfanne, store: componentStore)) }
+            return
+        }
 
         let names = programs.filter { activity.programs[$0.id] != nil }.map(\.name) + activity.others
         let canStop = await ask(
@@ -446,10 +452,15 @@ final class AppModel {
 
     /// Asks everything in the Pfanne to quit, as Windows does when it shuts down.
     func stopAll(in pfanne: Pfanne) async {
-        guard !stoppingAll.contains(pfanne.id) else { return }
+        guard canStopAll(in: pfanne) else { return }
         endStarting(in: pfanne)
         stoppingAll.insert(pfanne.id)
-        defer { stoppingAll.remove(pfanne.id) }
+        // Nothing can be started meanwhile: it would be ended halfway.
+        busy[pfanne.id] = "Asking programs to quit…"
+        defer {
+            stoppingAll.remove(pfanne.id)
+            busy[pfanne.id] = nil
+        }
         let store = componentStore
         do {
             // Waits for as long as a program asks whether to save. Force Quit All ends that too.
@@ -597,8 +608,11 @@ final class AppModel {
     func launch(_ program: InstalledProgram, in pfanne: Pfanne) async {
         let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
         guard starting[reference] == nil, busy[pfanne.id] == nil else { return }
-        if state(of: program, in: pfanne).isActive {
+        let state = state(of: program, in: pfanne)
+        if state.isActive {
             if await bringToFront(program, in: pfanne) { return }
+            // It's on its way out; starting it again now would get in its way.
+            if state == .stopping { return }
             // Launchers that were closed to the tray have no window. Started again, they open
             // it, but behind Schnitzel: macOS lets only the app in front hand that over.
             if program.isLauncher { Task { await bringToFrontOnceOpen(program, in: pfanne) } }
@@ -625,21 +639,35 @@ final class AppModel {
     }
 
     /// Brings a running program's windows to the front, also hidden and minimized ones.
-    /// Returns whether it has any.
+    /// Returns false if it should be started again instead: it has no window, or it's a launcher
+    /// that closed its window to the tray.
     private func bringToFront(_ program: InstalledProgram, in pfanne: Pfanne) async -> Bool {
-        let programs = programs[pfanne.id] ?? []
-        let (onScreen, all) = await Task.detached {
-            let processes = PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne).programs[program.id] ?? []
-            return (processes.intersection(ProgramWindows.owners()), processes.intersection(ProgramWindows.owners(onScreenOnly: false)))
-        }.value
+        let (onScreen, all) = await windowOwners(of: program, in: pfanne)
         guard let app = (onScreen.sorted() + all.sorted()).lazy
             .compactMap({ NSRunningApplication(processIdentifier: $0) }).first(where: { $0.activationPolicy == .regular }) else { return false }
         if app.isHidden { app.unhide() }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: .activateAllWindows)
         // What a click on its Dock icon sends: Wine then opens a minimized window again.
-        if onScreen.isEmpty { ProgramWindows.reopen(app.processIdentifier) }
-        return true
+        guard onScreen.isEmpty else { return true }
+        ProgramWindows.reopen(app.processIdentifier)
+        guard program.isLauncher else { return true }
+        // A window closed to the tray still exists, like a minimized one, but doesn't come back
+        // this way. One in another space takes a moment until macOS has switched there.
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if await !windowOwners(of: program, in: pfanne).onScreen.isEmpty { return true }
+        }
+        return false
+    }
+
+    /// The program's processes with a window on screen, and those with any window.
+    private func windowOwners(of program: InstalledProgram, in pfanne: Pfanne) async -> (onScreen: Set<Int32>, all: Set<Int32>) {
+        let programs = programs[pfanne.id] ?? []
+        return await Task.detached {
+            let processes = PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne).programs[program.id] ?? []
+            return (processes.intersection(ProgramWindows.owners()), processes.intersection(ProgramWindows.owners(onScreenOnly: false)))
+        }.value
     }
 
     /// Waits for a launcher that was asked for its window, then brings that to the front.
@@ -648,7 +676,10 @@ final class AppModel {
             try? await Task.sleep(for: .milliseconds(500))
             // The user has moved on to something else.
             guard NSApp.isActive else { return }
-            if await bringToFront(program, in: pfanne) { return }
+            if await !windowOwners(of: program, in: pfanne).onScreen.isEmpty {
+                _ = await bringToFront(program, in: pfanne)
+                return
+            }
         }
     }
 

@@ -192,6 +192,8 @@ private struct RenameField: View {
             .onSubmit { finish(keep: true) }
             .onExitCommand { finish(keep: false) }
             .onChange(of: isFocused) { if !isFocused { finish(keep: true) } }
+            // Clicking a row doesn't take the keyboard away from a text field.
+            .onChange(of: model.selection) { finish(keep: true) }
             .accessibilityLabel("Name of the \(SchnitzelInfo.pfanneSingular)")
     }
 

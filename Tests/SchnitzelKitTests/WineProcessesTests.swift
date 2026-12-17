@@ -35,6 +35,34 @@ import Testing
         #expect(process?.environment == ["WINEMSYNC": "1", "WINEDLLPATH": "/E/lib/wine"])
     }
 
+    @Test func noticesAnotherSyncMethod() {
+        var settings = PfanneSettings(name: "Test")
+        func matches(_ environment: [String: String]) -> Bool {
+            WineProcess(pid: 1, prefix: "/P", program: "a.exe", environment: environment).usesSync(of: settings)
+        }
+        settings.wine.enhancedSync = .msync
+        #expect(matches(["WINEMSYNC": "1", "WINEESYNC": "1"]))
+        #expect(!matches([:]))
+        settings.wine.enhancedSync = .none
+        #expect(matches([:]))
+        #expect(matches(["WINEMSYNC": "0", "WINEESYNC": "0"]))
+        #expect(!matches(["WINEMSYNC": "1", "WINEESYNC": "1"]))
+    }
+
+    @Test func findsTheToolThatRunsAnInstallerPackage() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try ProgramScannerTests().makePfanne(scratch)
+        let prefix = pfanne.prefixURL.path
+        let processes = [WineProcess(pid: 1, prefix: prefix, program: #"C:\windows\system32\msiexec.exe"#),
+                         WineProcess(pid: 2, prefix: prefix, program: "/Users/me/Downloads/Setup.exe"),
+                         WineProcess(pid: 3, prefix: "/other", program: #"C:\windows\system32\msiexec.exe"#)]
+        func pids(_ name: String) -> Set<Int32> { ProgramControl.pids(other: name, among: [], processes: processes, in: pfanne) }
+        #expect(pids("Game.msi") == [1])
+        #expect(pids("Setup.exe") == [2])
+        #expect(pids("run.bat").isEmpty)
+        #expect(pids("Gone.exe").isEmpty)
+    }
+
     @Test func assignsProcessesToTheClosestProgram() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let pfanne = try ProgramScannerTests().makePfanne(scratch)
