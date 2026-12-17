@@ -116,6 +116,24 @@ import Testing
     }
 }
 
+@Suite struct PfanneLockTests {
+    @Test func onlyOneAtATimeCanSetUpAPfanne() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = PfanneStore(root: scratch.url.appending(path: "Pfannen"))
+        let pfanne = try store.create(name: "Test", engine: nil)
+        let other = try store.create(name: "Other", engine: nil)
+
+        let first = try await PfanneLock.acquire(for: pfanne)
+        await #expect(throws: PfanneError.inUseElsewhere("Test")) {
+            try await PfanneLock.acquire(for: pfanne, timeout: .milliseconds(300))
+        }
+        try await PfanneLock.acquire(for: other, timeout: .zero).release()
+        let waiting = Task { try await PfanneLock.acquire(for: pfanne, timeout: .seconds(10)) }
+        first.release()
+        try await waiting.value.release()
+    }
+}
+
 @Suite struct DXVKInstallerTests {
     @Test func installsReplacesAndRemovesDXVKRestoringWinesFiles() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }

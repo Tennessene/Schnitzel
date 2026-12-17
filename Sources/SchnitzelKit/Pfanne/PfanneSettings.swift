@@ -267,6 +267,7 @@ public enum PfanneError: Error, LocalizedError, Equatable {
     case nothingToRollBack
     case prefixNotCreated(reason: String, wine: String?, hint: String?, log: URL?)
     case needsRepair(name: String, reason: String)
+    case inUseElsewhere(String)
 
     public var errorDescription: String? {
         switch self {
@@ -289,6 +290,8 @@ public enum PfanneError: Error, LocalizedError, Equatable {
             if let hint { text += "\n\n\(hint)" }
             if let wine { text += "\n\n\(wine)" } else if let log { text += "\n\nLog: \(log.path)" }
             return text
+        case .inUseElsewhere(let name):
+            return "Another copy of Schnitzel is still setting up “\(name)”. Quit it, or wait until it's done, and try again."
         case .needsRepair(let name, let reason):
             return "“\(name)” needs to be repaired before programs can run. \(reason) Click Repair in the \(SchnitzelInfo.pfanneSingular)'s page."
         }
