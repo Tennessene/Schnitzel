@@ -166,53 +166,98 @@ struct Sidebar: View {
 private struct RenameField: View {
     @Environment(AppModel.self) private var model
     let pfanne: Pfanne
-    @State private var name: String
     @State private var isDone = false
-    @FocusState private var isFocused: Bool
-
-    init(pfanne: Pfanne) {
-        self.pfanne = pfanne
-        _name = State(initialValue: pfanne.name)
-    }
 
     var body: some View {
-        TextField("Name", text: $name)
-            .textFieldStyle(.plain)
-            .labelsHidden()
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(Palette.text)
-            .padding(.horizontal, 5)
+        NameField(name: pfanne.name, selection: model.selection, onEnd: finish)
+            .padding(.horizontal, 3) // and the 2 points a text field keeps free itself
             .frame(height: 24)
             .background(Palette.control, in: .rect(cornerRadius: 6, style: .circular))
             .overlay { RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(Palette.accent, lineWidth: 2) }
             .padding(.leading, -5) // the name stays where it was
-            .focused($isFocused)
-            // Once it's really there; at once, the list around it would keep the keyboard.
-            .task {
-                isFocused = true
-                // The whole name, so typing replaces it. The text field's editor is there a moment later.
-                for _ in 0..<20 {
-                    try? await Task.sleep(for: .milliseconds(10))
-                    if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor {
-                        editor.selectAll(nil)
-                        return
-                    }
-                }
-            }
-            .onSubmit { finish(keep: true) }
-            .onExitCommand { finish(keep: false) }
-            .onChange(of: isFocused) { if !isFocused { finish(keep: true) } }
-            // Clicking a row doesn't take the keyboard away from a text field.
-            .onChange(of: model.selection) { finish(keep: true) }
-            .accessibilityLabel("Name of the \(SchnitzelInfo.pfanneSingular)")
     }
 
-    private func finish(keep: Bool) {
+    /// Nil: keep the old name.
+    private func finish(_ name: String?) {
         guard !isDone else { return }
         isDone = true
         if model.renaming == pfanne.id { model.renaming = nil }
         // Emptied: as in Finder, the old name stays.
-        if keep, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.rename(pfanne, to: name) }
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.rename(pfanne, to: name) }
+    }
+}
+
+/// A text field that takes the keyboard with its whole text selected, so typing replaces it.
+/// AppKit's own: SwiftUI's takes the keyboard at some later moment and doesn't say when, so
+/// selecting the text in it worked in debug builds but not in optimized ones.
+private struct NameField: NSViewRepresentable {
+    let name: String
+    /// What the window shows. Changing it ends editing: clicking another row doesn't take the
+    /// keyboard away from a text field.
+    let selection: MainSelection?
+    /// Gets the text when editing ends, or nil after Escape.
+    let onEnd: (String?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onEnd: onEnd, selection: selection) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = Field(string: name)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 14, weight: .bold)
+        field.textColor = NSColor(Palette.text)
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byClipping
+        field.cell?.isScrollable = true
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel("Name of the \(SchnitzelInfo.pfanneSingular)")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.onEnd = onEnd
+        guard selection != coordinator.selection else { return }
+        let text = field.stringValue
+        DispatchQueue.main.async { coordinator.onEnd(text) }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var onEnd: (String?) -> Void
+        let selection: MainSelection?
+
+        init(onEnd: @escaping (String?) -> Void, selection: MainSelection?) {
+            self.onEnd = onEnd
+            self.selection = selection
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            switch command {
+            case #selector(NSResponder.insertNewline(_:)): onEnd(textView.string)
+            case #selector(NSResponder.cancelOperation(_:)): onEnd(nil)
+            default: return false
+            }
+            return true
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            onEnd((notification.object as? NSTextField)?.stringValue)
+        }
+    }
+
+    private final class Field: NSTextField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // After SwiftUI has finished the update that put the field here.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                window?.makeFirstResponder(self) // also selects everything
+            }
+        }
     }
 }
 
