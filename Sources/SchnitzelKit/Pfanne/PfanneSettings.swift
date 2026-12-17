@@ -156,6 +156,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     public var previousPins: ComponentPins?
     /// This Pfanne's own per-program settings, laid over `ProgramDefaults.builtIn`.
     public var programs: [String: ProgramSettings] = [:]
+    /// The user's changes to the list of installed programs (hidden, added by hand, …).
+    public var programList = ProgramListSettings()
 
     /// The per-program settings in effect: built-in defaults plus this Pfanne's own.
     public var effectivePrograms: [String: ProgramSettings] {
@@ -179,6 +181,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.pins = try container.decodeIfPresent(ComponentPins.self, forKey: .pins) ?? ComponentPins()
         self.previousPins = try container.decodeIfPresent(ComponentPins.self, forKey: .previousPins)
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
+        self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
 
         // Migrations; the file is written back in the current version on the next save.
         if fileVersion < 2 {
