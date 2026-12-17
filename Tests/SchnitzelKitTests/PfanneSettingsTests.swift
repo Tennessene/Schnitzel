@@ -147,7 +147,7 @@ import Testing
         let key = PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#
         #expect(plan.value(key, "CommandLineAppend") == .string("--no-sandbox --in-process-gpu --disable-gpu"))
         #expect(plan.value(PfanneRegistry.appDefaultsKey + #"\socialclubhelper.exe"#, "CommandLineAppend")
-                == .string("--in-process-gpu --use-gl=angle --use-angle=swiftshader"))
+                == .string("--in-process-gpu --disable-gpu --disable-gpu-compositing"))
         #expect(plan.regFileText.contains(#"[HKEY_CURRENT_USER\Software\Wine\AppDefaults\steamwebhelper.exe]"#))
     }
 
