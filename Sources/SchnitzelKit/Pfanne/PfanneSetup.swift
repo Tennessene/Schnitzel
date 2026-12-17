@@ -89,6 +89,13 @@ public struct PfanneSetup: Sendable {
         engine.componentSource?.knownProblems[engine.version]
     }
 
+    /// Whether settings changed since they were last applied. Applying them waits until
+    /// nothing runs in the Pfanne any more, so programs have to be closed first.
+    public func needsApplying(to pfanne: Pfanne) throws -> Bool {
+        let runtime = try WineRuntime.prepare(for: pfanne, store: store)
+        return Self.appliedState(of: pfanne)?.fingerprint != runtime.appliedFingerprint
+    }
+
     /// Updates the prefix if the settings changed since they were last applied.
     /// Call before every launch.
     @discardableResult

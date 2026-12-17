@@ -18,17 +18,9 @@ public enum ProgramIcon {
 
     static func load(from file: URL) -> NSImage? {
         if file.pathExtension.lowercased() == "ico" {
-            return NSImage(contentsOf: file).flatMap(usable)
+            guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 32 << 20 else { return nil }
+            return (try? Data(contentsOf: file)).flatMap(IconResource.image(ico:))
         }
-        return (try? PEFile(url: file))?.bestIcon().flatMap(usable)
-    }
-
-    /// The image at its full pixel size, or nil if it has no pixels.
-    private static func usable(_ image: NSImage) -> NSImage? {
-        guard let largest = image.representations.max(by: { $0.pixelsWide < $1.pixelsWide }),
-              largest.pixelsWide > 0, largest.pixelsHigh > 0 else { return nil }
-        let result = NSImage(size: NSSize(width: largest.pixelsWide, height: largest.pixelsHigh))
-        result.addRepresentation(largest)
-        return result
+        return IconResource.image(of: file)
     }
 }

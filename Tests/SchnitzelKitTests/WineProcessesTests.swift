@@ -56,11 +56,60 @@ import Testing
         #expect(!WineProcess.all().contains { $0.pid == getpid() })
     }
 
-    @Test func startingEndsWithAWindowOrAfterAWhile() {
-        #expect(StartingRule.isOver(after: 1, hasProcess: true, hasWindow: true))
-        #expect(!StartingRule.isOver(after: 45, hasProcess: true, hasWindow: false))
-        #expect(StartingRule.isOver(after: 61, hasProcess: true, hasWindow: false))
-        #expect(!StartingRule.isOver(after: 120, hasProcess: false, hasWindow: false))
-        #expect(StartingRule.isOver(after: 181, hasProcess: false, hasWindow: false))
+    @Test func recognizesGamesOnOtherDrives() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "Test", engine: nil)
+        let disk = try scratch.tree("disk", ["common/Portal 2/portal2.exe": "x", "common/Portal 2/bin/other.exe": "x"])
+        let devices = pfanne.prefixURL.appending(path: "dosdevices")
+        try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: devices.appending(path: "d:"), withDestinationURL: disk)
+        let folder = disk.appending(path: "common/Portal 2")
+        let game = InstalledProgram(id: "steam:620", name: "Portal 2", launch: .steam(appID: 620, steam: disk),
+                                    executable: folder.appending(path: "portal2.exe"), folder: folder, isLauncher: false)
+        let process = WineProcess(pid: 1, prefix: pfanne.prefixURL.path, program: #"D:\common\Portal 2\bin\other.exe"#)
+        let activity = PfanneActivity(processes: [process], programs: [game], in: pfanne)
+        #expect(activity.programs["steam:620"] == [1])
+        #expect(activity.others.isEmpty)
     }
+
+    @Test func knowsWhenOnlyWindowsOwnProcessesAreLeft() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "Test", engine: nil)
+        func activity(_ program: String) -> PfanneActivity {
+            PfanneActivity(processes: [WineProcess(pid: 1, prefix: pfanne.prefixURL.path, program: program)], programs: [], in: pfanne)
+        }
+        #expect(activity(#"C:\windows\system32\services.exe"#).isActive)
+        #expect(!activity(#"C:\windows\system32\services.exe"#).hasPrograms)
+        #expect(activity(#"C:\windows\notepad.exe"#).hasPrograms)
+        #expect(activity(#"C:\Game\services.exe"#).hasPrograms)
+    }
+
+    @Test func startingEndsWithAWindowOrAfterAWhile() {
+        let start = Date(timeIntervalSince1970: 0)
+        let known = InstalledProgram(id: "a", name: "A", launch: .file(start: "/a.exe"), executable: URL(filePath: "/a.exe"), isLauncher: false)
+
+        var program = StartingProgram(known, since: start)
+        func ends(hasProcess: Bool, hasWindow: Bool, at seconds: TimeInterval) -> Bool {
+            program.update(hasProcess: hasProcess, hasWindow: hasWindow, now: start.addingTimeInterval(seconds))
+        }
+        #expect(!ends(hasProcess: false, hasWindow: false, at: 120))
+        // The 60 seconds count from when its process appeared.
+        #expect(!ends(hasProcess: true, hasWindow: false, at: 130))
+        #expect(!ends(hasProcess: true, hasWindow: false, at: 185))
+        // A launcher that restarts itself is gone for a moment.
+        #expect(!ends(hasProcess: false, hasWindow: false, at: 188))
+        #expect(ends(hasProcess: true, hasWindow: true, at: 189))
+
+        program = StartingProgram(known, since: start)
+        #expect(!ends(hasProcess: true, hasWindow: false, at: 2))
+        #expect(ends(hasProcess: false, hasWindow: false, at: 13))
+        program = StartingProgram(known, since: start)
+        #expect(ends(hasProcess: false, hasWindow: false, at: 181))
+        program = StartingProgram(InstalledProgram(id: "b", name: "B", launch: .file(start: "/b.lnk"), isLauncher: false), since: start)
+        #expect(ends(hasProcess: false, hasWindow: false, at: 21))
+    }
+}
+
+private extension InstalledProgram.Launch {
+    static func file(start path: String) -> Self { .file(URL(filePath: path)) }
 }

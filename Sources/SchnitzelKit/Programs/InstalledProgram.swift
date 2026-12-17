@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import os
 
 /// Something a user can launch in a Pfanne.
 public struct InstalledProgram: Identifiable, Equatable, Sendable {
@@ -29,6 +30,8 @@ public struct InstalledProgram: Identifiable, Equatable, Sendable {
     public var folder: URL?
     public var isLauncher: Bool
     public var isHidden = false
+    /// Added by hand or remembered, so it can be removed from the list again.
+    public var isAdded = false
     public var lastStarted: Date?
 
     public var isSteamGame: Bool {
@@ -97,7 +100,8 @@ public enum ProgramScanner {
             let url = added.path.hasPrefix("/") ? URL(filePath: added.path) : WindowsPath.url(for: added.path, in: pfanne)
             guard let url, FileManager.default.fileExists(atPath: url.path) else { continue }
             // A shortcut made since then already covers it, whatever options it adds.
-            let program = program(at: url, name: added.name, in: pfanne)
+            var program = program(at: url, name: added.name, in: pfanne)
+            program.isAdded = true
             if !found.keys.contains(where: { $0 == program.id || $0.hasPrefix(program.id + " ") }) { add(program) }
         }
 
@@ -211,24 +215,43 @@ public enum ProgramScanner {
 
     static func isInstaller(_ file: URL) -> Bool {
         file.deletingPathExtension().lastPathComponent
-            .range(of: #"(^|[^a-z])(setup|install|installer|redist|vcredist[^ ]*|dxsetup)([^a-z]|$)"#, options: [.regularExpression, .caseInsensitive]) != nil
+            .range(of: #"(^|[^a-z])(setup|install|vcredist[^ ]*)([^a-z]|$)|(setup|installer|redist)([^a-z]|$)"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     // MARK: A game's main program
 
     /// A Steam game's most likely main `.exe`: the largest one in its folder that isn't a
     /// helper. Only for the icon, its name and Show in Finder; Steam itself starts the game.
+    /// Remembered until the folder changes, so games aren't searched again at every scan.
     static func mainExecutable(in folder: URL) -> URL? {
+        let changed = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let known = mainExecutables.withLock { $0[folder] }
+        if let changed, let known, known.changed == changed, known.file.map({ FileManager.default.fileExists(atPath: $0.path) }) != false {
+            return known.file
+        }
+        let file = findMainExecutable(in: folder)
+        if let changed { mainExecutables.withLock { $0[folder] = (changed, file) } }
+        return file
+    }
+
+    private static let mainExecutables = OSAllocatedUnfairLock<[URL: (changed: Date, file: URL?)]>(initialState: [:])
+
+    private static func findMainExecutable(in folder: URL) -> URL? {
         guard let files = FileManager.default.enumerator(
             at: folder, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey], options: [.skipsHiddenFiles]) else { return nil }
         var best: (url: URL, level: Int, size: Int)?
+        var helper: URL? // better than nothing
         var seen = 0
         for case let file as URL in files {
             seen += 1
             // Enough for any game's program folders, without walking all its data files.
             if seen > 5000 { break }
             if files.level >= 4 { files.skipDescendants() }
-            guard file.pathExtension.lowercased() == "exe", !isHelper(file) else { continue }
+            guard file.pathExtension.lowercased() == "exe" else { continue }
+            if isHelper(file) {
+                helper = helper ?? file
+                continue
+            }
             let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             // The top folder wins; below it, size decides.
             let level = files.level == 1 ? 1 : 2
@@ -236,12 +259,12 @@ public enum ProgramScanner {
                 best = (file, level, size)
             }
         }
-        return best?.url
+        return best?.url ?? helper
     }
 
     static func isHelper(_ file: URL) -> Bool {
         isInstaller(file) || file.deletingPathExtension().lastPathComponent
-            .range(of: #"crash|unins|helper|easyanticheat|battleye|_be$|report|language|prereq|touchup"#, options: [.regularExpression, .caseInsensitive]) != nil
+            .range(of: #"crashpad|crash-?(handler|report|sender)|^unins|easyanticheat|battleye|_be$|(helper|service)$|languageselect|prereq|touchup"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 }
 

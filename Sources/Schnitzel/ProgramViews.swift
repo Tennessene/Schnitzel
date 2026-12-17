@@ -138,6 +138,9 @@ struct ProgramMenuItems: View {
         } else {
             Button("Hide from List") { model.setHidden(true, program, in: pfanne) }
         }
+        if program.isAdded {
+            Button("Remove from List") { model.removeFromList(program, in: pfanne) }
+        }
     }
 }
 

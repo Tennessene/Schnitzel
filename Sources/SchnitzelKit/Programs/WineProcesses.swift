@@ -82,6 +82,9 @@ public struct PfanneActivity: Equatable, Sendable {
     public var others: [String] = []
     /// Whether any Wine process is left, Windows' own background ones included.
     public var isActive = false
+    /// Whether anything but Windows' own background processes is left. Those exit by
+    /// themselves soon after the last program; everything else has to be closed.
+    public var hasPrograms = false
 
     public init() {}
 
@@ -93,7 +96,10 @@ public struct PfanneActivity: Equatable, Sendable {
         let candidates = programs.map { program in
             (id: program.id,
              executable: program.executable.map { WindowsPath.key(for: $0, in: pfanne) },
-             folder: program.folder.map { WindowsPath.key(for: $0, in: pfanne) }.flatMap { Self.isShared($0) ? nil : $0 + "\\" })
+             folder: program.folder.map { WindowsPath.key(for: $0, in: pfanne) }.flatMap { folder in
+                 // `C:\…` on the Pfanne's C: drive, a Mac path anywhere else.
+                 Self.isShared(folder) ? nil : folder + (folder.hasPrefix("/") ? "/" : "\\")
+             })
         }
         var others: Set<String> = []
         for process in processes {
@@ -101,6 +107,7 @@ public struct PfanneActivity: Equatable, Sendable {
                 || prefixes.contains(URL(filePath: process.prefix).resolvingSymlinksInPath().path) else { continue }
             isActive = true
             let path = WindowsPath.key(for: process.program, in: pfanne)
+            if !Self.isWindowsBackground(path) { hasPrograms = true }
             let exact = candidates.filter { $0.executable == path }.map(\.id)
             if !exact.isEmpty {
                 for id in exact { self.programs[id, default: []].insert(process.pid) }
@@ -128,21 +135,50 @@ public struct PfanneActivity: Equatable, Sendable {
             || folder.range(of: #"^/users/[^/]+(/(desktop|downloads|documents))?$"#, options: .regularExpression) != nil
     }
 
+    private static func isWindowsBackground(_ path: String) -> Bool {
+        ProgramScanner.isWindowsOwn(path) && ["services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "explorer.exe", "rpcss.exe",
+                                              "conhost.exe", "tabtip.exe", "start.exe", "wineboot.exe", "winemenubuilder.exe"]
+            .contains(path.split(separator: "\\").last.map(String.init) ?? "")
+    }
+
     /// Helpers that keep running, or run on their own, while the program itself is closed.
     private static func isBackground(_ file: String) -> Bool {
-        file.range(of: #"service|crash|errorhandler|socialclubhelper|gameoverlayui|updater?\.exe"#, options: .regularExpression) != nil
+        file.range(of: #"^(rockstarservice|steamservice|beservice.*|easyanticheat.*|rockstarerrorhandler|socialclubhelper|gameoverlayui.*|unitycrashhandler.*|crashpad_handler|crashhandler.*|crashreport.*|crashsender.*|updater?)\.exe$"#,
+                   options: .regularExpression) != nil
     }
 }
 
-/// When a launched program stops counting as starting.
-public enum StartingRule {
+/// A program that was launched and hasn't shown a window yet.
+public struct StartingProgram: Equatable, Sendable {
     /// With a process but no window it has either a hidden window or none at all.
-    public static let longestWithoutWindow: TimeInterval = 60
+    static let longestWithoutWindow: TimeInterval = 60
     /// Nothing started: the user may have been asked something (Steam's sign-in, an update)
     /// or closed it. If it does start later, it shows as running all the same.
-    public static let longestWithoutProcess: TimeInterval = 180
+    static let longestWithoutProcess: TimeInterval = 180
+    /// For programs whose processes Schnitzel can't recognize (Windows Installer's shortcuts).
+    static let longestUnrecognized: TimeInterval = 20
+    /// It exited. Launchers restart themselves after an update, so not at once.
+    static let longestAfterExit: TimeInterval = 10
 
-    public static func isOver(after seconds: TimeInterval, hasProcess: Bool, hasWindow: Bool) -> Bool {
-        hasWindow || seconds >= (hasProcess ? longestWithoutWindow : longestWithoutProcess)
+    public let since: Date
+    private let isRecognizable: Bool
+    private var firstSeen: Date?
+    private var lastSeen: Date?
+
+    public init(_ program: InstalledProgram, since: Date = .now) {
+        self.since = since
+        self.isRecognizable = program.executable != nil || program.folder != nil
+    }
+
+    /// Takes in what the process list shows now. Returns whether the program is done starting.
+    public mutating func update(hasProcess: Bool, hasWindow: Bool, now: Date = .now) -> Bool {
+        if hasWindow { return true }
+        if hasProcess {
+            firstSeen = firstSeen ?? now
+            lastSeen = now
+            return now.timeIntervalSince(firstSeen!) >= Self.longestWithoutWindow
+        }
+        if let lastSeen { return now.timeIntervalSince(lastSeen) >= Self.longestAfterExit }
+        return now.timeIntervalSince(since) >= (isRecognizable ? Self.longestWithoutProcess : Self.longestUnrecognized)
     }
 }

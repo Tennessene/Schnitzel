@@ -172,6 +172,17 @@ struct PfannePage: View {
                 Text("Metal HUD")
                 Text("Shows the frame rate over the game and saves frame times to the log.")
             }
+            // Outside Versions, which is usually closed.
+            ForEach(missingComponents, id: \.self) { missing in
+                Label("\(missing) isn't installed. Choose another version under Versions, or install it in Components.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+            if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
+                Label("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work. Choose them under Versions.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
             DisclosureGroup(isExpanded: $showingVersions) {
                 versions
             } label: {
@@ -194,11 +205,6 @@ struct PfannePage: View {
         } else {
             LabeledContent("Runtime libraries", value: "Included in the engine")
         }
-        if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
-            Label("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work.",
-                  systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
-        }
         componentPicker(.d3dMetal, title: "D3DMetal", allowNone: true)
         componentPicker(.dxmt, title: "DXMT", allowNone: true)
         componentPicker(.dxvk, title: "DXVK", allowNone: true)
@@ -209,12 +215,21 @@ struct PfannePage: View {
         }
     }
 
+    /// Pinned versions that aren't there any more.
+    private var missingComponents: [String] {
+        [ComponentKind.engine, .libraries, .d3dMetal, .dxmt, .dxvk].compactMap { kind in
+            guard let version = pfanne.settings.pins.version(of: kind),
+                  !model.installed(kind).contains(where: { $0.version == version }) else { return nil }
+            return "\(kind.displayName) \(version)"
+        }
+    }
+
     private var settingsNote: String {
         let note = "Changes take effect the next time a program starts."
         let running = model.visiblePrograms(in: pfanne).filter { model.state(of: $0, in: pfanne) == .running }.map(\.name)
         guard !running.isEmpty else { return note }
         let names = running.formatted(.list(type: .and))
-        return "\(note) \(names) \(running.count == 1 ? "is" : "are") running: quit and reopen to use them."
+        return "\(note) \(names) \(running.count == 1 ? "is" : "are") running: close \(running.count == 1 ? "it" : "them") first."
     }
 
     private var graphicsDescription: String {

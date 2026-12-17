@@ -108,9 +108,22 @@ private struct InstallSheet: View {
                 if nameInUse {
                     Text("A \(SchnitzelInfo.pfanneSingular) with this name already exists.").foregroundStyle(.red)
                 }
+                if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
+                    Label("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.",
+                          systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
                 Text("Windows 10 and the default version of every component. You can change all of this later.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            } else if let destination, let pfanne = model.pfanne(destination) {
+                if model.busy[destination] != nil {
+                    Text("Something is being started or set up in this \(SchnitzelInfo.pfanneSingular). Wait a moment.").foregroundStyle(.secondary)
+                } else if !pfanne.isPrefixCreated {
+                    Label("This \(SchnitzelInfo.pfanneSingular) needs to be repaired first. Open its page and click Repair.",
+                          systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
             }
         }
         .formStyle(.grouped)

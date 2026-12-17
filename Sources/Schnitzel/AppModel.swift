@@ -47,8 +47,8 @@ final class AppModel {
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
     /// What runs in each Pfanne, from the process list.
     private(set) var activity: [Pfanne.ID: PfanneActivity] = [:]
-    /// Programs that were launched and haven't shown a window yet, and since when.
-    private(set) var starting: [ProgramReference: Date] = [:]
+    /// Programs that were launched and haven't shown a window yet.
+    private(set) var starting: [ProgramReference: StartingProgram] = [:]
     private var monitor: Task<Void, Never>?
 
     private(set) var installed: [ComponentKind: [InstalledComponent]] = [:]
@@ -320,6 +320,7 @@ final class AppModel {
             if pfanne.isPrefixCreated, let runtime = try? WineRuntime.prepare(for: pfanne, store: componentStore) {
                 try? await Wine.kill(runtime: runtime)
             }
+            endStarting(in: pfanne)
             try pfanneStore.moveToTrash(pfanne)
             reload()
         } catch {
@@ -330,26 +331,57 @@ final class AppModel {
     /// Runs a Windows program the user picked, applying changed settings first. A program
     /// installed in the Pfanne is added to its list if it isn't there yet.
     func run(_ file: URL, in pfanne: Pfanne) async {
+        guard busy[pfanne.id] == nil else { return }
+        busy[pfanne.id] = "Starting…"
         let remember = await Task.detached { ProgramScanner.entryToRemember(for: file, in: pfanne) }.value
+        busy[pfanne.id] = nil
         if let remember {
             update(pfanne) { $0.programList.added.append(remember) }
         }
         do {
             try await start(file, in: pfanne)
+        } catch is CancellationError {
         } catch {
             show(error)
         }
         await refreshPrograms()
     }
 
+    /// Changed settings are written when nothing runs in the Pfanne. If something does, asks
+    /// whether to stop it. Throws `CancellationError` if the user doesn't want to.
+    private func makeRoomForChanges(in pfanne: Pfanne) async throws {
+        let setup = PfanneSetup(store: componentStore), programs = programs[pfanne.id] ?? []
+        guard pfanne.isPrefixCreated, try setup.needsApplying(to: pfanne) else { return }
+        let activity = await Task.detached {
+            PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne)
+        }.value
+        guard activity.hasPrograms else { return }
+
+        let names = programs.filter { activity.programs[$0.id] != nil }.map(\.name) + activity.others
+        let alert = NSAlert()
+        alert.messageText = "Stop everything in “\(pfanne.name)” first?"
+        alert.informativeText = "Its settings changed, and they can only be applied while nothing runs in it."
+            + (names.isEmpty ? "" : " Still running: \(names.formatted(.list(type: .and))).")
+            + " Anything you haven't saved in those programs is lost."
+        alert.addButton(withTitle: "Stop and Continue")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { throw CancellationError() }
+        busy[pfanne.id] = "Stopping programs…"
+        try await Wine.kill(runtime: try WineRuntime.prepare(for: pfanne, store: componentStore))
+    }
+
     /// Starts `file` and waits until it exits.
     private func start(_ file: URL, arguments: [String] = [], in pfanne: Pfanne) async throws {
         let name = file.lastPathComponent
         let pfanne = self.pfanne(pfanne.id) ?? pfanne
+        // One at a time: two starts writing settings into the same Pfanne would collide.
+        guard busy[pfanne.id] == nil else { throw CancellationError() }
         busy[pfanne.id] = "Applying settings…"
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
+            try await makeRoomForChanges(in: pfanne)
+            busy[pfanne.id] = "Applying settings…"
             // Throws `needsRepair` if the prefix is missing or incomplete.
             runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
         }
@@ -363,7 +395,12 @@ final class AppModel {
         for await _ in try Wine.runProgram(at: file, arguments: arguments, runtime: runtime).events {}
     }
 
+    private func endStarting(in pfanne: Pfanne) {
+        starting = starting.filter { $0.key.pfanne != pfanne.id }
+    }
+
     func stopAll(in pfanne: Pfanne) async {
+        endStarting(in: pfanne)
         do {
             let runtime = try WineRuntime.prepare(for: pfanne, store: componentStore)
             try await Wine.kill(runtime: runtime)
@@ -394,7 +431,7 @@ final class AppModel {
     }
 
     func state(of program: InstalledProgram, in pfanne: Pfanne) -> ProgramState {
-        if let since = starting[ProgramReference(pfanne: pfanne.id, program: program.id)] { return .starting(since: since) }
+        if let start = starting[ProgramReference(pfanne: pfanne.id, program: program.id)] { return .starting(since: start.since) }
         return activity[pfanne.id]?.programs[program.id]?.isEmpty == false ? .running : .idle
     }
 
@@ -431,9 +468,12 @@ final class AppModel {
     func launch(_ program: InstalledProgram, in pfanne: Pfanne) async {
         let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
         guard starting[reference] == nil, busy[pfanne.id] == nil else { return }
-        // A program that is already open brings its own window forward (as Steam does).
-        if state(of: program, in: pfanne) != .running {
-            starting[reference] = .now
+        if state(of: program, in: pfanne) == .running {
+            // Launchers bring their own window back when they are started again, also from the
+            // tray. Most other programs would open a second copy.
+            if !program.isLauncher, await activate(program, in: pfanne) { return }
+        } else {
+            starting[reference] = StartingProgram(program)
         }
         update(pfanne) { $0.programList.lastStarted[program.id] = .now }
         do {
@@ -445,11 +485,23 @@ final class AppModel {
                 // ask which version to play (Halo without anti-cheat, for example).
                 try await start(steam, arguments: ["steam://rungameid/\(appID)"], in: pfanne)
             }
+        } catch is CancellationError {
+            starting[reference] = nil
         } catch {
             starting[reference] = nil
             show(error)
         }
         await refreshPrograms()
+    }
+
+    /// Brings a running program's window to the front. Returns whether it has one.
+    private func activate(_ program: InstalledProgram, in pfanne: Pfanne) async -> Bool {
+        let processes = activity[pfanne.id]?.programs[program.id] ?? []
+        let withWindow = processes.intersection(await Task.detached { ProgramWindows.owners() }.value)
+        guard let app = (withWindow.sorted() + processes.sorted()).lazy
+            .compactMap({ NSRunningApplication(processIdentifier: $0) }).first(where: { $0.activationPolicy == .regular }) else { return false }
+        NSApp.yieldActivation(to: app)
+        return app.activate()
     }
 
     /// Looks for installed programs in every Pfanne.
@@ -483,6 +535,19 @@ final class AppModel {
         update(pfanne) { settings in
             settings.programList.hidden.remove(id)
             if !settings.programList.added.contains(where: { $0.path == entry.path }) { settings.programList.added.append(entry) }
+        }
+    }
+
+    /// Takes a program off the list that was added by hand or remembered. Its files stay.
+    func removeFromList(_ program: InstalledProgram, in pfanne: Pfanne) {
+        update(pfanne) { settings in
+            settings.programList.added.removeAll { entry in
+                let file = entry.path.hasPrefix("/") ? URL(filePath: entry.path) : WindowsPath.url(for: entry.path, in: pfanne)
+                return file.map { ProgramScanner.program(at: $0, in: pfanne).id == program.id } ?? false
+            }
+            settings.programList.hidden.remove(program.id)
+            settings.programList.launchers[program.id] = nil
+            settings.programList.lastStarted[program.id] = nil
         }
     }
 
@@ -523,12 +588,10 @@ final class AppModel {
         }.value
         let changed = found != activity
         if changed { activity = found }
-        for (reference, since) in starting {
+        for reference in starting.keys {
             let processes = found[reference.pfanne]?.programs[reference.program] ?? []
-            if StartingRule.isOver(after: Date.now.timeIntervalSince(since), hasProcess: !processes.isEmpty,
-                                   hasWindow: !processes.isDisjoint(with: windows)) {
-                starting[reference] = nil
-            }
+            let isOver = starting[reference]?.update(hasProcess: !processes.isEmpty, hasWindow: !processes.isDisjoint(with: windows))
+            if isOver == true { starting[reference] = nil }
         }
         return changed
     }

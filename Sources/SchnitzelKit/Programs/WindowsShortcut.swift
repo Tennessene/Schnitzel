@@ -67,9 +67,13 @@ public struct WindowsShortcut: Equatable, Sendable {
         iconLocation = strings[0x40].flatMap { $0.isEmpty ? nil : $0 }
 
         // Extra blocks. One of them repeats the target, with variables such as %ProgramFiles%.
-        while target == nil, let size = reader.u32(offset), size >= 8 {
-            if reader.u32(offset + 4) == 0xA000_0001, size >= 0x314 {
-                target = reader.text(offset + 8 + 260, length: 520, unicode: true).flatMap(Self.expanded)
+        // Also used for targets with letters such as ü or я, which were stored in the code page
+        // of the installer's Windows and can't be read reliably.
+        while target?.allSatisfy(\.isASCII) != true, let size = reader.u32(offset), size >= 8 {
+            if reader.u32(offset + 4) == 0xA000_0001, size >= 0x314,
+               let path = reader.text(offset + 8 + 260, length: 520, unicode: true).flatMap(Self.expanded) {
+                target = path
+                break
             }
             offset += Int(size)
         }

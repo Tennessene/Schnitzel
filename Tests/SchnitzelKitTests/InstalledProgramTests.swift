@@ -243,6 +243,20 @@ enum ShortcutBuilder {
         #expect(WindowsPath.url(for: #"\\server\x"#, in: pfanne) == nil)
     }
 
+    @Test func findsGamesWithSuspiciousNames() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let crash = try scratch.tree("crash", ["CrashBandicootNSaneTrilogy.exe": "game", "UnityCrashHandler64.exe": "a much bigger helper"])
+        #expect(ProgramScanner.mainExecutable(in: crash)?.lastPathComponent == "CrashBandicootNSaneTrilogy.exe")
+        let only = try scratch.tree("only", ["setup.exe": "x"])
+        #expect(ProgramScanner.mainExecutable(in: only)?.lastPathComponent == "setup.exe")
+        for name in ["SteamSetup", "GameInstaller", "EpicInstaller-1", "setup_game_1.0", "vcredist_x64"] {
+            #expect(ProgramScanner.isInstaller(URL(filePath: "/\(name).exe")), "\(name)")
+        }
+        for name in ["Setupland", "Reinstallation", "Crash"] {
+            #expect(!ProgramScanner.isInstaller(URL(filePath: "/\(name).exe")), "\(name)")
+        }
+    }
+
     @Test func tellsUninstallersFromGames() {
         for name in ["Uninstall Game", "Game Uninstaller", "Read Me", "Game Website"] {
             #expect(ProgramScanner.isUninstaller(name: name, target: #"c:\g\g.exe"#), "\(name)")
