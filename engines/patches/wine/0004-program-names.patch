@@ -13,7 +13,7 @@ A path that ends with a backslash names a folder and covers every program below 
 helper programs show up in the Dock too (steamwebhelper.exe, SocialClubHelper.exe). The longest
 matching path wins, so a game inside Steam's folder keeps its own name. An empty name keeps the
 file name, for folders whose programs Schnitzel doesn't know yet. Case is ignored for
-ASCII letters; other letters must be precomposed (NFC), as Wine has them. Programs that aren't
+ASCII letters; accented letters may be precomposed or decomposed. Programs that aren't
 listed keep their file name, as in CrossOver, and so do programs whose name can't be used as a
 file name.
 
@@ -53,7 +53,7 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
  
      /* Try a hard link first, to avoid the little "alias" arrow that the Dock puts on the icon.
       * But if that fails, fall back to a symlink.
-@@ -686,9 +692,90 @@
+@@ -686,9 +692,102 @@
      return NULL;
  }
  
@@ -70,11 +70,21 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 + * Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later). */
 +static char *schnitzel_program_name( const char *image_path )
 +{
-+    const char *entry = getenv( "SCHNITZEL_PROGRAM_NAMES" );
-+    const char *best = NULL;
++    const char *env = getenv( "SCHNITZEL_PROGRAM_NAMES" );
++    char *list = NULL, *entry, *best = NULL, *ret = NULL;
 +    size_t best_path_len = 0, best_len = 0;
++    DWORD size;
++    WCHAR *listW;
 +
-+    if (!entry || !image_path) return NULL;
++    if (!env || !*env || !image_path) return NULL;
++
++    /* macOS splits letters with accents in the environment into two when an app starts
++     * Wine. ntdll_umbstowcs joins them again, as it does for file names. */
++    size = strlen( env ) + 1;
++    if ((listW = malloc( size * sizeof(WCHAR) )) && (list = malloc( size * 3 )))
++        ntdll_wcstoumbs( listW, ntdll_umbstowcs( env, size, listW, size ), list, size * 3, FALSE );
++    free( listW );
++    if (!(entry = list)) return NULL;
 +    if (!strncmp( image_path, "\\\\?\\", 4 ) || !strncmp( image_path, "\\??\\", 4 )) image_path += 4;
 +
 +    while (*entry)
@@ -102,7 +112,9 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 +        entry += len;
 +        if (*entry) entry++;
 +    }
-+    return best_len ? strndup( best, best_len ) : NULL;
++    if (best_len) ret = strndup( best, best_len );
++    free( list );
++    return ret;
 +}
 +
  static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)

@@ -114,7 +114,8 @@ struct WineDrives {
     /// `C:\…`, `Z:\…`: Wine goes up from the file to the nearest folder that is a drive
     /// (`find_drive_nt_root` in its `ntdll/unix/file.c`). Nil if no drive contains it.
     func windowsPath(for url: URL) -> String? {
-        var folder = url.standardizedFileURL.path, inside: [String] = []
+        // Not `standardizedFileURL`: that shortens /private/tmp to /tmp, which Wine doesn't.
+        var folder = url.standardized.path, inside: [String] = []
         while true {
             if let identity = Self.identity(folder), let letter = letters[identity] {
                 return "\(letter):\\" + inside.reversed().joined(separator: "\\").precomposedStringWithCanonicalMapping

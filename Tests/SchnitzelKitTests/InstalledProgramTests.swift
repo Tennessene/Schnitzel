@@ -210,6 +210,18 @@ enum ShortcutBuilder {
         #expect(Array(apples.utf8) == Array("D:\\\u{C4}pfel\\game.exe".utf8))
     }
 
+    @Test func writesMacPathsAsWineDoes() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "Drives", engine: nil)
+        let devices = pfanne.prefixURL.appending(path: "dosdevices")
+        try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+        #expect(WineDrives(pfanne: pfanne).windowsPath(for: URL(filePath: "/private/tmp")) == nil)
+        try FileManager.default.createSymbolicLink(atPath: devices.appending(path: "z:").path, withDestinationPath: "/")
+        let drives = WineDrives(pfanne: pfanne)
+        #expect(drives.windowsPath(for: URL(filePath: "/private/tmp/a.exe")) == #"Z:\private\tmp\a.exe"#)
+        #expect(drives.windowsPath(for: URL(filePath: "/Users/Shared/../x/a.exe")) == #"Z:\Users\x\a.exe"#)
+    }
+
     @Test func keepsNamesUsable() throws {
         #expect(ProgramNames.clean(" A\nB\u{0} ") == "A B")
         #expect(ProgramNames.clean("|").isEmpty == false)
