@@ -160,7 +160,7 @@ public struct StartingProgram: Equatable, Sendable {
     /// It exited. Launchers restart themselves after an update, so not at once.
     static let longestAfterExit: TimeInterval = 10
 
-    public let since: Date
+    public private(set) var since: Date
     private let isRecognizable: Bool
     private var firstSeen: Date?
     private var lastSeen: Date?
@@ -169,6 +169,9 @@ public struct StartingProgram: Equatable, Sendable {
         self.since = since
         self.isRecognizable = program.executable != nil || program.folder != nil
     }
+
+    /// Counts from now, because it only really starts now.
+    public mutating func restart(now: Date = .now) { since = now }
 
     /// Takes in what the process list shows now. Returns whether the program is done starting.
     public mutating func update(hasProcess: Bool, hasWindow: Bool, now: Date = .now) -> Bool {

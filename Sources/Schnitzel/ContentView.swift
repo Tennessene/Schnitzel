@@ -39,6 +39,8 @@ struct ContentView: View {
             }
         case .install:
             InstallPage()
+        case .components:
+            ComponentsPage()
         case nil:
             welcome
         }
@@ -75,7 +77,6 @@ extension FocusedValues {
 
 private struct WelcomeView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     @Binding var showingNewPfanne: Bool
 
     var body: some View {
@@ -89,7 +90,7 @@ private struct WelcomeView: View {
                 Button("Install a Program…") { model.selection = .install }.buttonStyle(.pill)
                 Button("New \(SchnitzelInfo.pfanneSingular)…") { showingNewPfanne = true }.buttonStyle(.primaryPill)
             } else {
-                Button("Open Components") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.primaryPill)
+                Button("Open Components") { model.selection = .components }.buttonStyle(.primaryPill)
             }
         }
     }
@@ -120,7 +121,6 @@ struct EmptyMessage<Buttons: View>: View {
 struct NewPfanneSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openWindow) private var openWindow
     @State private var name = ""
     @State private var engine: String?
 
@@ -132,7 +132,11 @@ struct NewPfanneSheet: View {
                 SettingRow(title: "Name") { DesignField(title: "Name", prompt: "For example: Rockstar", text: $name) }
                 SettingRow(title: "Wine engine") {
                     if engines.isEmpty {
-                        Button("Download in Components…") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.pill)
+                        Button("Download in Components…") {
+                            model.selection = .components
+                            dismiss()
+                        }
+                        .buttonStyle(.pill)
                     } else {
                         PopUp(title: "Wine engine", selection: $engine, options: engines.map { engine in
                             (Optional(engine.version), model.knownProblem(of: engine) != nil ? "\(engine.version) (doesn't work in Schnitzel)"

@@ -32,6 +32,7 @@ struct ProgramPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 ProgramBanner(program: program, pfanne: pfanne, canLaunch: state == .ready && busy == nil, busy: busy)
+                    .contextMenu { ProgramMenuItems(program: program, pfanne: pfanne) }
                 PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
                     SettingRow(title: settingsSummary) {
                         Button("\(SchnitzelInfo.pfanneSingular) Settings") { model.selection = .pfanne(pfanne.id) }.buttonStyle(.pill)

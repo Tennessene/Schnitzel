@@ -23,7 +23,6 @@ import SwiftUI
 /// the recipe files (Phase 5); until then it says so.
 struct InstallPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     @State private var chosen: ChosenFile?
 
     private struct ChosenFile: Identifiable {
@@ -50,7 +49,7 @@ struct InstallPage: View {
                     .padding(.vertical, 14)
                     if !canInstall {
                         SettingRow(title: "First, download a Wine engine in Components.") {
-                            Button("Open Components") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.pill)
+                            Button("Open Components") { model.selection = .components }.buttonStyle(.pill)
                         }
                     }
                 }

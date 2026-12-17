@@ -1,5 +1,5 @@
 //
-//  ComponentsWindow.swift
+//  ComponentsPage.swift
 //  Schnitzel
 //
 //  This file is part of Schnitzel.
@@ -21,19 +21,16 @@ import SchnitzelKit
 import SwiftUI
 
 /// Installed and downloadable components. Phase 7 adds the full updater.
-struct ComponentsWindow: View {
-    static let id = "components"
-    @Environment(AppModel.self) private var model
+struct ComponentsPage: View {
     @State private var kind = ComponentKind.engine
 
     var body: some View {
         VStack(spacing: 0) {
-            Segments(title: "Components", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal].map {
-                ($0, $0 == .engine ? "Wine Engines" : $0 == .libraries ? "Libraries" : $0.displayName)
-            })
-            .frame(maxWidth: .infinity)
-            .frame(height: 60)
-            Palette.separator.frame(height: 1)
+            PageHeader(title: "Components") {
+                Segments(title: "Kind of component", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal].map {
+                    ($0, $0 == .engine ? "Wine Engines" : $0 == .libraries ? "Libraries" : $0.displayName)
+                })
+            }
             ScrollView {
                 ComponentKindView(kind: kind)
                     .id(kind)
@@ -42,10 +39,6 @@ struct ComponentsWindow: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Palette.window)
-        .ignoresSafeArea()
-        .frame(minWidth: 720, minHeight: 480)
-        .errorDialog(model)
     }
 }
 

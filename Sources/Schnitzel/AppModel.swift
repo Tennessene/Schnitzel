@@ -25,6 +25,7 @@ enum MainSelection: Hashable {
     case pfanne(Pfanne.ID)
     case program(ProgramReference)
     case install
+    case components
 }
 
 /// One program in one Pfanne.
@@ -403,6 +404,7 @@ final class AppModel {
             runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
         }
 
+        for reference in starting.keys where reference.pfanne == pfanne.id { starting[reference]?.restart() }
         running[pfanne.id, default: []].append(name)
         defer {
             if let index = running[pfanne.id]?.firstIndex(of: name) { running[pfanne.id]?.remove(at: index) }
@@ -607,7 +609,8 @@ final class AppModel {
         }.value
         let changed = found != activity
         if changed { activity = found }
-        for reference in starting.keys {
+        // While settings are applied, or the user is asked first, nothing has been started yet.
+        for reference in starting.keys where busy[reference.pfanne] == nil {
             let processes = found[reference.pfanne]?.programs[reference.program] ?? []
             let isOver = starting[reference]?.update(hasProcess: !processes.isEmpty, hasWindow: !processes.isDisjoint(with: windows))
             if isOver == true { starting[reference] = nil }

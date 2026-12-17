@@ -41,22 +41,16 @@ struct SchnitzelApp: App {
             CommandGroup(replacing: .help) {
                 Link("\(SchnitzelInfo.appName) on GitHub", destination: SchnitzelInfo.repositoryURL)
             }
-            MainWindowCommands()
+            MainWindowCommands(model: model)
             PfanneCommands()
         }
-
-        Window("Components", id: ComponentsWindow.id) {
-            ComponentsWindow()
-                .environment(model)
-        }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 760, height: 640)
     }
 }
 
-/// Window > Schnitzel (⌘0) and Window > Components (⇧⌘9).
+/// Window > Schnitzel (⌘0) and Window > Components (⇧⌘9), a page of the same window.
 /// SwiftUI doesn't list a closed `Window` scene in the Window menu by itself.
 private struct MainWindowCommands: Commands {
+    let model: AppModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -66,7 +60,8 @@ private struct MainWindowCommands: Commands {
             }
             .keyboardShortcut("0", modifiers: .command)
             Button("Components") {
-                openWindow(id: ComponentsWindow.id)
+                model.selection = .components
+                openWindow(id: AppDelegate.mainWindowID)
             }
             .keyboardShortcut("9", modifiers: [.command, .shift])
             Divider()

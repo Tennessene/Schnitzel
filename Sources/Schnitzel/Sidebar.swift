@@ -26,7 +26,6 @@ struct Sidebar: View {
     static let showsProgramsKey = "showsProgramsInSidebar"
 
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     @AppStorage(Self.showsProgramsKey) private var showsPrograms = true
     /// Folder names of closed Pfannen, one per line.
     @AppStorage("closedPfannen") private var closedList = ""
@@ -63,6 +62,14 @@ struct Sidebar: View {
     }
 
     private var pfannen: some View {
+        ScrollViewReader { scroller in
+            list
+                // The arrow keys, or a new Pfanne, can select a row that's out of sight.
+                .onChange(of: model.selection) { if let selection = model.selection { scroller.scrollTo(selection) } }
+        }
+    }
+
+    private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: showsPrograms ? 14 : 2) {
                 if model.pfannen.isEmpty {
@@ -76,7 +83,11 @@ struct Sidebar: View {
                     VStack(spacing: 1) {
                         let programs = shownPrograms(of: pfanne)
                         PfanneHeading(pfanne: pfanne, showsActivity: programs.isEmpty, isOpen: showsPrograms ? isOpen(pfanne) : nil)
-                        ForEach(programs) { ProgramItem(program: $0, pfanne: pfanne) }
+                            .id(MainSelection.pfanne(pfanne.id))
+                        ForEach(programs) { program in
+                            ProgramItem(program: program, pfanne: pfanne)
+                                .id(MainSelection.program(ProgramReference(pfanne: pfanne.id, program: program.id)))
+                        }
                     }
                 }
             }
@@ -93,7 +104,7 @@ struct Sidebar: View {
     private var bottomItems: some View {
         VStack(spacing: 2) {
             Palette.separator.frame(height: 1).padding(.bottom, 8)
-            SidebarRow(isSelected: false) { openWindow(id: ComponentsWindow.id) } content: {
+            SidebarRow(isSelected: model.selection == .components) { model.selection = .components } content: {
                 Icon(.box, size: 17).foregroundStyle(Palette.secondary)
                 Text("Components")
             }
@@ -112,12 +123,12 @@ struct Sidebar: View {
     private func move(_ direction: MoveCommandDirection) {
         let rows: [MainSelection] = model.pfannen.flatMap { pfanne in
             [.pfanne(pfanne.id)] + shownPrograms(of: pfanne).map { .program(ProgramReference(pfanne: pfanne.id, program: $0.id)) }
-        } + [.install]
+        } + [.components, .install]
         let current = model.selection.flatMap(rows.firstIndex(of:))
         switch direction {
         case .up: model.selection = rows[max((current ?? rows.count) - 1, 0)]
         case .down: model.selection = rows[min((current ?? -1) + 1, rows.count - 1)]
-        case .left, .right:
+        case .left where showsPrograms, .right where showsPrograms:
             if case .pfanne(let id) = model.selection, let pfanne = model.pfanne(id) { isOpen(pfanne).wrappedValue = direction == .right }
         default: break
         }
@@ -183,8 +194,8 @@ private struct PfanneHeading: View {
             Icon(.pan, size: 18, stroke: 2.1).foregroundStyle(Palette.accentText)
             Text(pfanne.name).font(.system(size: 14, weight: .bold))
             Spacer(minLength: 0)
-            if model.busy[pfanne.id] != nil {
-                Spinner().foregroundStyle(Palette.accentText)
+            if let busy = model.busy[pfanne.id] {
+                Spinner().foregroundStyle(Palette.accentText).accessibilityElement().accessibilityLabel(busy)
             } else if showsActivity, isBusyWithPrograms {
                 Circle().fill(Palette.green).frame(width: 8, height: 8).accessibilityLabel("Running")
             }

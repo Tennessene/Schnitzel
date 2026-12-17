@@ -125,7 +125,7 @@ struct Spinner: View {
         if reduceMotion {
             Icon(.wait, size: size, stroke: 2.6)
         } else {
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
                 Icon(.wait, size: size, stroke: 2.6)
                     .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
             }
@@ -258,6 +258,10 @@ private struct PopUpLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.text)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 300)
+                .fixedSize()
             Icon(.upDown, size: 13).foregroundStyle(Palette.secondary)
         }
         .padding(.leading, 13)
@@ -386,6 +390,7 @@ struct SettingRow<Controls: View>: View {
                 if let note { Text(note).font(.system(size: 12)).foregroundStyle(Palette.secondary).frame(minHeight: 16) }
             }
             .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
             Spacer(minLength: 0)
             HStack(spacing: 8) { controls }
         }
@@ -473,6 +478,7 @@ extension View {
                 .buttonStyle(.pill)
             }
             Button("OK") { close() }.buttonStyle(.primaryPill).keyboardShortcut(.defaultAction)
+                .background { Button("OK") { close() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         }
     }
 }
@@ -482,14 +488,18 @@ struct DesignField: View {
     let title: String
     let prompt: String
     @Binding var text: String
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField(title, text: $text, prompt: Text(prompt))
             .textFieldStyle(.plain)
             .labelsHidden()
+            .focused($isFocused)
             .font(.system(size: 13))
             .padding(.horizontal, 10)
             .frame(width: 240, height: 28)
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
             .background(Palette.control, in: .rect(cornerRadius: 8, style: .circular))
             .overlay { RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(Palette.controlBorder) }
     }
@@ -525,6 +535,15 @@ struct WindowButtonPlacement: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 }
             }
+            // The window is kept when it's closed. Resize it then, so it opens at the right size again.
+            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self?.resizeToOpeningSize()
+                        self?.place()
+                    }
+                }
+            })
             place()
             // After SwiftUI has put back the size from last time.
             DispatchQueue.main.async { [weak self] in
