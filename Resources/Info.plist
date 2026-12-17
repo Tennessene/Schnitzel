@@ -30,6 +30,10 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Free software under the GNU General Public License v3.0.</string>
+	<!-- Windows programs run on Schnitzel's behalf, so macOS looks for this text here when one
+	     opens the microphone. Without it macOS never answers and the program hangs. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A Windows program running in one of your Pfannen wants to use the microphone.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>

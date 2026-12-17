@@ -1,0 +1,110 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+Use Schnitzel's name where users or macOS see CodeWeavers' or CrossOver's.
+
+- winedbg: the crash window's links go to Schnitzel's issues page.
+- ieframe, iexplore: Wine's built-in browser and its entry among the installed programs.
+- loader: the name and bundle identifier macOS sees for every Windows program.
+- advapi32, shell32: the fixed Windows user name, and so C:\users\schnitzel (CodeWeavers' hack 12735
+  with another name; CX_REPORT_REAL_USERNAME still turns it off in advapi32 only).
+
+Copyright notices, licenses and credits are unchanged. Licensed like Wine
+(LGPL-2.1-or-later).
+
+--- a/dlls/advapi32/advapi.c
++++ b/dlls/advapi32/advapi.c
+@@ -51,8 +51,8 @@
+     /* CrossOver Hack 12735: Use a consistent username */
+     if (!getenv( "CX_REPORT_REAL_USERNAME" ))
+     {
+-        len = sizeof("crossover");
+-        if ((ret = (len <= *size))) strcpy( name, "crossover" );
++        len = sizeof("schnitzel");
++        if ((ret = (len <= *size))) strcpy( name, "schnitzel" );
+         else SetLastError( ERROR_INSUFFICIENT_BUFFER );
+         *size = len;
+         return ret;
+@@ -76,8 +76,8 @@
+     /* CrossOver Hack 12735: Use a consistent username */
+     if (!getenv( "CX_REPORT_REAL_USERNAME" ))
+     {
+-        len = ARRAY_SIZE( L"crossover" );
+-        if ((ret = (len <= *size))) wcscpy( name, L"crossover" );
++        len = ARRAY_SIZE( L"schnitzel" );
++        if ((ret = (len <= *size))) wcscpy( name, L"schnitzel" );
+         else SetLastError( ERROR_INSUFFICIENT_BUFFER );
+         *size = len;
+         return ret;
+--- a/dlls/ieframe/iexplore.c
++++ b/dlls/ieframe/iexplore.c
+@@ -50,8 +50,8 @@
+ #define WM_UPDATEADDRBAR    (WM_APP+1)
+ 
+ /* Windows uses "Microsoft Internet Explorer" */
+-/* CrossOver: We use "CrossOver Web Browser" */
+-static const WCHAR wszWineInternetExplorer[] = L"CrossOver Web Browser";
++/* Schnitzel: We use "Schnitzel Web Browser" */
++static const WCHAR wszWineInternetExplorer[] = L"Schnitzel Web Browser";
+ 
+ static LONG obj_cnt;
+ static DWORD dde_inst;
+--- a/dlls/shell32/shellpath.c	2026-07-15 06:37:33
++++ b/dlls/shell32/shellpath.c	2026-12-16 17:42:01
+@@ -2633,7 +2633,7 @@
+         else if (!wcsnicmp(szTemp, L"%USERPROFILE%", lstrlenW(L"%USERPROFILE%")))
+         {
+             /* CrossOver Hack 12735 */
+-            static const WCHAR userName[] = {'c','r','o','s','s','o','v','e','r',0};
++            static const WCHAR userName[] = {'s','c','h','n','i','t','z','e','l',0};
+ 
+             lstrcpyW(szDest, szProfilesPrefix);
+             PathAppendW(szDest, userName);
+--- a/loader/wine_info.plist.in	2026-06-01 06:05:58
++++ b/loader/wine_info.plist.in	2026-12-16 17:42:01
+@@ -9,11 +9,11 @@
+     <key>CFBundleExecutable</key>
+     <string>wineloader</string><!-- CrossOver Hack 10913 -->
+     <key>CFBundleIdentifier</key>
+-    <string>com.codeweavers.CrossOver.wineloader</string><!-- CrossOver Hack 10913 -->
++    <string>io.github.tennessene.Schnitzel.wineloader</string>
+     <key>CFBundleInfoDictionaryVersion</key>
+     <string>6.0</string>
+     <key>CFBundleName</key>
+-    <string>CrossOver-Hosted Application</string><!-- CrossOver Hack 10913 -->
++    <string>Schnitzel-Hosted Application</string>
+     <key>CFBundlePackageType</key>
+     <string>APPL</string>
+     <key>CFBundleShortVersionString</key>
+--- a/programs/iexplore/iexplore.inf
++++ b/programs/iexplore/iexplore.inf
+@@ -40,7 +40,7 @@
+ HKLM,"Software\Microsoft\Internet Explorer","Version",,"9.11.9600.18376"
+ HKLM,"Software\Microsoft\Internet Explorer","W2kVersion",,"9.11.9600.18376"
+ HKLM,"Software\Microsoft\Internet Explorer","svcVersion",,"11.0.9600.18376"
+-HKLM,"Software\Microsoft\Windows\CurrentVersion\Uninstall\CXHTML","DisplayName",,"CrossOver HTML engine"
++HKLM,"Software\Microsoft\Windows\CurrentVersion\Uninstall\CXHTML","DisplayName",,"Schnitzel HTML engine"
+ HKLM,"Software\Microsoft\Windows\CurrentVersion\Uninstall\CXHTML","UninstallString",,"iexplore -unregserver"
+ 
+ 
+--- a/programs/winedbg/winedbg.rc
++++ b/programs/winedbg/winedbg.rc
+@@ -54,8 +54,8 @@
+     LTEXT           "The program %s has encountered a serious problem and needs \
+                     to close. We are sorry for the inconvenience.",
+                     IDC_STATIC_TXT1,27,10,224,30
+-    CONTROL         "This can be caused by a problem in the program or a deficiency in Wine. \
+-                    You may want to check <a href=\"https://www.codeweavers.com/compatibility/\">https://www.codeweavers.com/compatibility/</a> \
++    CONTROL         "This can be caused by a problem in the program or a deficiency in Schnitzel. \
++                    You may want to check <a href=\"https://github.com/Tennessene/Schnitzel/issues\">https://github.com/Tennessene/Schnitzel/issues</a> \
+                     for tips about running this application.",
+                     IDC_STATIC_TXT2,"SysLink",0,27,60,224,100
+     DEFPUSHBUTTON   "Close", IDOK, 205, 151, 60, 16, WS_TABSTOP
+@@ -70,7 +70,7 @@
+     EDITTEXT        IDC_CRASH_TXT, 4, 4, 392, 272, ES_MULTILINE | ES_READONLY | WS_HSCROLL | WS_VSCROLL, WS_TABSTOP
+     CONTROL         "If this problem is not present under Windows and has not been reported yet, \
+                      you can save the detailed information to a file using the \"Save As\" button, \
+-                     then <a href=\"https://www.codeweavers.com/support/tickets/enter/\">file a bug report</a> \
++                     then <a href=\"https://github.com/Tennessene/Schnitzel/issues\">file a bug report</a> \
+                      and attach that file to the report.",
+                     IDC_STATIC_TXT2,"SysLink",0,6,285,388,32
+     DEFPUSHBUTTON   "Close", IDOK, 326, 320, 70, 16, WS_TABSTOP

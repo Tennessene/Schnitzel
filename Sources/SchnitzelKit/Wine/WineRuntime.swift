@@ -55,6 +55,16 @@ public struct WineRuntime: Sendable {
             graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
     }
 
+    /// The same with the engine in another folder, for joining programs that run from there.
+    func running(from root: URL) -> WineRuntime {
+        let binary = root.appending(path: engine.manifest.wineBinary ?? "bin/wine")
+        guard root != engineRoot, FileManager.default.isExecutableFile(atPath: binary.path) else { return self }
+        return WineRuntime(
+            pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
+            wineserverBinary: root.appending(path: "bin/wineserver"),
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
+    }
+
     /// The environment for Wine processes in this Pfanne.
     ///
     /// Built from scratch rather than inherited, so the user's shell settings can't change
@@ -71,6 +81,10 @@ public struct WineRuntime: Sendable {
                 .joined(separator: ":"),
             "WINEPREFIX": pfanne.prefixURL.path,
             "WINEDEBUG": "fixme-all",
+            // Where Wine looks anyway. Set because CodeWeavers' Wine only gives each program its
+            // own name in the Dock ("steam" instead of "wine") when it is (CW Hack 22144: it starts
+            // programs through a link with their name). CrossOver sets it too.
+            "WINEDLLPATH": engineRoot.appending(path: "lib/wine").path,
             // Wine finds its own libraries relative to its binary; this covers bundled
             // extras such as MoltenVK and D3DMetal's shared library.
             "DYLD_FALLBACK_LIBRARY_PATH": ([
@@ -82,6 +96,8 @@ public struct WineRuntime: Sendable {
             env.merge(RuntimeLibraries.environment(for: libraries)) { $1 }
         }
         env.merge(graphicsEnvironment) { $1 }
+        env.merge(wineGraphicsEnvironment) { $1 }
+        env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
         env.merge(extra) { $1 }
         return env
@@ -105,18 +121,48 @@ public struct WineRuntime: Sendable {
         }
     }
 
+    /// Read by Schnitzel's Wine patch 0002: programs with `ProgramSettings.usesWineGraphics`
+    /// load Wine's own d3d DLLs, kept in the assembly, instead of D3DMetal's or DXMT's. Empty
+    /// when the Pfanne runs on WineD3D or the assembly has no such folder.
+    var wineGraphicsEnvironment: [String: String] {
+        guard graphics.provider != .wineD3D else { return [:] }
+        let folder = engineRoot.appending(path: ComponentStore.wineGraphicsFolder)
+        let programs = ProgramDefaults.wineGraphicsList(pfanne.settings.effectivePrograms)
+        guard !programs.isEmpty, ComponentInspector.isDirectory(folder) else { return [:] }
+        return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
+    }
+
+    /// For engines with GStreamer (game videos): its plugin list, which GStreamer rebuilds when
+    /// missing, goes to Schnitzel's cache folder, one file per engine. By default GStreamer keeps it
+    /// in ~/.cache/gstreamer-1.0, shared with every other x86_64 GStreamer on the Mac (CrossOver's,
+    /// for example). GStreamer finds the plugins itself, in lib/gstreamer-1.0 next to its library.
+    var gstreamerEnvironment: [String: String] {
+        guard ComponentInspector.isDirectory(engineRoot.appending(path: "lib/gstreamer-1.0")) else { return [:] }
+        let registry = SchnitzelInfo.cachesFolder()
+            .appending(path: "GStreamer", directoryHint: .isDirectory)
+            .appending(path: "\(engine.version).x86_64.bin")
+        return ["GST_REGISTRY_1_0": registry.path]
+    }
+
     /// Fingerprint of everything `PfanneSetup.apply` writes into the prefix. When it
     /// changes, the prefix needs to be updated before the next launch.
     public var appliedFingerprint: String {
         let settings = pfanne.settings
         let parts = [
+            // Raise this when PfanneRegistry.plan writes something new for the same settings.
+            "registry=3",
             "engine=\(engine.version)",
             "windows=\(settings.wine.windowsVersion.rawValue)",
             "highres=\(settings.wine.highResolutionMode)",
             "provider=\(graphics.provider.rawValue)",
             "overlay=\(overlay?.version ?? "-")",
             "slot=\(graphics.defaultSlot.rawValue)",
-            "dxvk=\(dxvk?.version ?? "-")"
+            "dxvk=\(dxvk?.version ?? "-")",
+            "programs=" + settings.effectivePrograms.keys.sorted()
+                .map { name in
+                    let program = settings.effectivePrograms[name]
+                    return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
+                }.joined(separator: ",")
         ]
         return parts.joined(separator: ";")
     }

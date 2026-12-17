@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "comment": "Every file the engine build downloads, pinned by URL and SHA-256. A build never downloads anything that isn't listed here. Check with: python3 engines/scripts/fetch.py --check",
+  "inputs": [
+    {
+      "id": "crossover-sources",
+      "name": "CodeWeavers' CrossOver source drop",
+      "version": "26.3.0",
+      "file": "crossover-sources-26.3.0.tar.gz",
+      "url": "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz",
+      "sha256": "ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872",
+      "size": 149054023,
+      "license": "Per component: Wine, GnuTLS and vkd3d LGPL-2.1-or-later; DXVK zlib; MoltenVK Apache-2.0",
+      "checksumSource": "computed by Schnitzel on first download (CodeWeavers publishes no checksum); two separate downloads matched",
+      "milestone": "M2",
+      "provides": [
+        {
+          "component": "wine",
+          "path": "sources/wine",
+          "upstreamVersion": "11.0",
+          "modifiedByCodeWeavers": true
+        },
+        {
+          "component": "gnutls",
+          "path": "sources/gnutls/gnutls",
+          "upstreamVersion": "3.8.3",
+          "modifiedByCodeWeavers": true
+        },
+        {
+          "component": "moltenvk",
+          "path": "sources/moltenvk",
+          "upstreamVersion": "1.2.10",
+          "modifiedByCodeWeavers": true
+        },
+        {
+          "component": "vkd3d",
+          "path": "sources/vkd3d",
+          "upstreamVersion": "1.18 plus later development changes",
+          "modifiedByCodeWeavers": true
+        },
+        {
+          "component": "dxvk",
+          "path": "sources/dxvk",
+          "upstreamVersion": "1.10.3",
+          "modifiedByCodeWeavers": true
+        },
+        {
+          "component": "glib",
+          "path": "sources/glib",
+          "upstreamVersion": "2.78.0",
+          "modifiedByCodeWeavers": false
+        },
+        {
+          "component": "gstreamer",
+          "path": "sources/gstreamer",
+          "upstreamVersion": "1.24.4",
+          "modifiedByCodeWeavers": false
+        }
+      ]
+    },
+    {
+      "id": "binutils",
+      "name": "GNU Binutils (assembler and linker for the Windows side)",
+      "version": "2.41",
+      "file": "binutils-2.41.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/binutils/binutils-2.41.tar.xz",
+      "sha256": "ae9a5789e23459e59606e6714723f2d3ffc31c03174191ef0d015bdf06007450",
+      "size": 26765692,
+      "license": "GPL-3.0-or-later (tools only; nothing of it is in the engine)",
+      "checksumSource": "computed on download; two separate downloads from different servers matched; matches CrossOver 26.3's PE linker version (2.41)",
+      "milestone": "M1"
+    },
+    {
+      "id": "gcc",
+      "name": "GCC (Windows-side C and C++ compiler)",
+      "version": "13.2.0",
+      "file": "gcc-13.2.0.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/gcc/gcc-13.2.0/gcc-13.2.0.tar.xz",
+      "sha256": "e275e76442a6067341a27f04c5c6b83d8613144004c0413528863dc6b5c743da",
+      "size": 87858592,
+      "license": "GPL-3.0-or-later; libgcc and libstdc++ under the GCC Runtime Library Exception 3.1",
+      "checksumSource": "computed on download; two separate downloads from different servers matched; the version CrossOver 26.3's Wine DLLs were built with",
+      "milestone": "M1"
+    },
+    {
+      "id": "mingw-w64",
+      "name": "MinGW-w64 headers and runtime",
+      "version": "v11.0.1",
+      "file": "mingw-w64-v11.0.1.tar.bz2",
+      "url": "https://downloads.sourceforge.net/project/mingw-w64/mingw-w64/mingw-w64-release/mingw-w64-v11.0.1.tar.bz2",
+      "sha256": "3f66bce069ee8bed7439a1a13da7cb91a5e67ea6170f21317ac7f5794625ee10",
+      "size": 10057401,
+      "license": "ZPL-2.1 and public domain (runtime); see its COPYING files",
+      "checksumSource": "computed on download; two separate downloads from different servers matched",
+      "milestone": "M1"
+    },
+    {
+      "id": "mpfr",
+      "name": "MPFR (needed to build GCC)",
+      "version": "4.2.1",
+      "file": "mpfr-4.2.1.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz",
+      "sha256": "277807353a6726978996945af13e52829e3abd7a9a5b7fb2793894e18f1fcbb2",
+      "size": 1493608,
+      "license": "LGPL-3.0-or-later (tools only)",
+      "checksumSource": "computed on download; two separate downloads from different servers matched",
+      "milestone": "M1"
+    },
+    {
+      "id": "mpc",
+      "name": "MPC (needed to build GCC)",
+      "version": "1.3.1",
+      "file": "mpc-1.3.1.tar.gz",
+      "url": "https://ftp.gnu.org/gnu/mpc/mpc-1.3.1.tar.gz",
+      "sha256": "ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8",
+      "size": 773573,
+      "license": "LGPL-3.0-or-later (tools only)",
+      "checksumSource": "computed on download; two separate downloads from different servers matched",
+      "milestone": "M1"
+    },
+    {
+      "id": "gmp",
+      "name": "GMP",
+      "version": "6.3.0",
+      "file": "gmp-6.3.0.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
+      "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+      "size": 2094196,
+      "license": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+      "checksumSource": "computed; matches the SHA-256 published for gmp-6.3.0.tar.xz",
+      "milestone": "M1"
+    },
+    {
+      "id": "nettle",
+      "name": "Nettle",
+      "version": "3.10",
+      "file": "nettle-3.10.tar.gz",
+      "url": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.tar.gz",
+      "sha256": "b4c518adb174e484cb4acea54118f02380c7133771e7e9beb98a0787194ee47c",
+      "size": 2640485,
+      "license": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+      "checksumSource": "computed on download",
+      "milestone": "M2"
+    },
+    {
+      "id": "freetype",
+      "name": "FreeType",
+      "version": "2.13.3",
+      "file": "freetype-2.13.3.tar.xz",
+      "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz",
+      "sha256": "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289",
+      "size": 2617564,
+      "license": "FTL OR GPL-2.0-or-later",
+      "checksumSource": "computed on download",
+      "milestone": "M2"
+    },
+    {
+      "id": "sdl2",
+      "name": "SDL2",
+      "version": "2.32.10",
+      "file": "SDL2-2.32.10.tar.gz",
+      "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz",
+      "sha256": "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165",
+      "size": 7630262,
+      "license": "Zlib",
+      "checksumSource": "GitHub release asset digest",
+      "milestone": "M2"
+    },
+    {
+      "id": "libinotify-kqueue",
+      "name": "libinotify-kqueue",
+      "version": "20240724",
+      "file": "libinotify-20240724.tar.gz",
+      "url": "https://github.com/libinotify-kqueue/libinotify-kqueue/releases/download/20240724/libinotify-20240724.tar.gz",
+      "sha256": "5cc3fb7af407b17b7daa871cc98bb882716c4b5c296fadfb66bfe86c37cc599c",
+      "size": 462788,
+      "license": "MIT",
+      "checksumSource": "computed on download (GitHub published no digest for this asset)",
+      "milestone": "M2"
+    },
+    {
+      "id": "dxmt",
+      "name": "DXMT (builtin build)",
+      "version": "v0.80",
+      "file": "dxmt-v0.80-builtin.tar.gz",
+      "url": "https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz",
+      "sha256": "8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d",
+      "size": 18681669,
+      "license": "MIT",
+      "checksumSource": "GitHub release asset digest",
+      "milestone": "M5"
+    },
+    {
+      "id": "dxmt-license",
+      "name": "DXMT license text (v0.80)",
+      "version": "v0.80",
+      "file": "dxmt-v0.80-LICENSE",
+      "url": "https://raw.githubusercontent.com/3Shain/dxmt/v0.80/LICENSE",
+      "sha256": "6b928413c6308c106f3e0080bd94b6427b56d587d400fd40e6cbfbab7d9c4ae1",
+      "size": 1065,
+      "license": "MIT",
+      "checksumSource": "computed on download",
+      "milestone": "M5"
+    },
+    {
+      "id": "glslang",
+      "name": "glslang (compiles DXVK's shaders; build tool only)",
+      "version": "11.1.0",
+      "file": "glslang-11.1.0.tar.gz",
+      "url": "https://github.com/KhronosGroup/glslang/archive/refs/tags/11.1.0.tar.gz",
+      "sha256": "a47f1f9ed17a1f53a074fef20787110ef49522c6de68b218db68d04a81d649c5",
+      "size": 3284512,
+      "license": "BSD-3-Clause and others (tool only; its output, the shaders, is DXVK's)",
+      "checksumSource": "computed on download; two separate downloads matched; the version in CodeWeavers' DXVK build image (Debian 11, dxvk/cxlab/image.docker)",
+      "milestone": "M6"
+    },
+    {
+      "id": "meson",
+      "name": "Meson (DXVK's build system; build tool only)",
+      "version": "1.5.2",
+      "file": "meson-1.5.2.tar.gz",
+      "url": "https://github.com/mesonbuild/meson/releases/download/1.5.2/meson-1.5.2.tar.gz",
+      "sha256": "f955e09ab0d71ef180ae85df65991d58ed8430323de7d77a37e11c9ea630910b",
+      "size": 2265788,
+      "license": "Apache-2.0 (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched",
+      "milestone": "M6"
+    },
+    {
+      "id": "ninja",
+      "name": "Ninja (runs Meson's build; build tool only)",
+      "version": "1.12.1",
+      "file": "ninja-1.12.1.tar.gz",
+      "url": "https://github.com/ninja-build/ninja/archive/refs/tags/v1.12.1.tar.gz",
+      "sha256": "821bdff48a3f683bc4bb3b6f0b5fe7b2d647cf65d52aeb63328c91a6c6df285a",
+      "size": 240483,
+      "license": "Apache-2.0 (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched",
+      "milestone": "M6"
+    },
+    {
+      "id": "vulkan-headers",
+      "name": "Vulkan-Headers (headers for building vkd3d)",
+      "version": "fc6c06ac529e4b4b6e34c17cc650a8f62dee2eb0",
+      "file": "Vulkan-Headers-fc6c06ac.tar.gz",
+      "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/fc6c06ac529e4b4b6e34c17cc650a8f62dee2eb0.tar.gz",
+      "sha256": "6784d0df61144e5e08e16bfa110e1d287c2a0e3d41ef6a394cfef4b8f03da4c3",
+      "size": 2284566,
+      "license": "Apache-2.0 OR MIT (headers only)",
+      "checksumSource": "computed on download; two separate downloads matched; the revision CodeWeavers' MoltenVK pins (moltenvk/ExternalRevisions/Vulkan-Headers_repo_revision, VK_HEADER_VERSION 290)",
+      "milestone": "M6"
+    },
+    {
+      "id": "pcre2",
+      "name": "PCRE2 (regular expressions for GLib)",
+      "version": "10.42",
+      "file": "pcre2-10.42.tar.bz2",
+      "url": "https://github.com/PhilipHazel/pcre2/releases/download/pcre2-10.42/pcre2-10.42.tar.bz2",
+      "sha256": "8d36cd8cb6ea2a4c2bb358ff6411b0c788633a2a45dabbf1aeb4b701d1b5e840",
+      "size": 1799866,
+      "license": "BSD-3-Clause (with the PCRE2 exception)",
+      "checksumSource": "computed on download; two separate downloads matched; the same SHA-256 GLib 2.78.0 pins (glib/subprojects/pcre2.wrap)",
+      "milestone": "M7"
+    },
+    {
+      "id": "libffi",
+      "name": "libffi (for GLib's GObject)",
+      "version": "3.4.6",
+      "file": "libffi-3.4.6.tar.gz",
+      "url": "https://github.com/libffi/libffi/releases/download/v3.4.6/libffi-3.4.6.tar.gz",
+      "sha256": "b0dea9df23c863a7a50e825440f3ebffabd65df1497108e5d437747843895a4e",
+      "size": 1391684,
+      "license": "MIT",
+      "checksumSource": "computed on download; two separate downloads matched (GLib's own wrap follows a moving git branch, so an upstream release is pinned instead; CrossOver ships libffi.8 too)",
+      "milestone": "M7"
+    },
+    {
+      "id": "proxy-libintl",
+      "name": "proxy-libintl (GLib's gettext stand-in)",
+      "version": "0.4",
+      "file": "proxy-libintl-0.4.tar.gz",
+      "url": "https://github.com/frida/proxy-libintl/archive/refs/tags/0.4.tar.gz",
+      "sha256": "13ef3eea0a3bc0df55293be368dfbcff5a8dd5f4759280f28e030d1494a5dffb",
+      "size": 13033,
+      "license": "LGPL-2.1-or-later",
+      "checksumSource": "computed on download; two separate downloads matched; the tag GLib 2.78.0 pins (glib/subprojects/proxy-libintl.wrap); CrossOver's GLib uses it (g_libintl_* symbols)",
+      "milestone": "M7"
+    },
+    {
+      "id": "gvdb",
+      "name": "gvdb (GLib's GVariant database helper; the drop's git checkout of GLib leaves it out)",
+      "version": "0854af0fdb6d527a8d1999835ac2c5059976c210",
+      "file": "gvdb-0854af0f.tar.gz",
+      "url": "https://gitlab.gnome.org/GNOME/gvdb/-/archive/0854af0fdb6d527a8d1999835ac2c5059976c210/gvdb-0854af0fdb6d527a8d1999835ac2c5059976c210.tar.gz",
+      "sha256": "08352e54e8216d9001820c627c62858585465b51dc557cc22f0f4770ed182ebd",
+      "size": 20837,
+      "license": "LGPL-2.1-or-later",
+      "checksumSource": "computed on download; two separate downloads matched; the revision GLib 2.78.0 pins (glib/subprojects/gvdb.wrap)",
+      "milestone": "M7"
+    }
+  ]
+}

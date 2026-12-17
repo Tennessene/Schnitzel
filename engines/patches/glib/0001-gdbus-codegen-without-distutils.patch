@@ -1,0 +1,36 @@
+Schnitzel patch for GLib 2.78.0 (CrossOver 26.3.0 source drop)
+
+gdbus-codegen: sort by version without distutils.
+
+GLib 2.78's gdbus-codegen imports distutils.version, which Python 3.12 removed, so the build
+stops on current Python (the GitHub runners and Anston's Mac have 3.13). It only uses
+LooseVersion to order documentation entries by their "since" version; this compares the same
+way (numbers as numbers, other parts as strings). Generated C code doesn't change. Later
+GLib versions dropped distutils too.
+
+Written for Schnitzel; licensed like GLib (LGPL-2.1-or-later).
+
+--- a/gio/gdbus-2.0/codegen/utils.py
++++ b/gio/gdbus-2.0/codegen/utils.py
+@@ -19,7 +19,7 @@
+ #
+ # Author: David Zeuthen <davidz@redhat.com>
+ 
+-import distutils.version
++import re
+ import os
+ import sys
+ 
+@@ -166,4 +166,11 @@
+         v = str(key[0])
+     else:
+         v = "0"
+-    return (distutils.version.LooseVersion(v), key[1])
++    return (loose_version_key(v), key[1])
++
++
++def loose_version_key(v):
++    # The ordering distutils.version.LooseVersion gave (distutils is gone from Python 3.12):
++    # numbers compare as numbers, other parts as strings, a number before a string.
++    parts = [p for p in re.split(r"(\d+|[a-z]+|\.)", v.lower()) if p and p != "."]
++    return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in parts]

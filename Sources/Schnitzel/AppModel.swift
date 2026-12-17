@@ -20,6 +20,20 @@ import AppKit
 import Observation
 import SchnitzelKit
 
+/// What the main window shows.
+enum MainSelection: Hashable {
+    case pfanne(Pfanne.ID)
+    case program(ProgramReference)
+    case install
+    case components
+}
+
+/// One program in one Pfanne.
+struct ProgramReference: Hashable {
+    let pfanne: Pfanne.ID
+    let program: InstalledProgram.ID
+}
+
 /// App-wide state: Pfannen, components and the work in progress.
 @MainActor
 @Observable
@@ -28,19 +42,39 @@ final class AppModel {
     let componentStore = ComponentStore()
 
     private(set) var pfannen: [Pfanne] = []
-    var selection: Pfanne.ID?
+    var selection: MainSelection?
+
+    /// The programs found in each Pfanne, hidden ones included.
+    private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
+    /// What runs in each Pfanne, from the process list.
+    private(set) var activity: [Pfanne.ID: PfanneActivity] = [:]
+    /// Programs that were launched and haven't shown a window yet.
+    private(set) var starting: [ProgramReference: StartingProgram] = [:]
+    /// Programs that were asked to quit and are still there, and since when.
+    private(set) var stopping: [ProgramReference: Date] = [:]
+    /// Pfannen that are shutting everything down.
+    private(set) var stoppingAll: Set<Pfanne.ID> = []
+    private var monitor: Task<Void, Never>?
+    /// The Pfanne whose name is being edited in the sidebar.
+    var renaming: Pfanne.ID?
 
     private(set) var installed: [ComponentKind: [InstalledComponent]] = [:]
     private(set) var available: [String: [AvailableComponent]] = [:]
     private(set) var catalogErrors: [String: String] = [:]
     private(set) var loadingCatalogs: Set<String> = []
     private(set) var downloads: [String: ComponentDownloader.Progress] = [:]
+    /// The kind an "Install from file…" is running for, with a short status.
+    private(set) var localInstall: (kind: ComponentKind, status: String)?
+    /// An archive without a SHA256SUMS file next to it, waiting for the user to confirm its SHA-256.
+    var pendingUnverified: LocalArchive?
 
     /// Pfannen being created or updated, with a short status.
     private(set) var busy: [Pfanne.ID: String] = [:]
     /// Programs running per Pfanne.
     private(set) var running: [Pfanne.ID: [String]] = [:]
 
+    /// Asks whether programs may be stopped. The main window shows it.
+    private(set) var stopQuestion: StopQuestion?
     var errorMessage: String?
     /// The log that explains `errorMessage`, if any; the alert offers to show it.
     var errorLog: URL?
@@ -68,30 +102,43 @@ final class AppModel {
         for kind in ComponentKind.allCases {
             installed[kind] = componentStore.installed(kind)
         }
-        if let selection, !pfannen.contains(where: { $0.id == selection }) {
-            self.selection = nil
+        switch selection {
+        case .pfanne(let id) where pfanne(id) == nil: selection = nil
+        case .program(let reference) where pfanne(reference.pfanne) == nil: selection = nil
+        default: break
         }
+        Task { await refreshPrograms() }
     }
 
-    var selectedPfanne: Pfanne? {
-        pfannen.first { $0.id == selection }
+    /// The Pfanne with its current settings. Views and running tasks may hold an older copy.
+    func pfanne(_ id: Pfanne.ID) -> Pfanne? {
+        pfannen.first { $0.id == id }
     }
 
     func installed(_ kind: ComponentKind) -> [InstalledComponent] {
         installed[kind] ?? []
     }
 
-    /// The version new Pfannen use: the newest one installed from the kind's default
-    /// source, otherwise the newest one installed from anywhere.
+    /// The version new Pfannen use (see `PfanneDefaults.preferred`).
     func preferred(_ kind: ComponentKind) -> InstalledComponent? {
-        let usable = installed(kind).filter { knownProblem(of: $0) == nil }
-        let defaultID = ComponentSource.defaultSource(for: kind)?.id
-        return usable.first { $0.manifest.sourceID == defaultID } ?? usable.first
+        PfanneDefaults.preferred(kind, among: installed(kind))
+    }
+
+    /// Whether a Pfanne with this engine needs the runtime-libraries component.
+    func needsLibraries(engine version: String?) -> Bool {
+        PfanneDefaults.needsLibraries(engine: version, engines: installed(.engine))
+    }
+
+    /// Whether everything needed to create a working Pfanne is installed: an engine, and
+    /// the runtime libraries unless an installed engine brings its own.
+    var canCreatePfanne: Bool {
+        let engines = installed(.engine)
+        return !engines.isEmpty && (!installed(.libraries).isEmpty || engines.contains(where: \.includesRuntimeLibraries))
     }
 
     /// Why an installed component doesn't work in Schnitzel, if that is known.
     func knownProblem(of component: InstalledComponent) -> String? {
-        component.componentSource?.knownProblems[component.version]
+        PfanneDefaults.knownProblem(of: component)
     }
 
     func loadCatalog(_ source: ComponentSource, force: Bool = false) async {
@@ -99,8 +146,17 @@ final class AppModel {
         loadingCatalogs.insert(source.id)
         defer { loadingCatalogs.remove(source.id) }
         do {
-            available[source.id] = try await ReleaseCatalog().available(from: source)
+            let list = try await ReleaseCatalog().available(from: source)
+            available[source.id] = list
             catalogErrors[source.id] = nil
+            // A version installed from a file that has since been published (same SHA-256)
+            // now counts as that download; its name and the Pfannen's pins don't change.
+            var changed = false
+            for component in list {
+                // Best effort: if the note can't be written, the component still works as is.
+                if (try? componentStore.recordPublished(component)) != nil { changed = true }
+            }
+            if changed { reload() }
         } catch {
             catalogErrors[source.id] = error.localizedDescription
         }
@@ -129,6 +185,48 @@ final class AppModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// How a downloadable version relates to what's installed under its name.
+    func match(_ component: AvailableComponent) -> ComponentMatch {
+        ComponentMatch.match(component, installed: installed(component.kind).first { $0.version == component.version })
+    }
+
+    /// "Install from file…": checks the archive, then installs it like a download. An
+    /// archive without a SHA256SUMS file waits in `pendingUnverified` for confirmation.
+    func installFromFile(_ url: URL, kind: ComponentKind) async {
+        guard localInstall == nil else { return }
+        localInstall = (kind, "Checking \(url.lastPathComponent)…")
+        defer { localInstall = nil }
+        do {
+            let archive = try await Task.detached { try LocalArchive.inspect(url, kind: kind) }.value
+            if archive.checksum == .unverified {
+                pendingUnverified = archive
+                return
+            }
+            try await install(archive, confirmedUnverified: false)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Installs the archive in `pendingUnverified` after the user confirmed its SHA-256.
+    func confirmPendingUnverified() async {
+        guard let archive = pendingUnverified, localInstall == nil else { return }
+        pendingUnverified = nil
+        localInstall = (archive.kind, "Installing \(archive.fileName)…")
+        defer { localInstall = nil }
+        do {
+            try await install(archive, confirmedUnverified: true)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func install(_ archive: LocalArchive, confirmedUnverified: Bool) async throws {
+        localInstall = (archive.kind, "Installing \(archive.fileName)…")
+        _ = try await componentStore.installLocal(archive, confirmedUnverified: confirmedUnverified)
+        reload()
     }
 
     func importD3DMetal(from folder: URL) async {
@@ -163,13 +261,12 @@ final class AppModel {
         do {
             var pfanne = try pfanneStore.create(name: name, engine: engine)
             created = pfanne
-            pfanne.settings.pins.d3dMetal = preferred(.d3dMetal)?.version
-            pfanne.settings.pins.dxmt = preferred(.dxmt)?.version
-            pfanne.settings.pins.dxvk = preferred(.dxvk)?.version
-            pfanne.settings.pins.libraries = preferred(.libraries)?.version
+            // The same choice `schnitzel-cli create` makes (PfanneDefaults).
+            pfanne.settings.pins = PfanneDefaults.pins(engine: engine) { installed($0) }
+            pfanne.settings.wine.highResolutionMode = PfanneDefaults.highResolutionMode
             try pfanne.save()
             reload()
-            selection = pfanne.id
+            selection = .pfanne(pfanne.id)
 
             busy[pfanne.id] = "Setting up the Windows environment…"
             defer { busy[pfanne.id] = nil }
@@ -209,11 +306,24 @@ final class AppModel {
 
     /// Saves changed settings. They are written into the prefix before the next launch.
     func update(_ pfanne: Pfanne, _ change: (inout PfanneSettings) -> Void) {
+        let pfanne = self.pfanne(pfanne.id) ?? pfanne
         var updated = pfanne
         change(&updated.settings)
         guard updated.settings != pfanne.settings else { return }
         do {
             try updated.save()
+            reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Gives a Pfanne another name; also while programs run in it.
+    func rename(_ pfanne: Pfanne, to name: String) {
+        let pfanne = self.pfanne(pfanne.id) ?? pfanne
+        guard name.trimmingCharacters(in: .whitespacesAndNewlines) != pfanne.name else { return }
+        do {
+            _ = try pfanneStore.rename(pfanne, to: name)
             reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -231,6 +341,7 @@ final class AppModel {
             if pfanne.isPrefixCreated, let runtime = try? WineRuntime.prepare(for: pfanne, store: componentStore) {
                 try? await Wine.kill(runtime: runtime)
             }
+            endStarting(in: pfanne)
             try pfanneStore.moveToTrash(pfanne)
             reload()
         } catch {
@@ -238,37 +349,183 @@ final class AppModel {
         }
     }
 
-    /// Runs a Windows program in a Pfanne, applying changed settings first.
+    /// Runs a Windows program the user picked, applying changed settings first. A program
+    /// installed in the Pfanne is added to its list if it isn't there yet.
     func run(_ file: URL, in pfanne: Pfanne) async {
-        let name = file.lastPathComponent
+        guard busy[pfanne.id] == nil else { return }
+        busy[pfanne.id] = "Starting…"
+        let remember = await Task.detached { ProgramScanner.entryToRemember(for: file, in: pfanne) }.value
+        busy[pfanne.id] = nil
+        if let remember {
+            update(pfanne) { $0.programList.added.append(remember) }
+        }
         do {
-            busy[pfanne.id] = "Applying settings…"
-            let runtime: WineRuntime
-            do {
-                defer { busy[pfanne.id] = nil }
-                // Throws `needsRepair` if the prefix is missing or incomplete.
-                runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
-            }
-
-            running[pfanne.id, default: []].append(name)
-            defer {
-                if let index = running[pfanne.id]?.firstIndex(of: name) { running[pfanne.id]?.remove(at: index) }
-            }
-            // Output goes to the run's log file. Many games exit with a non-zero status
-            // normally, so the exit status is only recorded there, not shown as an error.
-            for await _ in try Wine.runProgram(at: file, runtime: runtime).events {}
+            try await start(file, in: pfanne)
+        } catch is CancellationError {
         } catch {
             show(error)
         }
+        await refreshPrograms()
     }
 
-    func stopAll(in pfanne: Pfanne) async {
-        do {
-            let runtime = try WineRuntime.prepare(for: pfanne, store: componentStore)
-            try await Wine.kill(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
+    struct StopQuestion {
+        let title: String
+        let message: String
+        let confirm: String
+        var isDestructive = false
+        fileprivate let answer: CheckedContinuation<Bool, Never>
+    }
+
+    func answerStopQuestion(_ canStop: Bool) {
+        guard let question = stopQuestion else { return }
+        stopQuestion = nil
+        question.answer.resume(returning: canStop)
+    }
+
+    /// Only one question at a time: if another is already on screen, the answer is no.
+    private func ask(title: String, message: String, confirm: String, isDestructive: Bool = false) async -> Bool {
+        guard stopQuestion == nil else { return false }
+        return await withCheckedContinuation { answer in
+            stopQuestion = StopQuestion(title: title, message: message, confirm: confirm, isDestructive: isDestructive, answer: answer)
         }
+    }
+
+    /// Changed settings are written when nothing runs in the Pfanne. If something does, asks
+    /// whether to stop it. Throws `CancellationError` if the user doesn't want to.
+    private func makeRoomForChanges(in pfanne: Pfanne) async throws {
+        let setup = PfanneSetup(store: componentStore), programs = programs[pfanne.id] ?? []
+        guard pfanne.isPrefixCreated else { return }
+        let (activity, sameSync) = await Task.detached {
+            let running = WineProcess.all().filter { $0.runs(in: pfanne) }
+            return (PfanneActivity(processes: running, programs: programs, in: pfanne), running.allSatisfy { $0.usesSync(of: pfanne.settings) })
+        }.value
+        guard try !sameSync || setup.needsApplying(to: pfanne) else { return }
+        guard activity.hasPrograms else {
+            // Only Windows' own services are left. They'd keep the old sync method in use.
+            if !sameSync { try await Wine.kill(runtime: try WineRuntime.prepare(for: pfanne, store: componentStore)) }
+            return
+        }
+
+        let names = programs.filter { activity.programs[$0.id] != nil }.map(\.name) + activity.others
+        let canStop = await ask(
+            title: "Stop everything in “\(pfanne.name)” first?",
+            message: "Its settings changed, and they can only be applied while nothing runs in it."
+                + (names.isEmpty ? "" : " Still running: \(names.formatted(.list(type: .and))).")
+                + " Anything you haven't saved in those programs is lost.",
+            confirm: "Stop and Continue")
+        guard canStop else { throw CancellationError() }
+        busy[pfanne.id] = "Stopping programs…"
+        try await Wine.kill(runtime: try WineRuntime.prepare(for: pfanne, store: componentStore))
+    }
+
+    /// Starts `file` and waits until it exits.
+    private func start(_ file: URL, arguments: [String] = [], in pfanne: Pfanne) async throws {
+        let name = file.lastPathComponent
+        let pfanne = self.pfanne(pfanne.id) ?? pfanne
+        // One at a time: two starts writing settings into the same Pfanne would collide.
+        guard busy[pfanne.id] == nil else { throw CancellationError() }
+        busy[pfanne.id] = "Applying settings…"
+        let runtime: WineRuntime
+        do {
+            defer { busy[pfanne.id] = nil }
+            try await makeRoomForChanges(in: pfanne)
+            busy[pfanne.id] = "Applying settings…"
+            // Throws `needsRepair` if the prefix is missing or incomplete.
+            runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
+        }
+
+        for reference in starting.keys where reference.pfanne == pfanne.id { starting[reference]?.restart() }
+        running[pfanne.id, default: []].append(name)
+        defer {
+            if let index = running[pfanne.id]?.firstIndex(of: name) { running[pfanne.id]?.remove(at: index) }
+        }
+        // Output goes to the run's log file. Many games exit with a non-zero status
+        // normally, so the exit status is only recorded there, not shown as an error.
+        for await _ in try Wine.runProgram(at: file, arguments: arguments, runtime: runtime).events {}
+    }
+
+    private func endStarting(in pfanne: Pfanne) {
+        starting = starting.filter { $0.key.pfanne != pfanne.id }
+    }
+
+    // MARK: Stopping
+
+    /// Asks everything in the Pfanne to quit, as Windows does when it shuts down.
+    func stopAll(in pfanne: Pfanne) async {
+        guard canStopAll(in: pfanne) else { return }
+        endStarting(in: pfanne)
+        stoppingAll.insert(pfanne.id)
+        // Nothing can be started meanwhile: it would be ended halfway.
+        busy[pfanne.id] = "Asking programs to quit…"
+        defer {
+            stoppingAll.remove(pfanne.id)
+            busy[pfanne.id] = nil
+        }
+        let store = componentStore
+        do {
+            // Waits for as long as a program asks whether to save. Force Quit All ends that too.
+            // If a program refuses, the user told it to; it simply keeps running.
+            try await Task.detached { _ = try await ProgramControl.quitAll(in: pfanne, store: store) }.value
+        } catch {
+            show(error)
+        }
+        _ = await checkProcesses()
+    }
+
+    /// Ends everything in the Pfanne at once, after asking.
+    func forceQuitAll(in pfanne: Pfanne) async {
+        guard await ask(title: "Force quit everything in “\(pfanne.name)”?",
+                        message: "Every program in this \(SchnitzelInfo.pfanneSingular) ends at once. Anything you haven't saved is lost.",
+                        confirm: "Force Quit All", isDestructive: true) else { return }
+        endStarting(in: pfanne)
+        let store = componentStore
+        await Task.detached { await ProgramControl.forceQuitAll(in: pfanne, store: store) }.value
+        _ = await checkProcesses()
+    }
+
+    /// Asks one program to quit.
+    func stop(_ program: InstalledProgram, in pfanne: Pfanne) async {
+        let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
+        guard stopping[reference] == nil else { return }
+        starting[reference] = nil
+        stopping[reference] = .now
+        let programs = programs[pfanne.id] ?? [], store = componentStore
+        do {
+            let asked = try await Task.detached {
+                try await ProgramControl.quit(program, among: programs, in: pfanne, store: store)
+            }.value
+            if !asked { stopping[reference] = nil }
+        } catch {
+            stopping[reference] = nil
+            show(error)
+        }
+        _ = await checkProcesses()
+    }
+
+    /// Ends one program at once, after asking.
+    func forceQuit(_ program: InstalledProgram, in pfanne: Pfanne) async {
+        guard await ask(title: "Force quit “\(program.name)”?", message: "It ends at once. Anything you haven't saved in it is lost.",
+                        confirm: "Force Quit", isDestructive: true) else { return }
+        let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
+        starting[reference] = nil
+        let programs = programs[pfanne.id] ?? []
+        await Task.detached { ProgramControl.forceQuit(program, among: programs, in: pfanne) }.value
+        _ = await checkProcesses()
+    }
+
+    /// The same for a running program that isn't in the list, such as an installer.
+    func stop(other name: String, in pfanne: Pfanne) async {
+        let programs = programs[pfanne.id] ?? []
+        await Task.detached { ProgramControl.quit(other: name, among: programs, in: pfanne) }.value
+        _ = await checkProcesses()
+    }
+
+    func forceQuit(other name: String, in pfanne: Pfanne) async {
+        guard await ask(title: "Force quit “\(name)”?", message: "It ends at once. If it's installing something, that may be left incomplete.",
+                        confirm: "Force Quit", isDestructive: true) else { return }
+        let programs = programs[pfanne.id] ?? []
+        await Task.detached { ProgramControl.forceQuit(other: name, among: programs, in: pfanne) }.value
+        _ = await checkProcesses()
     }
 
     func openDriveC(of pfanne: Pfanne) {
@@ -282,5 +539,272 @@ final class AppModel {
             try? FileManager.default.createDirectory(at: pfanne.logsFolder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(pfanne.logsFolder)
         }
+    }
+
+    // MARK: Installed programs
+
+    enum ProgramState: Equatable {
+        case idle
+        case starting(since: Date)
+        case running
+        /// Asked to quit, but still there.
+        case stopping
+
+        /// Whether there is something to open, stop or force quit.
+        var isActive: Bool { self != .idle }
+    }
+
+    func state(of program: InstalledProgram, in pfanne: Pfanne) -> ProgramState {
+        let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
+        if let start = starting[reference] { return .starting(since: start.since) }
+        guard activity[pfanne.id]?.programs[program.id]?.isEmpty == false else { return .idle }
+        return stopping[reference] != nil || stoppingAll.contains(pfanne.id) ? .stopping : .running
+    }
+
+    /// The programs to show for a Pfanne.
+    func visiblePrograms(in pfanne: Pfanne) -> [InstalledProgram] {
+        (programs[pfanne.id] ?? []).filter { !$0.isHidden }
+    }
+
+    func program(_ reference: ProgramReference) -> InstalledProgram? {
+        programs[reference.pfanne]?.first { $0.id == reference.program }
+    }
+
+    /// Whether anything runs in the Pfanne, so Stop All has something to stop.
+    func isActive(_ pfanne: Pfanne) -> Bool {
+        activity[pfanne.id]?.isActive == true || running[pfanne.id]?.isEmpty == false
+    }
+
+    /// The Pfanne the window is about: the selected one, or the one the selected program is in.
+    var currentPfanne: Pfanne? {
+        switch selection {
+        case .pfanne(let id): pfanne(id)
+        case .program(let reference): pfanne(reference.pfanne)
+        default: nil
+        }
+    }
+
+    func canStopAll(in pfanne: Pfanne) -> Bool {
+        isActive(pfanne) && busy[pfanne.id] == nil && !stoppingAll.contains(pfanne.id)
+    }
+
+    /// File names of running programs that aren't in the Pfanne's list, such as installers.
+    func otherRunning(in pfanne: Pfanne) -> [String] {
+        let listed = Set((programs[pfanne.id] ?? []).flatMap { program -> [String] in
+            var names = [program.executable?.lastPathComponent]
+            if case .file(let file) = program.launch { names.append(file.lastPathComponent) }
+            return names.compactMap { $0?.lowercased() }
+        })
+        let others = activity[pfanne.id]?.others ?? []
+        // Programs Schnitzel itself waits for, for the moment before the process list has them.
+        let waiting = (running[pfanne.id] ?? []).filter { name in
+            !listed.contains(name.lowercased()) && !others.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+        return others + waiting
+    }
+
+    /// Starts a program from the list and shows it as starting until its window appears. One
+    /// that already runs comes to the front instead.
+    func launch(_ program: InstalledProgram, in pfanne: Pfanne) async {
+        let reference = ProgramReference(pfanne: pfanne.id, program: program.id)
+        guard starting[reference] == nil, busy[pfanne.id] == nil else { return }
+        let state = state(of: program, in: pfanne)
+        if state.isActive {
+            if await bringToFront(program, in: pfanne) { return }
+            // It's on its way out; starting it again now would get in its way.
+            if state == .stopping { return }
+            // Launchers that were closed to the tray have no window. Started again, they open
+            // it, but behind Schnitzel: macOS lets only the app in front hand that over.
+            if program.isLauncher { Task { await bringToFrontOnceOpen(program, in: pfanne) } }
+        } else {
+            starting[reference] = StartingProgram(program)
+        }
+        update(pfanne) { $0.programList.lastStarted[program.id] = .now }
+        do {
+            switch program.launch {
+            case .file(let file):
+                try await start(file, in: pfanne)
+            case .steam(let appID, let steam):
+                // What Steam's own desktop shortcuts open. Unlike `-applaunch` it lets Steam
+                // ask which version to play (Halo without anti-cheat, for example).
+                try await start(steam, arguments: ["steam://rungameid/\(appID)"], in: pfanne)
+            }
+        } catch is CancellationError {
+            starting[reference] = nil
+        } catch {
+            starting[reference] = nil
+            show(error)
+        }
+        await refreshPrograms()
+    }
+
+    /// Brings a running program's windows to the front, also hidden and minimized ones.
+    /// Returns false if it should be started again instead: it has no window, or it's a launcher
+    /// that closed its window to the tray.
+    private func bringToFront(_ program: InstalledProgram, in pfanne: Pfanne) async -> Bool {
+        let (onScreen, all) = await windowOwners(of: program, in: pfanne)
+        guard let app = (onScreen.sorted() + all.sorted()).lazy
+            .compactMap({ NSRunningApplication(processIdentifier: $0) }).first(where: { $0.activationPolicy == .regular }) else { return false }
+        if app.isHidden { app.unhide() }
+        NSApp.yieldActivation(to: app)
+        app.activate(from: .current, options: .activateAllWindows)
+        // What a click on its Dock icon sends: Wine then opens a minimized window again.
+        guard onScreen.isEmpty else { return true }
+        ProgramWindows.reopen(app.processIdentifier)
+        guard program.isLauncher else { return true }
+        // A window closed to the tray still exists, like a minimized one, but doesn't come back
+        // this way. One in another space takes a moment until macOS has switched there.
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if await !windowOwners(of: program, in: pfanne).onScreen.isEmpty { return true }
+        }
+        return false
+    }
+
+    /// The program's processes with a window on screen, and those with any window.
+    private func windowOwners(of program: InstalledProgram, in pfanne: Pfanne) async -> (onScreen: Set<Int32>, all: Set<Int32>) {
+        let programs = programs[pfanne.id] ?? []
+        return await Task.detached {
+            let processes = PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne).programs[program.id] ?? []
+            return (processes.intersection(ProgramWindows.owners()), processes.intersection(ProgramWindows.owners(onScreenOnly: false)))
+        }.value
+    }
+
+    /// Waits for a launcher that was asked for its window, then brings that to the front.
+    private func bringToFrontOnceOpen(_ program: InstalledProgram, in pfanne: Pfanne) async {
+        for _ in 0..<30 {
+            try? await Task.sleep(for: .milliseconds(500))
+            // The user has moved on to something else.
+            guard NSApp.isActive else { return }
+            if await !windowOwners(of: program, in: pfanne).onScreen.isEmpty {
+                _ = await bringToFront(program, in: pfanne)
+                return
+            }
+        }
+    }
+
+    /// Looks for installed programs in every Pfanne.
+    func refreshPrograms() async {
+        let pfannen = pfannen
+        let found = await Task.detached(priority: .userInitiated) {
+            Dictionary(uniqueKeysWithValues: pfannen.map { ($0.id, ProgramScanner.programs(in: $0)) })
+        }.value
+        // Settings may have changed meanwhile; their own refresh follows.
+        guard pfannen == self.pfannen else { return }
+        if found != programs { programs = found }
+        if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
+            selection = .pfanne(reference.pfanne)
+        }
+    }
+
+    func setHidden(_ hidden: Bool, _ program: InstalledProgram, in pfanne: Pfanne) {
+        update(pfanne) { settings in
+            if hidden { settings.programList.hidden.insert(program.id) } else { settings.programList.hidden.remove(program.id) }
+        }
+        // At once, not only after the next look through the Pfanne's files.
+        if let index = programs[pfanne.id]?.firstIndex(where: { $0.id == program.id }) { programs[pfanne.id]?[index].isHidden = hidden }
+        if hidden, selection == .program(ProgramReference(pfanne: pfanne.id, program: program.id)) { selection = .pfanne(pfanne.id) }
+    }
+
+    func setLauncher(_ isLauncher: Bool, _ program: InstalledProgram, in pfanne: Pfanne) {
+        update(pfanne) { $0.programList.launchers[program.id] = isLauncher }
+    }
+
+    /// Adds a program to the list without running it.
+    func addToList(_ file: URL, in pfanne: Pfanne) {
+        let entry = ProgramScanner.entry(for: file, in: pfanne)
+        let id = ProgramScanner.program(at: file, in: pfanne).id
+        update(pfanne) { settings in
+            settings.programList.hidden.remove(id)
+            if !settings.programList.added.contains(where: { $0.path == entry.path }) { settings.programList.added.append(entry) }
+        }
+    }
+
+    /// Takes a program off the list that was added by hand or remembered. Its files stay.
+    func removeFromList(_ program: InstalledProgram, in pfanne: Pfanne) {
+        update(pfanne) { settings in
+            settings.programList.added.removeAll { entry in
+                let file = entry.path.hasPrefix("/") ? URL(filePath: entry.path) : WindowsPath.url(for: entry.path, in: pfanne)
+                return file.map { ProgramScanner.program(at: $0, in: pfanne).id == program.id } ?? false
+            }
+            settings.programList.hidden.remove(program.id)
+            settings.programList.launchers[program.id] = nil
+            settings.programList.lastStarted[program.id] = nil
+        }
+    }
+
+    // MARK: What's running
+
+    /// Watches the process list for as long as the app runs.
+    func startMonitoring() {
+        guard monitor == nil else { return }
+        monitor = Task { [weak self] in
+            var round = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let changed = await self.checkProcesses()
+                // An installer, or Steam, may have added programs.
+                if changed || (round % 5 == 0 && self.activity.values.contains(where: \.isActive)) {
+                    await self.refreshPrograms()
+                }
+                round += 1
+                let quick = NSApp.isActive || !self.starting.isEmpty
+                try? await Task.sleep(for: .seconds(quick ? 2 : 10))
+            }
+        }
+    }
+
+    /// Returns whether a program started or exited.
+    private func checkProcesses() async -> Bool {
+        let pfannen = pfannen, programs = programs, needsWindows = !starting.isEmpty
+        let (found, windows) = await Task.detached {
+            let processes = WineProcess.all()
+            var found: [Pfanne.ID: PfanneActivity] = [:]
+            if !processes.isEmpty {
+                for pfanne in pfannen {
+                    let activity = PfanneActivity(processes: processes, programs: programs[pfanne.id] ?? [], in: pfanne)
+                    if activity.isActive { found[pfanne.id] = activity }
+                }
+            }
+            return (found, needsWindows ? ProgramWindows.owners() : [])
+        }.value
+        let changed = found != activity
+        if changed { activity = found }
+        // While settings are applied, or the user is asked first, nothing has been started yet.
+        for reference in starting.keys where busy[reference.pfanne] == nil {
+            let processes = found[reference.pfanne]?.programs[reference.program] ?? []
+            let isOver = starting[reference]?.update(hasProcess: !processes.isEmpty, hasWindow: !processes.isDisjoint(with: windows))
+            if isOver == true { starting[reference] = nil }
+        }
+        // Gone, or it didn't want to quit: then it's simply running again.
+        for (reference, since) in stopping
+        where found[reference.pfanne]?.programs[reference.program]?.isEmpty != false || Date.now.timeIntervalSince(since) >= 15 {
+            stopping[reference] = nil
+        }
+        return changed
+    }
+}
+
+/// Which processes show a window right now.
+private enum ProgramWindows {
+    /// Wine also keeps small hidden windows; a program's real one is on screen and larger.
+    /// Reading owners and sizes needs no screen recording permission (titles would).
+    /// Without `onScreenOnly` also minimized windows, and those in other spaces.
+    static func owners(onScreenOnly: Bool = true) -> Set<Int32> {
+        let options: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+        let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        return Set(windows.compactMap { window in
+            guard let bounds = window[kCGWindowBounds as String] as? [String: Double],
+                  bounds["Width"] ?? 0 >= 120, bounds["Height"] ?? 0 >= 80 else { return nil }
+            return window[kCGWindowOwnerPID as String] as? Int32
+        })
+    }
+
+    /// Sends the event a click on the program's Dock icon sends.
+    static func reopen(_ pid: Int32) {
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
+                                           targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+                                           returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        _ = try? event.sendEvent(options: .noReply, timeout: 1)
     }
 }

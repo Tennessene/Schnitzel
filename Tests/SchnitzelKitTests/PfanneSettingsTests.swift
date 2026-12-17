@@ -84,6 +84,16 @@ import Testing
         }
     }
 
+    @Test func metalHUDAlsoLogsFrameTimes() {
+        var settings = PfanneSettings(name: "Test")
+        var env: [String: String] = [:]
+        settings.environmentVariables(wineEnv: &env)
+        #expect(env["MTL_HUD_ENABLED"] == nil && env["MTL_HUD_LOG_ENABLED"] == nil)
+        settings.metal.metalHud = true
+        settings.environmentVariables(wineEnv: &env)
+        #expect(env["MTL_HUD_ENABLED"] == "1" && env["MTL_HUD_LOG_ENABLED"] == "1")
+    }
+
     @Test func msyncAlsoSetsESyncForD3DMetal() {
         var env: [String: String] = [:]
         PfanneSettings(name: "Test").environmentVariables(wineEnv: &env)
@@ -93,12 +103,20 @@ import Testing
 }
 
 @Suite struct GraphicsTests {
-    @Test func autoPrefersD3DMetalThenDXMT() throws {
+    @Test func autoPrefersD3DMetalThenWineD3D() throws {
         let all = ComponentPins(engine: "E", dxvk: "V", dxmt: "M", d3dMetal: "D")
         #expect(try ResolvedGraphics.resolve(layer: .auto, pins: all).provider == .d3dMetal)
 
+        // A Pfanne with DXMT installed but no D3DMetal (what every new Pfanne gets once DXMT
+        // is downloaded) must not use DXMT for everything: the Rockstar Games Launcher stops
+        // at DXMT's missing SwapDeviceContextState (November 2026, Schnitzel engine 26.3.0-3).
         let noD3DMetal = ComponentPins(engine: "E", dxvk: "V", dxmt: "M")
-        #expect(try ResolvedGraphics.resolve(layer: .auto, pins: noD3DMetal).provider == .dxmt)
+        #expect(try ResolvedGraphics.resolve(layer: .auto, pins: noD3DMetal)
+            == ResolvedGraphics(provider: .wineD3D, defaultSlot: .builtin, installsDXVK: true))
+        // DXMT is still there when chosen.
+        #expect(try ResolvedGraphics.resolve(layer: .dxmt, pins: noD3DMetal).provider == .dxmt)
+        // The DXVK layer keeps Auto's builtin provider for the other DLLs, so not DXMT either.
+        #expect(try ResolvedGraphics.resolve(layer: .dxvk, pins: noD3DMetal).provider == .wineD3D)
 
         let nothing = ComponentPins(engine: "E")
         let resolved = try ResolvedGraphics.resolve(layer: .auto, pins: nothing)
@@ -112,15 +130,109 @@ import Testing
         #expect(throws: GraphicsError.notPinned(.dxmt)) { try ResolvedGraphics.resolve(layer: .dxmt, pins: pins) }
     }
 
-    @Test func dxvkLayerKeepsTheBuiltinProviderForLaterPerGameUse() throws {
+    @Test func dxvkLayerUsesWinesOwnBuiltins() throws {
         let pins = ComponentPins(engine: "E", dxvk: "V", d3dMetal: "D")
         let resolved = try ResolvedGraphics.resolve(layer: .dxvk, pins: pins)
-        #expect(resolved == ResolvedGraphics(provider: .d3dMetal, defaultSlot: .native, installsDXVK: true))
+        #expect(resolved == ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true))
     }
 }
 
 @Suite struct RegistryPlanTests {
     let dxvkDLLs = ["d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "dxgi"]
+
+    @Test func everyPfanneGivesSteamsWebHelperItsOptions() {
+        let graphics = ResolvedGraphics(provider: .dxmt, defaultSlot: .builtin, installsDXVK: false)
+        let plan = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: [], highResolutionMode: false,
+                                       programs: PfanneSettings(name: "P").effectivePrograms)
+        let key = PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#
+        #expect(plan.value(key, "CommandLineAppend") == .string("--no-sandbox --in-process-gpu --disable-gpu"))
+        #expect(plan.value(PfanneRegistry.appDefaultsKey + #"\socialclubhelper.exe"#, "CommandLineAppend")
+                == .string("--in-process-gpu --use-gl=angle --use-angle=swiftshader"))
+        #expect(plan.regFileText.contains(#"[HKEY_CURRENT_USER\Software\Wine\AppDefaults\steamwebhelper.exe]"#))
+    }
+
+    @Test func browserHelpersStayOffDXVK() {
+        let programs = PfanneSettings(name: "P").effectivePrograms
+        for helper in ["steamwebhelper.exe", "socialclubhelper.exe"] {
+            let key = PfanneRegistry.appDefaultsKey + "\\" + helper + #"\DllOverrides"#
+            let dxvk = PfanneRegistry.plan(
+                graphics: ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true),
+                dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
+            for dll in dxvkDLLs {
+                #expect(dxvk.value(PfanneRegistry.dllOverridesKey, dll) == .string(dll == "dxgi" ? "builtin" : "native,builtin"))
+                #expect(dxvk.value(key, dll) == .string("builtin"))
+            }
+            // Back on Auto the entries go away again.
+            let auto = PfanneRegistry.plan(
+                graphics: ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: true),
+                dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
+            for dll in dxvkDLLs { #expect(auto.value(key, dll) == .delete) }
+        }
+    }
+
+    @Test func changingOneProgramSettingKeepsTheOthers() {
+        var settings = PfanneSettings(name: "P")
+        settings.programs["steamwebhelper.exe"] = ProgramSettings(commandLineAppend: "--x")
+        #expect(settings.effectivePrograms["steamwebhelper.exe"]?.commandLineAppend == "--x")
+        #expect(settings.effectivePrograms["steamwebhelper.exe"]?.avoidsDXVK == true)
+
+        settings.programs["steamwebhelper.exe"] = ProgramSettings(avoidsDXVK: false)
+        let plan = PfanneRegistry.plan(
+            graphics: ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true),
+            dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: settings.effectivePrograms)
+        let key = PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#
+        #expect(plan.value(key + #"\DllOverrides"#, "dxgi") == .delete)
+        #expect(plan.value(key, "CommandLineAppend") == .string("--no-sandbox --in-process-gpu --disable-gpu"))
+    }
+
+    @Test func aPfanneCanChangeOrTurnOffAProgramSetting() {
+        var settings = PfanneSettings(name: "P")
+        settings.programs[#"C:\Games\Steam\SteamWebHelper.EXE"#] = ProgramSettings(commandLineAppend: "  ")
+        settings.programs["game.exe"] = ProgramSettings(commandLineAppend: " -dx11 ", reason: "test")
+        let graphics = ResolvedGraphics(provider: .wineD3D, defaultSlot: .builtin, installsDXVK: false)
+        let plan = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: [], highResolutionMode: false,
+                                       programs: settings.effectivePrograms)
+        #expect(plan.value(PfanneRegistry.appDefaultsKey + #"\steamwebhelper.exe"#, "CommandLineAppend") == .delete)
+        #expect(plan.value(PfanneRegistry.appDefaultsKey + #"\game.exe"#, "CommandLineAppend") == .string("-dx11"))
+        #expect(ProgramSettings.key(for: "/x/Y/Launcher.exe") == "launcher.exe")
+    }
+
+    @Test func avxIsOnByDefaultAndVersion1FilesAreMigrated() throws {
+        #expect(PfanneSettings(name: "New").wine.avxEnabled)
+        var env: [String: String] = [:]
+        PfanneSettings(name: "New").environmentVariables(wineEnv: &env)
+        #expect(env["ROSETTA_ADVERTISE_AVX"] == "1")
+
+        // Version 1 saved false only because it was the default: migrated to on.
+        let v1 = try PropertyListSerialization.data(
+            fromPropertyList: ["fileVersion": 1, "name": "Old", "wine": ["avxEnabled": false]], format: .xml, options: 0)
+        let migrated = try PropertyListDecoder().decode(PfanneSettings.self, from: v1)
+        #expect(migrated.wine.avxEnabled)
+        #expect(migrated.fileVersion == PfanneSettings.currentFileVersion)
+
+        // From version 2 on, false is the user's choice and stays.
+        var off = PfanneSettings(name: "Off")
+        off.wine.avxEnabled = false
+        let saved = try PropertyListEncoder().encode(off)
+        #expect(try PropertyListDecoder().decode(PfanneSettings.self, from: saved).wine.avxEnabled == false)
+        var offEnv: [String: String] = [:]
+        off.environmentVariables(wineEnv: &offEnv)
+        #expect(offEnv["ROSETTA_ADVERTISE_AVX"] == nil)
+    }
+
+    @Test func olderSettingsFilesHaveNoProgramsButGetTheDefaults() throws {
+        let old = Data(#"""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>fileVersion</key><integer>1</integer><key>name</key><string>Old</string></dict></plist>
+        """#.utf8)
+        let settings = try PropertyListDecoder().decode(PfanneSettings.self, from: old)
+        #expect(settings.programs.isEmpty)
+        #expect(settings.effectivePrograms["steamwebhelper.exe"] != nil)
+        var changed = settings
+        changed.programs["game.exe"] = ProgramSettings(commandLineAppend: "-x")
+        let encoded = try PropertyListEncoder().encode(changed)
+        #expect(try PropertyListDecoder().decode(PfanneSettings.self, from: encoded).programs == changed.programs)
+    }
 
     @Test func builtinSlotSetsEveryGraphicsDLLToBuiltin() {
         let graphics = ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: true)
@@ -134,7 +246,7 @@ import Testing
         let graphics = ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true)
         let plan = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: dxvkDLLs, highResolutionMode: false)
         #expect(plan.value(PfanneRegistry.dllOverridesKey, "d3d11") == .string("native,builtin"))
-        #expect(plan.value(PfanneRegistry.dllOverridesKey, "dxgi") == .string("native,builtin"))
+        #expect(plan.value(PfanneRegistry.dllOverridesKey, "dxgi") == .string("builtin"))
         #expect(plan.value(PfanneRegistry.dllOverridesKey, "d3d12") == .string("builtin"))
     }
 
@@ -162,5 +274,23 @@ import Testing
         "Old"=-
 
         """#)
+    }
+}
+
+@Suite struct WineGraphicsProgramTests {
+    @Test func listsPathEndingsOrFileNames() {
+        let programs = ProgramDefaults.effective([
+            "C:\\Games\\Old.exe": ProgramSettings(usesWineGraphics: true),
+            "odd.exe": ProgramSettings(usesWineGraphics: true, pathEnding: "a;b.exe"),
+            "steam.exe": ProgramSettings(commandLineAppend: "-x")
+        ])
+        #expect(ProgramDefaults.wineGraphicsList(programs) == #"Rockstar Games\Launcher\Launcher.exe;old.exe"#)
+    }
+
+    @Test func oldSettingsFilesStillDecode() throws {
+        let json = #"{"commandLineAppend":"--a","reason":"r"}"#
+        let settings = try JSONDecoder().decode(ProgramSettings.self, from: Data(json.utf8))
+        #expect(settings.commandLineAppend == "--a")
+        #expect(settings.usesWineGraphics == nil)
     }
 }

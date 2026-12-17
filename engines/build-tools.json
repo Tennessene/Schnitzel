@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "comment": "The tools the engine build runs on the build machine (none is in the engine), pinned by URL and SHA-256 and built by engines/scripts/build-tools.sh instead of Homebrew. Versions: the newest stable release that has been out at least a month, except flex, which stays on 2.6.4 (its long-time stable, the version macOS ships) while new releases come out every few days. Kept out of inputs.json so changing a tool doesn't change every cache key. Check with: python3 engines/scripts/fetch.py --inputs engines/build-tools.json --check",
+  "inputs": [
+    {
+      "id": "m4",
+      "name": "GNU m4 (macro processor for Autoconf, Bison and flex; build tool only)",
+      "version": "1.4.21",
+      "file": "m4-1.4.21.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz",
+      "sha256": "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66",
+      "size": 2080016,
+      "license": "GPL-3.0-or-later (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (ftp.gnu.org and mirrors.kernel.org)",
+      "milestone": "M4"
+    },
+    {
+      "id": "autoconf",
+      "name": "GNU Autoconf (vkd3d's configure; build tool only)",
+      "version": "2.73",
+      "file": "autoconf-2.73.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/autoconf/autoconf-2.73.tar.xz",
+      "sha256": "9fd672b1c8425fac2fa67fa0477b990987268b90ff36d5f016dae57be0d6b52e",
+      "size": 1417428,
+      "license": "GPL-3.0-or-later with the Autoconf exception (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (ftp.gnu.org and mirrors.kernel.org)",
+      "milestone": "M4"
+    },
+    {
+      "id": "automake",
+      "name": "GNU Automake (vkd3d's makefiles; build tool only)",
+      "version": "1.20",
+      "file": "automake-1.20.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/automake/automake-1.20.tar.xz",
+      "sha256": "f6f34dad4cbe395715762b0710f7c511e39bd5cf777e6b95818ccbecf7714248",
+      "size": 1694124,
+      "license": "GPL-2.0-or-later (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (ftp.gnu.org and mirrors.ocf.berkeley.edu)",
+      "milestone": "M4"
+    },
+    {
+      "id": "libtool",
+      "name": "GNU Libtool (vkd3d's libraries; build tool only)",
+      "version": "2.6.2",
+      "file": "libtool-2.6.2.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/libtool/libtool-2.6.2.tar.xz",
+      "sha256": "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e",
+      "size": 1093564,
+      "license": "GPL-2.0-or-later (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (ftp.gnu.org and mirrors.ocf.berkeley.edu)",
+      "milestone": "M4"
+    },
+    {
+      "id": "bison",
+      "name": "GNU Bison (parser generator for Wine, vkd3d and GStreamer; build tool only)",
+      "version": "3.8.2",
+      "file": "bison-3.8.2.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz",
+      "sha256": "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2",
+      "size": 2817324,
+      "license": "GPL-3.0-or-later with the Bison exception (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (ftp.gnu.org and mirrors.kernel.org)",
+      "milestone": "M4"
+    },
+    {
+      "id": "flex",
+      "name": "flex (scanner generator for Wine, vkd3d and GStreamer; build tool only)",
+      "version": "2.6.4",
+      "file": "flex-2.6.4.tar.gz",
+      "url": "https://github.com/westes/flex/releases/download/v2.6.4/flex-2.6.4.tar.gz",
+      "sha256": "e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995",
+      "size": 1419096,
+      "license": "BSD-2-Clause (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (GitHub release, twice)",
+      "milestone": "M4"
+    },
+    {
+      "id": "ccache",
+      "name": "ccache (official macOS universal binary; speeds up Wine rebuilds; build tool only)",
+      "version": "4.14.3",
+      "file": "ccache-4.14.3-darwin.tar.gz",
+      "url": "https://github.com/ccache/ccache/releases/download/v4.14.3/ccache-4.14.3-darwin.tar.gz",
+      "sha256": "764dd2a8100ff83e6bbd7b9a1e2016cc401be34bee8a70ea99698186622c34d5",
+      "size": 2233488,
+      "license": "GPL-3.0-or-later (tool only)",
+      "checksumSource": "computed on download; two separate downloads matched (GitHub release, twice)",
+      "milestone": "M4"
+    }
+  ]
+}

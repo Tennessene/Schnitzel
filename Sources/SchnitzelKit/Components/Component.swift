@@ -71,6 +71,8 @@ public struct ComponentManifest: Codable, Equatable, Sendable {
     public var dlls: [String]?
     /// Human-readable findings, shown in Components (for example "Includes DXMT").
     public var notes: [String]
+    /// The original file name, if it was installed with "Install from file…".
+    public var installedFromFile: String? = nil
 
     public init(kind: ComponentKind, version: String, source: String, sourceID: String? = nil, sha256: String? = nil,
                 installedAt: Date = .now, rootPath: String = ".", wineBinary: String? = nil,
@@ -103,6 +105,14 @@ public struct InstalledComponent: Equatable, Hashable, Sendable, Identifiable {
     /// The component's root folder.
     public var root: URL {
         manifest.rootPath == "." ? folder : folder.appending(path: manifest.rootPath, directoryHint: .isDirectory)
+    }
+
+    /// Engines only: whether the engine brings its own runtime libraries (FreeType,
+    /// GnuTLS, SDL2, libinotify and MoltenVK in its `lib/`), so Pfannen using it need no
+    /// runtime-libraries component. Read from disk, so it also works for engines installed
+    /// before Schnitzel looked for this.
+    public var includesRuntimeLibraries: Bool {
+        kind == .engine && RuntimeLibraries.engineIncludesLibraries(root: root)
     }
 
     public static func == (lhs: InstalledComponent, rhs: InstalledComponent) -> Bool { lhs.id == rhs.id && lhs.manifest == rhs.manifest }

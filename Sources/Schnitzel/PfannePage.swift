@@ -1,0 +1,423 @@
+//
+//  PfannePage.swift
+//  Schnitzel
+//
+//  This file is part of Schnitzel.
+//
+//  Schnitzel is free software: you can redistribute it and/or modify it under the terms
+//  of the GNU General Public License as published by the Free Software Foundation,
+//  either version 3 of the License, or (at your option) any later version.
+//
+//  Schnitzel is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+//  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//  See the GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License along with Schnitzel.
+//  If not, see https://www.gnu.org/licenses/.
+//
+
+import SchnitzelKit
+import SwiftUI
+
+/// A Pfanne's page: what's installed in it, then its settings.
+struct PfannePage: View {
+    @Environment(AppModel.self) private var model
+    let pfanne: Pfanne
+    @State private var confirmingTrash = false
+    @State private var choosingProgram = false
+    @State private var showingHidden = false
+    @State private var showingVersions = false
+
+    var body: some View {
+        let busy = model.busy[pfanne.id]
+        let state = pfanne.prefixState
+        let canRun = state == .ready && busy == nil
+        VStack(spacing: 0) {
+            PageHeader(title: pfanne.name,
+                       subtitle: "\(pfanne.settings.wine.windowsVersion.pretty()), graphics on \(pfanne.graphicsSummary)") {
+                Button { model.openDriveC(of: pfanne) } label: { PillLabel("C: Drive", .folder) }
+                    .help("Open this \(SchnitzelInfo.pfanneSingular)'s C: drive in Finder")
+                    .disabled(!canRun)
+                Button { model.showLatestLog(of: pfanne) } label: { PillLabel("Show Log", .document) }
+                    .help("Show the log of the last program that ran")
+                Button { Task { await model.stopAll(in: pfanne) } } label: {
+                    PillLabel(model.stoppingAll.contains(pfanne.id) ? "Stopping…" : "Stop All", .stop)
+                }
+                .help("Ask every program in this \(SchnitzelInfo.pfanneSingular) to quit")
+                .disabled(!model.canStopAll(in: pfanne))
+                if model.isActive(pfanne) {
+                    Button { Task { await model.forceQuitAll(in: pfanne) } } label: { PillLabel("Force Quit All", .close) }
+                        .help("End every program in this \(SchnitzelInfo.pfanneSingular) at once, without saving")
+                }
+                MoreMenu(label: "More") {
+                    Button("Rename…") { model.renaming = pfanne.id }
+                    Divider()
+                    Button("Run Program…") { runProgram() }.disabled(!canRun)
+                    Button("Add Program to List…") { addProgram() }.disabled(state != .ready)
+                    Divider()
+                    Button("Move to Trash…", role: .destructive) { confirmingTrash = true }.disabled(busy != nil)
+                }
+            }
+            .buttonStyle(.pill)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if state != .ready, busy == nil { repairSection(state) }
+                    programsSection(canRun: canRun, busy: busy)
+                    settingsSection
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 22)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background { Color.clear.sheet(isPresented: $choosingProgram) { RunProgramSheet(pfanne: pfanne) } }
+        .designDialog(isPresented: $confirmingTrash, title: "Move “\(pfanne.name)” to the Trash?",
+                      message: "Everything installed in it goes with it. You can get it back from the Trash until you empty it.") {
+            Button("Cancel") { confirmingTrash = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Move to Trash") {
+                confirmingTrash = false
+                Task { await model.moveToTrash(pfanne) }
+            }
+            .buttonStyle(.destructivePill)
+        }
+    }
+
+    // MARK: Repair
+
+    private func repairSection(_ state: Pfanne.PrefixState) -> some View {
+        PageSection {
+            WarningRow("This \(SchnitzelInfo.pfanneSingular)'s Windows environment is missing or incomplete. \(PfanneSetup.describe(state))")
+            SettingRow(title: "Repair runs Wine's setup again.", note: "Files already in its C: drive are kept.") {
+                Button("Show Log") { model.showLatestLog(of: pfanne) }.buttonStyle(.pill)
+                Button("Repair") { Task { await model.repair(pfanne) } }.buttonStyle(.primaryPill)
+            }
+        }
+    }
+
+    // MARK: Programs
+
+    private func programsSection(canRun: Bool, busy: String?) -> some View {
+        let all = model.programs[pfanne.id] ?? []
+        let hidden = all.filter(\.isHidden), shown = all.filter { !$0.isHidden }
+        return PageSection(title: "Programs") {
+            if let busy {
+                HStack(spacing: 8) {
+                    Spinner().foregroundStyle(Palette.accentText)
+                    Text(busy).font(.system(size: 13)).foregroundStyle(Palette.text)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 15)
+                .frame(height: 42)
+            }
+            ForEach(shown) { program in
+                ProgramRow(program: program, pfanne: pfanne, canLaunch: canRun)
+            }
+            ForEach(model.otherRunning(in: pfanne), id: \.self) { name in
+                SettingRow(title: name) { RunningLabel().font(.system(size: 12)) }
+                    .contentShape(.rect)
+                    .contextMenu {
+                        Button("Stop") { Task { await model.stop(other: name, in: pfanne) } }
+                        Button("Force Quit…") { Task { await model.forceQuit(other: name, in: pfanne) } }
+                    }
+            }
+            HStack(spacing: 8) {
+                Text(all.isEmpty
+                     ? "Nothing installed yet. Run an installer, and what it installs shows up here."
+                     : "Something else? Run any Windows program or installer in this \(SchnitzelInfo.pfanneSingular).")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
+                Spacer(minLength: 0)
+                Button("Run Program…") { runProgram() }.disabled(!canRun)
+            }
+            .buttonStyle(.pill)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 9)
+            if !hidden.isEmpty {
+                hiddenHeading(hidden.count)
+                if showingHidden {
+                    ForEach(hidden) { program in HiddenProgramRow(program: program, pfanne: pfanne) }
+                }
+            }
+        }
+    }
+
+    /// Opens the list of hidden programs, which is the way to get them back.
+    private func hiddenHeading(_ count: Int) -> some View {
+        Button { showingHidden.toggle() } label: {
+            HStack(spacing: 6) {
+                Icon(showingHidden ? .chevronDown : .chevronRight, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                Text("Hidden programs").font(.system(size: 13)).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+                Text("\(count)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            }
+            .padding(.horizontal, 15)
+            .frame(height: 42)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showingHidden ? "open" : "closed")
+    }
+
+    private func runProgram() { choosingProgram = true }
+
+    private func addProgram() {
+        let url = ProgramPanel.choose(
+            title: "Add a program to \(pfanne.name)",
+            message: "Choose a Windows program to show in the list. It isn't started or moved.",
+            prompt: "Add", startIn: pfanne.driveC)
+        if let url { model.addToList(url, in: pfanne) }
+    }
+
+    // MARK: Settings
+
+    private var settingsSection: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PageSection(title: "Settings") {
+                SettingRow(title: "Graphics", note: graphicsNote) {
+                    if let inUse = pfanne.graphicsInUse { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
+                    PopUp(title: "Graphics", selection: binding(\.graphics.layer), options: GraphicsLayer.allCases.map { ($0, $0.pretty()) })
+                        .help("Auto uses D3DMetal if it's imported, otherwise WineD3D.")
+                }
+                SettingRow(title: "Sync") {
+                    Segments(title: "Sync", selection: binding(\.wine.enhancedSync), options: [.msync, .esync, .none].map { ($0, $0.pretty()) })
+                }
+                SettingRow(title: "Windows version") {
+                    PopUp(title: "Windows version", selection: binding(\.wine.windowsVersion),
+                          options: WinVersion.allCases.reversed().map { ($0, $0.pretty()) })
+                }
+                toggle("High Resolution Mode", \.wine.highResolutionMode)
+                toggle("DLSS", \.metal.dlssEnabled, note: pfanne.settings.pins.d3dMetal == nil ? "Needs D3DMetal." : nil)
+                    .disabled(pfanne.settings.pins.d3dMetal == nil)
+                toggle("Metal HUD", \.metal.metalHud, note: "Shows frame rate over the game and saves frame times to the log.")
+                ForEach(missingComponents, id: \.self) { missing in
+                    WarningRow("\(missing) isn't installed. Choose another version under Versions, or install it in Components.")
+                }
+                if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
+                    WarningRow("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work. Choose them under Versions.")
+                }
+                versionsRow
+                if showingVersions { versions }
+            }
+            Text(settingsNote)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.secondary)
+                .padding(.horizontal, 2)
+        }
+    }
+
+    private func toggle(_ title: String, _ keyPath: WritableKeyPath<PfanneSettings, Bool>, note: String? = nil) -> some View {
+        SettingRow(title: title, note: note) {
+            Toggle(title, isOn: binding(keyPath)).toggleStyle(DesignSwitch())
+        }
+    }
+
+    private var versionsRow: some View {
+        HStack(spacing: 8) {
+            Button { showingVersions.toggle() } label: {
+                HStack(spacing: 6) {
+                    Icon(showingVersions ? .chevronDown : .chevronRight, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                    Text("Versions").font(.system(size: 13)).foregroundStyle(Palette.text)
+                    Spacer(minLength: 0)
+                    Text("Engine \(engineName)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showingVersions ? "open" : "closed")
+            if pfanne.settings.previousPins != nil {
+                Button("Roll Back") { model.rollBack(pfanne) }
+                    .buttonStyle(.pill)
+                    .help("Go back to the versions this \(SchnitzelInfo.pfanneSingular) used before the last change")
+            }
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 6)
+        .frame(minHeight: 42)
+    }
+
+    /// "26.3.0-4" for Schnitzel's own engines, the full name for others.
+    private var engineName: String {
+        guard let engine = pfanne.settings.pins.engine else { return "not chosen" }
+        return engine.hasPrefix("schnitzel-engine-") ? String(engine.dropFirst("schnitzel-engine-".count)) : engine
+    }
+
+    @ViewBuilder
+    private var versions: some View {
+        componentPicker(.engine, title: "Engine", allowNone: false)
+        if model.needsLibraries(engine: pfanne.settings.pins.engine) || pfanne.settings.pins.libraries != nil {
+            componentPicker(.libraries, title: "Runtime libraries", allowNone: true)
+        } else {
+            SettingRow(title: "Runtime libraries") {
+                Text("Included in the engine").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            }
+            .padding(.leading, 19)
+        }
+        componentPicker(.d3dMetal, title: "D3DMetal", allowNone: true)
+        componentPicker(.dxmt, title: "DXMT", allowNone: true)
+        componentPicker(.dxvk, title: "DXVK", allowNone: true)
+    }
+
+    /// Pinned versions that aren't there any more.
+    private var missingComponents: [String] {
+        [ComponentKind.engine, .libraries, .d3dMetal, .dxmt, .dxvk].compactMap { kind in
+            guard let version = pfanne.settings.pins.version(of: kind),
+                  !model.installed(kind).contains(where: { $0.version == version }) else { return nil }
+            return "\(kind.displayName) \(version)"
+        }
+    }
+
+    private var settingsNote: String {
+        let note = "Changes take effect the next time a program starts."
+        let running = model.visiblePrograms(in: pfanne).filter { model.state(of: $0, in: pfanne) == .running }.map(\.name)
+        guard !running.isEmpty else { return note }
+        let names = running.formatted(.list(type: .and))
+        return "\(note) \(names) \(running.count == 1 ? "is" : "are") running, so quit and reopen \(running.count == 1 ? "it" : "them") to use them."
+    }
+
+    private var graphicsNote: String? {
+        if pfanne.graphicsInUse == nil { return "A component is missing. Choose a version under Versions." }
+        return pfanne.settings.graphics.layer == .dxmt
+            ? "Fast in many games, but breaks some launchers, such as the Rockstar Games Launcher." : nil
+    }
+
+    private func binding<Value: Equatable>(_ keyPath: WritableKeyPath<PfanneSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { pfanne.settings[keyPath: keyPath] },
+            set: { value in model.update(pfanne) { $0[keyPath: keyPath] = value } }
+        )
+    }
+
+    private func componentPicker(_ kind: ComponentKind, title: String, allowNone: Bool) -> some View {
+        let installed = model.installed(kind)
+        let current = pfanne.settings.pins.version(of: kind)
+        var options: [(value: String?, name: String)] = []
+        if allowNone || current == nil { options.append((nil, "None")) }
+        if let current, !installed.contains(where: { $0.version == current }) { options.append((current, "\(current) (missing)")) }
+        options += installed.map { component in
+            (component.version, component.componentSource?.isTemporaryReference == true
+                ? "\(component.version) (temporary reference)" : component.version)
+        }
+        return SettingRow(title: title) {
+            PopUp(title: title, selection: Binding(
+                get: { current },
+                set: { version in model.update(pfanne) { settings in settings.changePins { $0.set(version, for: kind) } } }
+            ), options: options)
+        }
+        .padding(.leading, 19) // under "Versions"
+    }
+}
+
+extension Pfanne {
+    /// What programs draw with, or nil if a component is missing.
+    var graphicsInUse: String? {
+        guard let resolved = try? ResolvedGraphics.resolve(layer: settings.graphics.layer, pins: settings.pins) else { return nil }
+        let name = resolved.defaultSlot == .native ? "DXVK" : resolved.provider.pretty()
+        return name
+    }
+
+    /// Short form: "Auto (D3DMetal)" or the chosen layer.
+    var graphicsSummary: String {
+        guard settings.graphics.layer == .auto else { return settings.graphics.layer.pretty() }
+        guard let resolved = try? ResolvedGraphics.resolve(layer: .auto, pins: settings.pins) else { return "Auto" }
+        return "Auto (\(resolved.provider.pretty()))"
+    }
+}
+
+/// A program the user hid, with the button to show it again.
+private struct HiddenProgramRow: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgramIconView(program: program, size: 22)
+            Text(program.name).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if model.state(of: program, in: pfanne).isActive { RunningLabel().font(.system(size: 12)) }
+            Button("Show") { model.setHidden(false, program, in: pfanne) }
+                .buttonStyle(.pill)
+                .accessibilityLabel("Show \(program.name) in the list")
+        }
+        .padding(.leading, 34) // under "Hidden programs"
+        .padding(.trailing, 15)
+        .frame(height: 42)
+        .contentShape(.rect)
+        .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
+    }
+}
+
+/// One installed program with its state and a Launch button.
+private struct ProgramRow: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+    let canLaunch: Bool
+
+    var body: some View {
+        let state = model.state(of: program, in: pfanne)
+        HStack(spacing: 14) {
+            ProgramIconView(program: program, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(program.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.text).lineLimit(1).frame(height: 19)
+                status(state).font(.system(size: 12)).foregroundStyle(Palette.secondary).lineLimit(1).frame(height: 16)
+            }
+            Spacer(minLength: 0)
+            MoreMenu(label: "More for \(program.name)") { ProgramMenuItems(program: program, pfanne: pfanne) }
+            launchButton(state)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 11)
+        .contentShape(.rect)
+        .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
+    }
+
+    @ViewBuilder
+    private func status(_ state: AppModel.ProgramState) -> some View {
+        switch state {
+        case .idle:
+            Text(program.isLauncher ? "Launcher" : "\(program.kindName)\(graphics)")
+        case .starting(let since):
+            HStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Spinner()
+                    StartingTime(since: since, prefix: "Starting, ").fontWeight(.semibold)
+                }
+                .foregroundStyle(Palette.accentText)
+                Text(program.isSteamGame ? " · Steam opens first, then the game" : program.isLauncher ? " · Its window can take 20 seconds or more" : "")
+            }
+        case .running:
+            RunningLabel()
+        case .stopping:
+            HStack(spacing: 6) {
+                Spinner()
+                Text("Stopping").fontWeight(.semibold)
+            }
+        }
+    }
+
+    /// ", D3DMetal": what it draws with.
+    private var graphics: String {
+        pfanne.graphicsInUse.map { ", \($0)" } ?? ""
+    }
+
+    @ViewBuilder
+    private func launchButton(_ state: AppModel.ProgramState) -> some View {
+        switch state {
+        case .idle:
+            Button { launch() } label: { if program.isLauncher { Text("Launch") } else { PillLabel("Launch", .play) } }
+                .buttonStyle(PillStyle(kind: program.isLauncher ? .normal : .primary))
+                .disabled(!canLaunch)
+                .accessibilityLabel("Launch \(program.name)")
+        case .starting:
+            Button("Starting…") {}.buttonStyle(.pill).disabled(true)
+        case .running, .stopping:
+            Button("Open") { launch() }
+                .buttonStyle(.pill)
+                .disabled(!canLaunch)
+                .accessibilityLabel("Open \(program.name)")
+        }
+    }
+
+    private func launch() { Task { await model.launch(program, in: pfanne) } }
+}

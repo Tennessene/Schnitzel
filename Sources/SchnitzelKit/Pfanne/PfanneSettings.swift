@@ -106,7 +106,11 @@ public struct ComponentPins: Codable, Equatable, Hashable, Sendable {
 public struct PfanneWineConfig: Codable, Equatable, Sendable {
     public var windowsVersion: WinVersion = .win10
     public var enhancedSync: EnhancedSync = .msync
-    public var avxEnabled: Bool = false
+    /// Rosetta 2 reports AVX, AVX2, FMA, F16C and BMI2 to Windows programs
+    /// (`ROSETTA_ADVERTISE_AVX=1`). Rosetta can run these instructions since macOS 15 but hides
+    /// them unless asked; CrossOver turns this on for every bottle, and some games need AVX.
+    /// On by default; no effect on Intel Macs or before macOS 15. See SCHNITZEL_PLAN.md.
+    public var avxEnabled: Bool = true
     /// Wine's Retina mode: full display resolution instead of scaled.
     public var highResolutionMode: Bool = false
 
@@ -116,7 +120,7 @@ public struct PfanneWineConfig: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.windowsVersion = try container.decodeIfPresent(WinVersion.self, forKey: .windowsVersion) ?? .win10
         self.enhancedSync = try container.decodeIfPresent(EnhancedSync.self, forKey: .enhancedSync) ?? .msync
-        self.avxEnabled = try container.decodeIfPresent(Bool.self, forKey: .avxEnabled) ?? false
+        self.avxEnabled = try container.decodeIfPresent(Bool.self, forKey: .avxEnabled) ?? true
         self.highResolutionMode = try container.decodeIfPresent(Bool.self, forKey: .highResolutionMode) ?? false
     }
 }
@@ -137,7 +141,9 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
 }
 
 public struct PfanneSettings: Codable, Equatable, Sendable {
-    public static let currentFileVersion = 1
+    /// 2: AVX is on by default (version 1 files saved `avxEnabled = false` only because that
+    /// was the default and there was no switch for it, so they are migrated to on).
+    public static let currentFileVersion = 2
 
     public var fileVersion: Int = Self.currentFileVersion
     public var name: String
@@ -148,6 +154,15 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     public var pins = ComponentPins()
     /// The pins before the last change, for one-click rollback. Nil if nothing changed yet.
     public var previousPins: ComponentPins?
+    /// This Pfanne's own per-program settings, laid over `ProgramDefaults.builtIn`.
+    public var programs: [String: ProgramSettings] = [:]
+    /// The user's changes to the list of installed programs (hidden, added by hand, …).
+    public var programList = ProgramListSettings()
+
+    /// The per-program settings in effect: built-in defaults plus this Pfanne's own.
+    public var effectivePrograms: [String: ProgramSettings] {
+        ProgramDefaults.effective(programs)
+    }
 
     public init(name: String) {
         self.name = name
@@ -155,7 +170,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.fileVersion = try container.decodeIfPresent(Int.self, forKey: .fileVersion) ?? Self.currentFileVersion
+        self.fileVersion = try container.decodeIfPresent(Int.self, forKey: .fileVersion) ?? 1
         guard fileVersion <= Self.currentFileVersion else {
             throw PfanneError.newerFileVersion(fileVersion)
         }
@@ -165,6 +180,14 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.graphics = try container.decodeIfPresent(GraphicsSettings.self, forKey: .graphics) ?? GraphicsSettings()
         self.pins = try container.decodeIfPresent(ComponentPins.self, forKey: .pins) ?? ComponentPins()
         self.previousPins = try container.decodeIfPresent(ComponentPins.self, forKey: .previousPins)
+        self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
+        self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
+
+        // Migrations; the file is written back in the current version on the next save.
+        if fileVersion < 2 {
+            wine.avxEnabled = true
+        }
+        fileVersion = Self.currentFileVersion
     }
 
     /// Changes the pins and remembers the old ones for rollback.
@@ -214,6 +237,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
 
         if metal.metalHud {
             wineEnv["MTL_HUD_ENABLED"] = "1"
+            // Also writes every frame's times to the run log, one "metal-HUD:" line a second.
+            wineEnv["MTL_HUD_LOG_ENABLED"] = "1"
         }
         if wine.avxEnabled {
             wineEnv["ROSETTA_ADVERTISE_AVX"] = "1"
@@ -242,6 +267,7 @@ public enum PfanneError: Error, LocalizedError, Equatable {
     case nothingToRollBack
     case prefixNotCreated(reason: String, wine: String?, hint: String?, log: URL?)
     case needsRepair(name: String, reason: String)
+    case inUseElsewhere(String)
 
     public var errorDescription: String? {
         switch self {
@@ -264,6 +290,8 @@ public enum PfanneError: Error, LocalizedError, Equatable {
             if let hint { text += "\n\n\(hint)" }
             if let wine { text += "\n\n\(wine)" } else if let log { text += "\n\nLog: \(log.path)" }
             return text
+        case .inUseElsewhere(let name):
+            return "Another copy of Schnitzel is still setting up “\(name)”. Quit it, or wait until it's done, and try again."
         case .needsRepair(let name, let reason):
             return "“\(name)” needs to be repaired before programs can run. \(reason) Click Repair in the \(SchnitzelInfo.pfanneSingular)'s page."
         }

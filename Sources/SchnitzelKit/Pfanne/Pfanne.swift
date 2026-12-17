@@ -132,6 +132,19 @@ public struct PfanneStore: Sendable {
         return pfanne
     }
 
+    /// Gives a Pfanne another name. Its folder keeps the old one: the installed programs, the
+    /// logs and whatever runs in it right now depend on where it is.
+    public func rename(_ pfanne: Pfanne, to rawName: String) throws -> Pfanne {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isValid(name: name) else { throw PfanneError.invalidName }
+        guard !list().contains(where: { $0.id.standardizedFileURL != pfanne.id.standardizedFileURL
+            && $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { throw PfanneError.nameInUse(name) }
+        var renamed = pfanne
+        renamed.settings.name = name
+        try renamed.save()
+        return renamed
+    }
+
     /// Moves a Pfanne to the Trash, so it can be recovered.
     public func moveToTrash(_ pfanne: Pfanne) throws {
         try FileManager.default.trashItem(at: pfanne.url, resultingItemURL: nil)
