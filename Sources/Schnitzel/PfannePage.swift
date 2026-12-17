@@ -1,5 +1,5 @@
 //
-//  PfanneDetailView.swift
+//  PfannePage.swift
 //  Schnitzel
 //
 //  This file is part of Schnitzel.
@@ -16,118 +16,52 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 
-import AppKit
 import SchnitzelKit
 import SwiftUI
 
-/// A Pfanne's actions and settings. Minimal layout for testing the core; Phase 4 redesigns it.
-struct PfanneDetailView: View {
+/// A Pfanne's page: what's installed in it, then its settings.
+struct PfannePage: View {
     @Environment(AppModel.self) private var model
     let pfanne: Pfanne
     @State private var confirmingTrash = false
+    @State private var showingHidden = false
+    @State private var showingVersions = false
 
     var body: some View {
         let busy = model.busy[pfanne.id]
-        let running = model.running[pfanne.id] ?? []
         let state = pfanne.prefixState
         Form {
             if state != .ready, busy == nil {
-                Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("This \(SchnitzelInfo.pfanneSingular)'s Windows environment is missing or incomplete.")
-                                .bold()
-                            Text(PfanneSetup.describe(state))
-                            Text("Repair runs Wine's setup again. Files already in its C: drive are kept.")
-                                .foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    }
-                    HStack {
-                        Button("Repair") { Task { await model.repair(pfanne) } }
-                            .buttonStyle(.borderedProminent)
-                        Button("Show Log") { model.showLatestLog(of: pfanne) }
-                    }
-                }
+                repairSection(state)
             }
-            Section {
-                if let busy {
-                    HStack {
-                        ProgressView().controlSize(.small)
-                        Text(busy)
-                    }
-                }
-                ForEach(Array(running.enumerated()), id: \.offset) { _, name in
-                    Label("Running: \(name)", systemImage: "play.circle")
-                }
-                HStack {
-                    Button("Run Program…", systemImage: "play.fill") { chooseProgram() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(state != .ready)
-                    Button("Open C: Drive", systemImage: "folder") { model.openDriveC(of: pfanne) }
-                        .disabled(state != .ready)
-                    Button("Show Log", systemImage: "doc.text") { model.showLatestLog(of: pfanne) }
-                    Button("Stop All", systemImage: "stop.fill") { Task { await model.stopAll(in: pfanne) } }
-                        .disabled(running.isEmpty && busy == nil)
-                }
-                .disabled(busy != nil)
-            }
-
-            Section("Wine") {
-                componentPicker(.engine, title: "Engine", allowNone: false)
-                if model.needsLibraries(engine: pfanne.settings.pins.engine) || pfanne.settings.pins.libraries != nil {
-                    componentPicker(.libraries, title: "Runtime libraries", allowNone: true)
-                } else {
-                    LabeledContent("Runtime libraries", value: "Included in the engine")
-                }
-                if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
-                    Label("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
-                if pfanne.settings.previousPins != nil {
-                    LabeledContent("Previous versions") {
-                        Button("Roll Back") { model.rollBack(pfanne) }
-                    }
-                }
-                Picker("Windows version", selection: binding(\.wine.windowsVersion)) {
-                    ForEach(WinVersion.allCases.reversed(), id: \.self) { Text($0.pretty()).tag($0) }
-                }
-                Picker("Sync", selection: binding(\.wine.enhancedSync)) {
-                    ForEach(EnhancedSync.allCases, id: \.self) { Text($0.pretty()).tag($0) }
-                }
-                Toggle("High Resolution Mode", isOn: binding(\.wine.highResolutionMode))
-            }
-
-            Section {
-                Picker("Graphics", selection: binding(\.graphics.layer)) {
-                    ForEach(GraphicsLayer.allCases, id: \.self) { Text($0.pretty()).tag($0) }
-                }
-                LabeledContent("In use", value: resolvedDescription)
-                Text("Auto uses D3DMetal if it's imported, otherwise WineD3D. DXMT is faster for many games but breaks some launchers, such as the Rockstar Games Launcher, so it's only used when you choose it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                componentPicker(.d3dMetal, title: "D3DMetal", allowNone: true)
-                componentPicker(.dxmt, title: "DXMT", allowNone: true)
-                componentPicker(.dxvk, title: "DXVK", allowNone: true)
-                Toggle("DLSS (D3DMetal)", isOn: binding(\.metal.dlssEnabled))
-                    .disabled(pfanne.settings.pins.d3dMetal == nil)
-                Toggle("Metal HUD", isOn: binding(\.metal.metalHud))
-            } header: {
-                Text("Graphics")
-            } footer: {
-                Text("Changes are applied the next time a program starts in this \(SchnitzelInfo.pfanneSingular).")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                Button("Move to Trash…", role: .destructive) { confirmingTrash = true }
-                    .disabled(busy != nil)
-            }
+            programsSection(canRun: state == .ready && busy == nil, busy: busy)
+            settingsSection
         }
         .formStyle(.grouped)
         .navigationTitle(pfanne.name)
+        .navigationSubtitle("\(pfanne.settings.wine.windowsVersion.pretty()), graphics: \(graphicsSummary)")
+        .toolbar {
+            ToolbarItemGroup {
+                Button("C: Drive", systemImage: "folder") { model.openDriveC(of: pfanne) }
+                    .help("Open this \(SchnitzelInfo.pfanneSingular)'s C: drive in Finder")
+                    .disabled(state != .ready || busy != nil)
+                Button("Show Log", systemImage: "doc.text") { model.showLatestLog(of: pfanne) }
+                    .help("Show the log of the last program that ran")
+                Button("Stop All", systemImage: "stop.fill") { Task { await model.stopAll(in: pfanne) } }
+                    .help("Stop everything that runs in this \(SchnitzelInfo.pfanneSingular)")
+                    .disabled(!model.isActive(pfanne) || busy != nil)
+                Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Run Program…") { runProgram() }
+                        .disabled(state != .ready || busy != nil)
+                    Button("Add Program to List…") { addProgram() }
+                        .disabled(state != .ready)
+                    Divider()
+                    Button("Move to Trash…", role: .destructive) { confirmingTrash = true }
+                        .disabled(busy != nil)
+                }
+            }
+        }
+        .labelStyle(.titleAndIcon)
         .confirmationDialog(
             "Move “\(pfanne.name)” to the Trash?", isPresented: $confirmingTrash
         ) {
@@ -137,15 +71,168 @@ struct PfanneDetailView: View {
         }
     }
 
-    private var resolvedDescription: String {
-        guard let resolved = try? ResolvedGraphics.resolve(layer: pfanne.settings.graphics.layer, pins: pfanne.settings.pins) else {
-            return "Missing component: choose a version below"
+    // MARK: Repair
+
+    private func repairSection(_ state: Pfanne.PrefixState) -> some View {
+        Section {
+            Label {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("This \(SchnitzelInfo.pfanneSingular)'s Windows environment is missing or incomplete.")
+                        .bold()
+                    Text(PfanneSetup.describe(state))
+                    Text("Repair runs Wine's setup again. Files already in its C: drive are kept.")
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            HStack {
+                Button("Repair") { Task { await model.repair(pfanne) } }
+                    .buttonStyle(.borderedProminent)
+                Button("Show Log") { model.showLatestLog(of: pfanne) }
+            }
         }
-        let fallback = resolved.defaultSlot == .native ? "DXVK" : resolved.provider.pretty()
-        return resolved.installsDXVK && resolved.defaultSlot == .builtin
-            ? "\(fallback) (DXVK also installed)"
-            : fallback
     }
+
+    // MARK: Programs
+
+    private func programsSection(canRun: Bool, busy: String?) -> some View {
+        let all = model.programs[pfanne.id] ?? []
+        let hidden = all.filter(\.isHidden).count
+        let shown = showingHidden ? all : all.filter { !$0.isHidden }
+        return Section("Programs") {
+            if let busy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(busy)
+                }
+            }
+            ForEach(shown) { program in
+                ProgramRow(program: program, pfanne: pfanne, canLaunch: canRun)
+            }
+            ForEach(model.otherRunning(in: pfanne), id: \.self) { name in
+                Label("Also running: \(name)", systemImage: "play.circle")
+            }
+            HStack {
+                Text(shown.isEmpty
+                     ? "Nothing installed yet. Run an installer, and what it installs shows up here."
+                     : "Something else? Run any Windows program or installer in this \(SchnitzelInfo.pfanneSingular).")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if hidden > 0 {
+                    Button(showingHidden ? "Don't Show Hidden" : "Show Hidden (\(hidden))") { showingHidden.toggle() }
+                        .buttonStyle(.borderless)
+                }
+                Button("Run Program…") { runProgram() }
+                    .disabled(!canRun)
+            }
+        }
+    }
+
+    private func runProgram() {
+        let url = ProgramPanel.choose(
+            title: "Run a Windows program in \(pfanne.name)",
+            message: "Choose a Windows program, installer, batch file or shortcut (.exe, .msi, .bat, .cmd, .lnk, .com).",
+            prompt: "Run")
+        if let url { Task { await model.run(url, in: pfanne) } }
+    }
+
+    private func addProgram() {
+        let url = ProgramPanel.choose(
+            title: "Add a program to \(pfanne.name)",
+            message: "Choose a Windows program to show in the list. It isn't started or moved.",
+            prompt: "Add", startIn: pfanne.driveC)
+        if let url { model.addToList(url, in: pfanne) }
+    }
+
+    // MARK: Settings
+
+    private var settingsSection: some View {
+        Section {
+            Picker(selection: binding(\.graphics.layer)) {
+                ForEach(GraphicsLayer.allCases, id: \.self) { Text($0.pretty()).tag($0) }
+            } label: {
+                Text("Graphics")
+                Text(graphicsDescription)
+            }
+            Picker("Sync", selection: binding(\.wine.enhancedSync)) {
+                ForEach([EnhancedSync.msync, .esync, .none], id: \.self) { Text($0.pretty()).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Picker("Windows version", selection: binding(\.wine.windowsVersion)) {
+                ForEach(WinVersion.allCases.reversed(), id: \.self) { Text($0.pretty()).tag($0) }
+            }
+            Toggle("High Resolution Mode", isOn: binding(\.wine.highResolutionMode))
+            Toggle(isOn: binding(\.metal.dlssEnabled)) {
+                Text("DLSS")
+                Text("Needs D3DMetal.")
+            }
+            .disabled(pfanne.settings.pins.d3dMetal == nil)
+            Toggle(isOn: binding(\.metal.metalHud)) {
+                Text("Metal HUD")
+                Text("Shows the frame rate over the game and saves frame times to the log.")
+            }
+            DisclosureGroup(isExpanded: $showingVersions) {
+                versions
+            } label: {
+                LabeledContent("Versions", value: pfanne.settings.pins.engine ?? "No engine")
+            }
+        } header: {
+            Text("Settings")
+        } footer: {
+            Text(settingsNote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var versions: some View {
+        componentPicker(.engine, title: "Engine", allowNone: false)
+        if model.needsLibraries(engine: pfanne.settings.pins.engine) || pfanne.settings.pins.libraries != nil {
+            componentPicker(.libraries, title: "Runtime libraries", allowNone: true)
+        } else {
+            LabeledContent("Runtime libraries", value: "Included in the engine")
+        }
+        if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
+            Label("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work.",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
+        componentPicker(.d3dMetal, title: "D3DMetal", allowNone: true)
+        componentPicker(.dxmt, title: "DXMT", allowNone: true)
+        componentPicker(.dxvk, title: "DXVK", allowNone: true)
+        if pfanne.settings.previousPins != nil {
+            LabeledContent("Previous versions") {
+                Button("Roll Back") { model.rollBack(pfanne) }
+            }
+        }
+    }
+
+    private var settingsNote: String {
+        let note = "Changes take effect the next time a program starts."
+        let running = model.visiblePrograms(in: pfanne).filter { model.state(of: $0, in: pfanne) == .running }.map(\.name)
+        guard !running.isEmpty else { return note }
+        let names = running.formatted(.list(type: .and))
+        return "\(note) \(names) \(running.count == 1 ? "is" : "are") running: quit and reopen to use them."
+    }
+
+    private var graphicsDescription: String {
+        guard let inUse = resolvedGraphics else { return "A component is missing. Choose a version under Versions." }
+        switch pfanne.settings.graphics.layer {
+        case .auto:
+            return "Using \(inUse). Auto uses D3DMetal if it's imported, otherwise WineD3D."
+        case .dxmt:
+            return "DXMT is fast in many games but breaks some launchers, such as the Rockstar Games Launcher."
+        default:
+            return "Using \(inUse)."
+        }
+    }
+
+    private var graphicsSummary: String { pfanne.graphicsSummary }
+
+    /// What programs get, or nil if a component is missing.
+    private var resolvedGraphics: String? { pfanne.graphicsInUse }
 
     private func binding<Value: Equatable>(_ keyPath: WritableKeyPath<PfanneSettings, Value>) -> Binding<Value> {
         Binding(
@@ -175,41 +262,82 @@ struct PfanneDetailView: View {
             }
         }
     }
+}
 
-    private func chooseProgram() {
-        let panel = NSOpenPanel()
-        panel.title = "Run a Windows program in \(pfanne.name)"
-        panel.message = "Choose a Windows program, installer, batch file or shortcut (.exe, .msi, .bat, .cmd, .lnk, .com)."
-        panel.prompt = "Run"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        // No allowedContentTypes: macOS has no real type for .exe, so a type filter greys
-        // out every program. The delegate checks extensions instead.
-        let filter = WindowsProgramPanelFilter()
-        panel.delegate = filter
-        // Installers are usually in Downloads; programs installed in the Pfanne are in
-        // its C: drive, which the user can reach with Open C: Drive or by browsing.
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        let response = panel.runModal()
-        withExtendedLifetime(filter) {}
-        guard response == .OK, let url = panel.url else { return }
-        Task { await model.run(url, in: pfanne) }
+extension Pfanne {
+    /// What programs draw with, or nil if a component is missing.
+    var graphicsInUse: String? {
+        guard let resolved = try? ResolvedGraphics.resolve(layer: settings.graphics.layer, pins: settings.pins) else { return nil }
+        let name = resolved.defaultSlot == .native ? "DXVK" : resolved.provider.pretty()
+        return resolved.installsDXVK && resolved.defaultSlot == .builtin ? "\(name) (DXVK also installed)" : name
+    }
+
+    /// Short form: "Auto (D3DMetal)" or the chosen layer.
+    var graphicsSummary: String {
+        guard settings.graphics.layer == .auto else { return settings.graphics.layer.pretty() }
+        guard let resolved = try? ResolvedGraphics.resolve(layer: .auto, pins: settings.pins) else { return "Auto" }
+        return "Auto (\(resolved.provider.pretty()))"
     }
 }
 
-/// Lets an open panel enable folders and Windows programs, judged by file extension.
-final class WindowsProgramPanelFilter: NSObject, NSOpenSavePanelDelegate {
-    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
-        WindowsProgram.isSelectableInPicker(url)
+/// One installed program with its state and a Launch button.
+private struct ProgramRow: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+    let canLaunch: Bool
+
+    var body: some View {
+        let state = model.state(of: program, in: pfanne)
+        HStack(spacing: 12) {
+            ProgramIconView(program: program, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(program.name).fontWeight(.medium)
+                switch state {
+                case .idle:
+                    Text(program.isHidden ? "Hidden" : program.isSteamGame ? "Steam game" : program.isLauncher ? "Launcher" : "Windows program")
+                        .font(.caption).foregroundStyle(.secondary)
+                case .starting:
+                    HStack(spacing: 5) {
+                        ProgramStatusView(state: state)
+                        if let hint = program.startingHint { Text(hint).foregroundStyle(.secondary) }
+                    }
+                    .font(.caption)
+                case .running:
+                    ProgramStatusView(state: state).font(.caption)
+                }
+            }
+            Spacer()
+            Menu {
+                ProgramMenuItems(program: program, pfanne: pfanne)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("More for \(program.name)")
+            launchButton(state)
+        }
+        .padding(.vertical, 2)
+        .contextMenu { ProgramMenuItems(program: program, pfanne: pfanne) }
     }
 
-    func panel(_ sender: Any, validate url: URL) throws {
-        guard WindowsProgram.hasRunnableExtension(url) else {
-            throw CocoaError(.fileReadUnsupportedScheme, userInfo: [
-                NSLocalizedDescriptionKey: "“\(url.lastPathComponent)” isn't a Windows program.",
-                NSLocalizedRecoverySuggestionErrorKey: "Choose an .exe, .msi, .bat, .cmd, .lnk or .com file."
-            ])
+    @ViewBuilder
+    private func launchButton(_ state: AppModel.ProgramState) -> some View {
+        let title = switch state {
+        case .idle: "Launch"
+        case .starting: "Starting…"
+        case .running: "Open"
+        }
+        let button = Button(title) { Task { await model.launch(program, in: pfanne) } }
+            .accessibilityLabel("\(title) \(program.name)")
+        if case .starting = state {
+            button.disabled(true)
+        } else if state == .idle, !program.isLauncher {
+            button.buttonStyle(.borderedProminent).disabled(!canLaunch)
+        } else {
+            button.disabled(!canLaunch)
         }
     }
 }

@@ -37,7 +37,7 @@ struct ContentView: View {
                     ForEach(model.pfannen) { pfanne in
                         Label(pfanne.name, systemImage: "frying.pan")
                             .badge(model.running[pfanne.id]?.count ?? 0)
-                            .tag(pfanne.id)
+                            .tag(MainSelection.pfanne(pfanne.id))
                     }
                 }
             }
@@ -53,13 +53,14 @@ struct ContentView: View {
                 .padding(10)
             }
         } detail: {
-            if let pfanne = model.selectedPfanne {
-                PfanneDetailView(pfanne: pfanne)
+            if case .pfanne(let id) = model.selection, let pfanne = model.pfanne(id) {
+                PfannePage(pfanne: pfanne)
                     .id(pfanne.id)
             } else {
                 WelcomeView(showingNewPfanne: $showingNewPfanne)
             }
         }
+        .task { model.startMonitoring() }
         .navigationTitle(SchnitzelInfo.appName)
         .toolbar {
             ToolbarItem {
