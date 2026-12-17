@@ -152,6 +152,30 @@ import Testing
 }
 
 @Suite struct DXVKInstallerTests {
+    @Test func addsTheGraphicsLayersOwnDLLs() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let prefix = try scratch.tree("prefix", [
+            "drive_c/windows/system32/d3d11.dll": "there", "drive_c/windows/syswow64/kernel32.dll": "x"
+        ])
+        let engine = try scratch.tree("engine", [
+            "lib/wine/x86_64-windows/d3d11.dll": "new", "lib/wine/x86_64-windows/winemetal.dll": "metal 64",
+            "lib/wine/i386-windows/winemetal.dll": "metal 32", "lib/wine/x86_64-windows/nvapi64.dll": "nv"
+        ])
+        func add(_ kind: ComponentKind, _ files: [String: String]) throws {
+            let folder = try scratch.tree(kind.rawValue, files)
+            let overlay = InstalledComponent(manifest: ComponentManifest(kind: kind, version: "1", source: "test"), folder: folder)
+            try PfanneSetup.addMissingDLLs(of: overlay, engineRoot: engine, prefix: prefix)
+        }
+        try add(.dxmt, ["x86_64-windows/d3d11.dll": "", "x86_64-windows/winemetal.dll": "", "i386-windows/winemetal.dll": ""])
+        let windows = prefix.appending(path: "drive_c/windows")
+        #expect(scratch.contents(windows.appending(path: "system32/d3d11.dll")) == "there")
+        #expect(scratch.contents(windows.appending(path: "system32/winemetal.dll")) == "metal 64")
+        #expect(scratch.contents(windows.appending(path: "syswow64/winemetal.dll")) == "metal 32")
+        #expect(scratch.contents(windows.appending(path: "system32/nvapi64.dll")) == nil)
+        try add(.d3dMetal, ["wine/x86_64-windows/nvapi64.dll": ""])
+        #expect(scratch.contents(windows.appending(path: "system32/nvapi64.dll")) == "nv")
+    }
+
     @Test func installsReplacesAndRemovesDXVKRestoringWinesFiles() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let prefix = try scratch.tree("prefix", [
