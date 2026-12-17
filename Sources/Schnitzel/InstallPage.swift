@@ -32,38 +32,34 @@ struct InstallPage: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent {
-                    Button("Choose File…") { choose() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!canInstall)
-                } label: {
-                    Label {
-                        Text("Install something not listed").fontWeight(.medium)
-                        Text("Choose an installer or program you downloaded (.exe or .msi), then the \(SchnitzelInfo.pfanneSingular) to put it in.")
-                    } icon: {
-                        Image(systemName: "doc.badge.plus").font(.title2)
+        VStack(spacing: 0) {
+            PageHeader(title: "Install") {}
+            VStack(spacing: 20) {
+                PageSection {
+                    HStack(spacing: 14) {
+                        Icon(.document, size: 28, stroke: 1.5).foregroundStyle(Palette.accentText)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Install something not listed").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.text).frame(height: 19)
+                            Text("Choose an installer or program you downloaded (.exe or .msi), then the \(SchnitzelInfo.pfanneSingular) to put it in.")
+                                .font(.system(size: 12)).foregroundStyle(Palette.secondary).frame(minHeight: 16)
+                        }
+                        Spacer(minLength: 0)
+                        Button("Choose File…") { choose() }.buttonStyle(.primaryPill).disabled(!canInstall)
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 14)
+                    if !canInstall {
+                        SettingRow(title: "First, download a Wine engine in Components.") {
+                            Button("Open Components") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.pill)
+                        }
                     }
                 }
-                if !canInstall {
-                    LabeledContent("First, download a Wine engine in Components.") {
-                        Button("Open Components") { openWindow(id: ComponentsWindow.id) }
-                    }
-                }
+                EmptyMessage(title: "No presets yet",
+                             text: "Presets with tested settings for games and launchers come in a later version. Until then, install from a file.") {}
             }
-            Section {
-                ContentUnavailableView {
-                    Label("No Presets Yet", systemImage: "frying.pan")
-                } description: {
-                    Text("Presets with tested settings for games and launchers come in a later version. Until then, install from a file.")
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 30)
-            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
         }
-        .formStyle(.grouped)
-        .navigationTitle("Install")
         .sheet(item: $chosen) { InstallSheet(file: $0.url) }
     }
 
@@ -92,54 +88,42 @@ private struct InstallSheet: View {
 
     var body: some View {
         let engine = model.canCreatePfanne ? model.preferred(.engine)?.version : nil
-        Form {
-            LabeledContent("File", value: file.lastPathComponent)
-            Picker("Install in", selection: $destination) {
-                if engine != nil {
-                    Text("New \(SchnitzelInfo.pfanneSingular)").tag(Pfanne.ID?.none)
-                    Divider()
+        DesignSheet(title: "Install") {
+            PageSection {
+                SettingRow(title: "File") {
+                    Text(file.lastPathComponent).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
                 }
-                ForEach(model.pfannen) { pfanne in
-                    Text(pfanne.name).tag(Optional(pfanne.id))
+                SettingRow(title: "Install in") {
+                    PopUp(title: "Install in", selection: $destination,
+                          options: (engine == nil ? [] : [(nil, "New \(SchnitzelInfo.pfanneSingular)")]) + model.pfannen.map { (Optional($0.id), $0.name) })
+                }
+                if destination == nil {
+                    SettingRow(title: "Name") { DesignField(title: "Name", prompt: "For example: Rockstar", text: $name) }
+                    if nameInUse { WarningRow("A \(SchnitzelInfo.pfanneSingular) with this name already exists.") }
+                    if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
+                        WarningRow("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.")
+                    }
+                } else if let destination, let pfanne = model.pfanne(destination) {
+                    if model.busy[destination] != nil {
+                        WarningRow("Something is being started or set up in this \(SchnitzelInfo.pfanneSingular). Wait a moment.")
+                    } else if !pfanne.isPrefixCreated {
+                        WarningRow("This \(SchnitzelInfo.pfanneSingular) needs to be repaired first. Open its page and click Repair.")
+                    }
                 }
             }
             if destination == nil {
-                TextField("Name", text: $name, prompt: Text("For example: Rockstar"))
-                if nameInUse {
-                    Text("A \(SchnitzelInfo.pfanneSingular) with this name already exists.").foregroundStyle(.red)
-                }
-                if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
-                    Label("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
                 Text("Windows 10 and the default version of every component. You can change all of this later.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else if let destination, let pfanne = model.pfanne(destination) {
-                if model.busy[destination] != nil {
-                    Text("Something is being started or set up in this \(SchnitzelInfo.pfanneSingular). Wait a moment.").foregroundStyle(.secondary)
-                } else if !pfanne.isPrefixCreated {
-                    Label("This \(SchnitzelInfo.pfanneSingular) needs to be repaired first. Open its page and click Repair.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
+                    .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .navigationTitle("Install")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+        } buttons: {
+            Button("Cancel") { dismiss() }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Install") {
+                install(engine: engine)
+                dismiss()
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Install") {
-                    install(engine: engine)
-                    dismiss()
-                }
-                .disabled(!canInstall(engine: engine))
-            }
+            .buttonStyle(.primaryPill)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!canInstall(engine: engine))
         }
         .onAppear { if engine == nil { destination = model.pfannen.first?.id } }
     }

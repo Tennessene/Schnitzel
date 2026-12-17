@@ -20,29 +20,67 @@ import AppKit
 import SchnitzelKit
 import SwiftUI
 
-/// Installed and downloadable components. Minimal layout; Phase 7 adds the full updater.
+/// Installed and downloadable components. Phase 7 adds the full updater.
 struct ComponentsWindow: View {
     static let id = "components"
     @Environment(AppModel.self) private var model
+    @State private var kind = ComponentKind.engine
 
     var body: some View {
-        TabView {
-            ForEach([ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal], id: \.self) { kind in
+        VStack(spacing: 0) {
+            Segments(title: "Components", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal].map {
+                ($0, $0 == .engine ? "Wine Engines" : $0 == .libraries ? "Libraries" : $0.displayName)
+            })
+            .frame(maxWidth: .infinity)
+            .frame(height: 60)
+            Palette.separator.frame(height: 1)
+            ScrollView {
                 ComponentKindView(kind: kind)
-                    .tabItem { Text(kind == .engine ? "Wine Engines" : kind == .libraries ? "Libraries" : kind.displayName) }
+                    .id(kind)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 22)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding()
-        .frame(minWidth: 640, minHeight: 480)
-        .alert("Something went wrong", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
-        )) {
-            Button("OK") { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
+        .background(Palette.window)
+        .ignoresSafeArea()
+        .frame(minWidth: 720, minHeight: 480)
+        .errorDialog(model)
     }
+}
+
+/// A version's name with its notes under it, and controls on the right.
+private struct ComponentRow<Details: View, Controls: View>: View {
+    let version: String
+    @ViewBuilder let details: Details
+    @ViewBuilder let controls: Controls
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(version).font(.system(size: 13, weight: .medium).monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
+                details
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            HStack(spacing: 8) { controls }.buttonStyle(.pill)
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 10)
+    }
+}
+
+/// Small text under a version.
+private struct Detail: View {
+    let text: String
+    var color = Palette.secondary
+
+    init(_ text: String, _ color: Color = Palette.secondary) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View { Text(text).font(.system(size: 12)).foregroundStyle(color) }
 }
 
 private struct ComponentKindView: View {
@@ -50,51 +88,41 @@ private struct ComponentKindView: View {
     let kind: ComponentKind
 
     var body: some View {
-        Form {
-            Section {
-                let installed = model.installed(kind)
-                if installed.isEmpty {
-                    Text("Nothing installed yet.").foregroundStyle(.secondary)
-                }
-                ForEach(installed) { component in
-                    InstalledRow(component: component)
-                }
-            } header: {
-                HStack {
-                    Text("Installed")
-                    Spacer()
-                    if kind != .d3dMetal {
+        let installed = model.installed(kind)
+        VStack(alignment: .leading, spacing: 22) {
+            PageSection(title: "Installed") {
+                if installed.isEmpty { SettingRow(title: "Nothing installed yet.") {} }
+                ForEach(installed) { InstalledRow(component: $0) }
+                if kind != .d3dMetal {
+                    HStack(spacing: 8) {
+                        Text("Have an archive you downloaded yourself?").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                        Spacer(minLength: 0)
                         if let local = model.localInstall, local.kind == kind {
-                            ProgressView().controlSize(.small)
-                            Text(local.status).font(.caption).foregroundStyle(.secondary)
+                            Spinner().foregroundStyle(Palette.accentText)
+                            Detail(local.status)
                         }
                         Button("Install from File…") { chooseArchive() }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.pill)
                             .disabled(model.localInstall != nil)
                             .help("Install an archive you downloaded yourself, for example from a draft release. A SHA256SUMS file next to it is checked automatically.")
                     }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
                 }
             }
-
             if kind == .d3dMetal {
                 D3DMetalImportSection()
             } else {
-                ForEach(ComponentSource.sources(for: kind)) { source in
-                    AvailableSection(source: source)
-                }
+                ForEach(ComponentSource.sources(for: kind)) { AvailableSection(source: $0) }
             }
         }
-        .formStyle(.grouped)
-        .confirmationDialog(
-            "Install \(model.pendingUnverified?.fileName ?? "") without a checksum file?",
-            isPresented: Binding(get: { model.pendingUnverified?.kind == kind },
-                                 set: { if !$0 { model.pendingUnverified = nil } }),
-            titleVisibility: .visible
+        .designDialog(
+            isPresented: Binding(get: { model.pendingUnverified?.kind == kind }, set: { if !$0 { model.pendingUnverified = nil } }),
+            title: "Install \(model.pendingUnverified?.fileName ?? "") without a checksum file?",
+            message: "There's no SHA256SUMS file next to it, so Schnitzel can't check it. Install it only if this SHA-256 matches the one on the release page:\n\n\(model.pendingUnverified?.sha256 ?? "")"
         ) {
-            Button("Install") { Task { await model.confirmPendingUnverified() } }
-            Button("Cancel", role: .cancel) { model.pendingUnverified = nil }
-        } message: {
-            Text("There's no SHA256SUMS file next to it, so Schnitzel can't check it. Install it only if this SHA-256 matches the one on the release page:\n\n\(model.pendingUnverified?.sha256 ?? "")")
+            Button("Cancel") { model.pendingUnverified = nil }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Install") { Task { await model.confirmPendingUnverified() } }.buttonStyle(.primaryPill)
         }
     }
 
@@ -118,35 +146,25 @@ private struct InstalledRow: View {
 
     var body: some View {
         let usedBy = model.usage(of: component)
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(component.version).font(.body.monospaced())
-                    if component.componentSource?.isTemporaryReference == true {
-                        TemporaryBadge()
-                    }
-                }
-                if let problem = model.knownProblem(of: component) {
-                    Label(problem, systemImage: "exclamationmark.octagon")
-                        .font(.caption).foregroundStyle(.red)
-                }
-                ForEach(component.manifest.notes, id: \.self) { note in
-                    Text(note).font(.caption).foregroundStyle(.secondary)
-                }
-                Text(usedBy.isEmpty ? "Not used by any \(SchnitzelInfo.pfanneSingular)" : "Used by \(usedBy.joined(separator: ", "))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([component.folder])
-            }
-            Button("Move to Trash", role: .destructive) { confirmingRemoval = true }
+        ComponentRow(version: component.version) {
+            if component.componentSource?.isTemporaryReference == true { TemporaryBadge() }
+            if let problem = model.knownProblem(of: component) { Detail(problem, Palette.red) }
+            ForEach(component.manifest.notes, id: \.self) { Detail($0) }
+            Detail(usedBy.isEmpty ? "Not used by any \(SchnitzelInfo.pfanneSingular)" : "Used by \(usedBy.joined(separator: ", "))")
+        } controls: {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([component.folder]) }
+            Button("Move to Trash") { confirmingRemoval = true }
                 .disabled(!usedBy.isEmpty)
                 .help(usedBy.isEmpty ? "" : "Switch these \(SchnitzelInfo.pfannePlural) to another version first.")
         }
-        .confirmationDialog("Move \(component.kind.displayName) \(component.version) to the Trash?",
-                            isPresented: $confirmingRemoval) {
-            Button("Move to Trash", role: .destructive) { model.remove(component) }
+        .designDialog(isPresented: $confirmingRemoval, title: "Move \(component.kind.displayName) to the Trash?",
+                      message: "\(component.version) isn't used by any \(SchnitzelInfo.pfanneSingular). You can get it back from the Trash until you empty it.") {
+            Button("Cancel") { confirmingRemoval = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Move to Trash") {
+                confirmingRemoval = false
+                model.remove(component)
+            }
+            .buttonStyle(.destructivePill)
         }
     }
 }
@@ -156,28 +174,29 @@ private struct AvailableSection: View {
     let source: ComponentSource
 
     var body: some View {
-        Section {
-            if let error = model.catalogErrors[source.id] {
-                Text(error).foregroundStyle(.red)
-            }
-            if model.isLoadingCatalog(source) {
-                ProgressView().controlSize(.small)
-            }
-            ForEach(model.available[source.id] ?? []) { component in
-                AvailableRow(component: component, match: model.match(component))
-            }
-        } header: {
-            HStack {
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text(source.displayName)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(source.displayName).font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                         if source.isTemporaryReference { TemporaryBadge() }
                     }
-                    Text(source.summary).font(.caption).foregroundStyle(.secondary)
+                    Detail(source.summary)
                 }
-                Spacer()
-                Button("Refresh") { Task { await model.loadCatalog(source, force: true) } }
-                    .buttonStyle(.borderless)
+                Spacer(minLength: 0)
+                Button("Refresh") { Task { await model.loadCatalog(source, force: true) } }.buttonStyle(.pill)
+            }
+            .padding(.horizontal, 2)
+            PageSection {
+                if let error = model.catalogErrors[source.id] { WarningRow(error) }
+                if model.isLoadingCatalog(source) {
+                    SettingRow(title: "Loading…") { Spinner().foregroundStyle(Palette.accentText) }
+                }
+                let available = model.available[source.id] ?? []
+                if available.isEmpty, !model.isLoadingCatalog(source), model.catalogErrors[source.id] == nil {
+                    SettingRow(title: "Nothing to download here.") {}
+                }
+                ForEach(available) { AvailableRow(component: $0, match: model.match($0)) }
             }
         }
         .task { await model.loadCatalog(source) }
@@ -190,41 +209,31 @@ private struct AvailableRow: View {
     let match: ComponentMatch
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(component.version).font(.body.monospaced())
-                    if component.isPrerelease {
-                        Text("Test build").font(.caption.bold()).foregroundStyle(.orange)
-                            .help("Published as a pre-release on GitHub: a build that is still being tested.")
-                    }
-                    if component.isRecommended {
-                        Text("Recommended").font(.caption.bold()).foregroundStyle(.tint)
-                    } else if component.knownProblem != nil {
-                        Text("Doesn't work in Schnitzel").font(.caption.bold()).foregroundStyle(.red)
-                    } else if !component.isSupported {
-                        Text("Not supported by its maintainers").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Text("\(component.published.formatted(date: .abbreviated, time: .omitted)) · \(ByteCountFormatter.string(fromByteCount: component.size, countStyle: .file))\(component.sha256 == nil ? " · no checksum" : "")")
-                    .font(.caption).foregroundStyle(.secondary)
+        ComponentRow(version: component.version) {
+            if component.isPrerelease {
+                Detail("Test build", Palette.amber).fontWeight(.semibold)
+                    .help("Published as a pre-release on GitHub: a build that is still being tested.")
             }
-            Spacer()
+            if component.isRecommended {
+                Detail("Recommended", Palette.accentText).fontWeight(.semibold)
+            } else if component.knownProblem != nil {
+                Detail("Doesn't work in Schnitzel", Palette.red).fontWeight(.semibold)
+            } else if !component.isSupported {
+                Detail("Not supported by its maintainers")
+            }
+            Detail("\(component.published.formatted(date: .abbreviated, time: .omitted)) · \(ByteCountFormatter.string(fromByteCount: component.size, countStyle: .file))\(component.sha256 == nil ? " · no checksum" : "")")
+        } controls: {
             if let progress = model.downloads[component.id] {
                 switch progress {
                 case .downloading(let received, let total):
-                    ProgressView(value: Double(received), total: Double(max(total, 1)))
-                        .frame(width: 120)
-                case .verifying:
-                    Text("Verifying…").foregroundStyle(.secondary)
-                case .installing:
-                    Text("Installing…").foregroundStyle(.secondary)
+                    ProgressView(value: Double(received), total: Double(max(total, 1))).tint(Palette.accent).frame(width: 120)
+                case .verifying: Detail("Verifying…")
+                case .installing: Detail("Installing…")
                 }
             } else if match == .sameFile {
-                Text("Installed").foregroundStyle(.secondary)
+                Detail("Installed")
             } else if match == .differentFile {
-                Text("A different file is installed under this name")
-                    .font(.caption).foregroundStyle(.red)
+                Detail("A different file is installed under this name", Palette.red)
                     .help("The installed version's SHA-256 differs from this download. Schnitzel never replaces it on its own.")
             } else {
                 Button("Download") { Task { await model.download(component) } }
@@ -237,11 +246,11 @@ private struct AvailableRow: View {
 private struct TemporaryBadge: View {
     var body: some View {
         Text("Temporary reference")
-            .font(.caption.bold())
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(.orange.opacity(0.2), in: Capsule())
-            .foregroundStyle(.orange)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Palette.amber)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Palette.chip, in: .capsule(style: .circular))
             .help("A stand-in until Schnitzel's own builds are ready.")
     }
 }
@@ -251,23 +260,31 @@ private struct D3DMetalImportSection: View {
     @State private var mounted: [URL] = []
 
     var body: some View {
-        Section {
+        PageSection(title: "Import D3DMetal") {
             Text("D3DMetal is part of Apple's Game Porting Toolkit. Schnitzel can't include it, so you download it from Apple yourself (free Apple ID needed), open the disk image, then import it here.")
-                .foregroundStyle(.secondary)
-            Link("Get the Game Porting Toolkit from Apple", destination: D3DMetalImport.downloadPage)
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 12)
             ForEach(mounted, id: \.self) { volume in
-                HStack {
-                    Text(volume.lastPathComponent)
-                    Spacer()
-                    Button("Import") { Task { await model.importD3DMetal(from: volume) } }
+                SettingRow(title: volume.lastPathComponent) {
+                    Button("Import") { Task { await model.importD3DMetal(from: volume) } }.buttonStyle(.primaryPill)
                 }
             }
-            HStack {
-                Button("Choose Folder…") { chooseFolder() }
+            HStack(spacing: 8) {
+                Link("Get the Game Porting Toolkit from Apple", destination: D3DMetalImport.downloadPage)
+                    .font(.system(size: 13, weight: .medium))
+                    .tint(Palette.accentText)
+                Spacer(minLength: 0)
                 Button("Look Again") { mounted = D3DMetalImport.mountedToolkits() }
+                Button("Choose Folder…") { chooseFolder() }
             }
-        } header: {
-            Text("Import D3DMetal")
+            .buttonStyle(.pill)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 9)
         }
         .onAppear { mounted = D3DMetalImport.mountedToolkits() }
     }

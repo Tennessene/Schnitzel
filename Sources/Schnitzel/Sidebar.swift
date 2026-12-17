@@ -21,6 +21,7 @@ import SwiftUI
 
 /// The Pfannen with their programs, then Components and Install at the bottom.
 struct Sidebar: View {
+    static let width: CGFloat = 264
     /// View > Show Programs in Sidebar.
     static let showsProgramsKey = "showsProgramsInSidebar"
 
@@ -30,65 +31,96 @@ struct Sidebar: View {
     /// Folder names of closed Pfannen, one per line.
     @AppStorage("closedPfannen") private var closedList = ""
     @Binding var showingNewPfanne: Bool
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        List(selection: listSelection) {
-            Section {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: WindowButtonPlacement.barHeight) // the window's own buttons
+            HStack(spacing: 0) {
+                Text(SchnitzelInfo.pfannePlural)
+                    .font(.system(size: 12, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { showingNewPfanne = true } label: {
+                    Icon(.plus, size: 17).frame(width: 30, height: 30).contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("New \(SchnitzelInfo.pfanneSingular)")
+                .help("New \(SchnitzelInfo.pfanneSingular)")
+            }
+            .foregroundStyle(Palette.secondary)
+            .padding(.leading, 10)
+            .padding(.vertical, 4)
+            pfannen
+            bottomItems
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 12)
+        .frame(width: Self.width - 1)
+        .background(Palette.sidebar)
+        .overlay(alignment: .trailing) { Palette.separator.frame(width: 1).offset(x: 1) }
+        .padding(.trailing, 1)
+    }
+
+    private var pfannen: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: showsPrograms ? 14 : 2) {
                 if model.pfannen.isEmpty {
                     Text("No \(SchnitzelInfo.pfannePlural) yet")
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
                 }
-                if !showsPrograms {
-                    ForEach(model.pfannen) { PfanneHeading(pfanne: $0, showsActivity: true, isOpen: nil) }
-                }
-            } header: {
-                HStack {
-                    Text(SchnitzelInfo.pfannePlural)
-                    Spacer()
-                    Button("New \(SchnitzelInfo.pfanneSingular)", systemImage: "plus") { showingNewPfanne = true }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("New \(SchnitzelInfo.pfanneSingular)")
-                }
-            }
-            if showsPrograms {
                 ForEach(model.pfannen) { pfanne in
-                    // A section each, so there's space between one Pfanne's programs and the next.
-                    Section {
-                        let open = isOpen(pfanne)
-                        PfanneHeading(pfanne: pfanne, showsActivity: !open.wrappedValue, isOpen: open)
-                        if open.wrappedValue {
-                            ForEach(model.visiblePrograms(in: pfanne)) { ProgramItem(program: $0, pfanne: pfanne) }
-                        }
+                    VStack(spacing: 1) {
+                        let programs = shownPrograms(of: pfanne)
+                        PfanneHeading(pfanne: pfanne, showsActivity: programs.isEmpty, isOpen: showsPrograms ? isOpen(pfanne) : nil)
+                        ForEach(programs) { ProgramItem(program: $0, pfanne: pfanne) }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomItems }
+        .scrollBounceBehavior(.basedOnSize)
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onMoveCommand { move($0) }
+        .onChange(of: model.selection) { isFocused = model.selection != nil }
     }
 
     private var bottomItems: some View {
         VStack(spacing: 2) {
-            Divider().padding(.bottom, 6)
-            Button { openWindow(id: ComponentsWindow.id) } label: {
-                BottomItem(title: "Components", symbol: "shippingbox", isSelected: false)
+            Palette.separator.frame(height: 1).padding(.bottom, 8)
+            SidebarRow(isSelected: false) { openWindow(id: ComponentsWindow.id) } content: {
+                Icon(.box, size: 17).foregroundStyle(Palette.secondary)
+                Text("Components")
             }
-            Button { model.selection = .install } label: {
-                BottomItem(title: "Install", symbol: "square.and.arrow.down", isSelected: model.selection == .install)
+            SidebarRow(isSelected: model.selection == .install) { model.selection = .install } content: {
+                Icon(.install, size: 17).foregroundStyle(Palette.accentText)
+                Text("Install")
             }
-            .accessibilityAddTraits(model.selection == .install ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 10)
     }
 
-    /// Install isn't a row of the list, and clicking empty space shouldn't close the page.
-    private var listSelection: Binding<MainSelection?> {
-        Binding(
-            get: { model.selection == .install ? nil : model.selection },
-            set: { if let new = $0 { model.selection = new } }
-        )
+    private func shownPrograms(of pfanne: Pfanne) -> [InstalledProgram] {
+        showsPrograms && isOpen(pfanne).wrappedValue ? model.visiblePrograms(in: pfanne) : []
+    }
+
+    /// The arrow keys move through the list as in any Mac sidebar.
+    private func move(_ direction: MoveCommandDirection) {
+        let rows: [MainSelection] = model.pfannen.flatMap { pfanne in
+            [.pfanne(pfanne.id)] + shownPrograms(of: pfanne).map { .program(ProgramReference(pfanne: pfanne.id, program: $0.id)) }
+        } + [.install]
+        let current = model.selection.flatMap(rows.firstIndex(of:))
+        switch direction {
+        case .up: model.selection = rows[max((current ?? rows.count) - 1, 0)]
+        case .down: model.selection = rows[min((current ?? -1) + 1, rows.count - 1)]
+        case .left, .right:
+            if case .pfanne(let id) = model.selection, let pfanne = model.pfanne(id) { isOpen(pfanne).wrappedValue = direction == .right }
+        default: break
+        }
     }
 
     private func isOpen(_ pfanne: Pfanne) -> Binding<Bool> {
@@ -108,21 +140,29 @@ struct Sidebar: View {
     }
 }
 
-private struct BottomItem: View {
-    let title: String
-    let symbol: String
+/// A clickable row.
+private struct SidebarRow<Content: View>: View {
     let isSelected: Bool
+    var height: CGFloat = 32
+    var leading: CGFloat = 10
+    var spacing: CGFloat = 9
+    let action: () -> Void
+    @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).frame(width: 22)
-            Text(title)
+        Button(action: action) {
+            HStack(spacing: spacing) { content }
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(Palette.text)
+                .lineLimit(1)
+                .padding(.leading, leading)
+                .padding(.trailing, 10)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+                .background(isSelected ? Palette.selection : .clear, in: .rect(cornerRadius: 8, style: .circular))
+                .contentShape(.rect)
         }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(isSelected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
-            .contentShape(.rect)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -136,31 +176,32 @@ private struct PfanneHeading: View {
     let isOpen: Binding<Bool>?
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "frying.pan")
-                .frame(width: 22)
-                .accessibilityHidden(true)
-            Text(pfanne.name)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-            Spacer(minLength: 4)
+        let canOpen = isOpen != nil && !model.visiblePrograms(in: pfanne).isEmpty
+        SidebarRow(isSelected: model.selection == .pfanne(pfanne.id), height: 34, spacing: 8) {
+            model.selection = .pfanne(pfanne.id)
+        } content: {
+            Icon(.pan, size: 18, stroke: 2.1).foregroundStyle(Palette.accentText)
+            Text(pfanne.name).font(.system(size: 14, weight: .bold))
+            Spacer(minLength: 0)
             if model.busy[pfanne.id] != nil {
-                ProgressView().controlSize(.mini)
+                Spinner().foregroundStyle(Palette.accentText)
             } else if showsActivity, isBusyWithPrograms {
-                Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
+                Circle().fill(Palette.green).frame(width: 8, height: 8).accessibilityLabel("Running")
             }
-            if let isOpen, !model.visiblePrograms(in: pfanne).isEmpty {
-                Button(isOpen.wrappedValue ? "Hide \(pfanne.name)'s programs" : "Show \(pfanne.name)'s programs", systemImage: "chevron.right") {
-                    isOpen.wrappedValue.toggle()
+            if canOpen { Color.clear.frame(width: 12, height: 12) }
+        }
+        .overlay(alignment: .trailing) {
+            if canOpen, let isOpen {
+                Button { isOpen.wrappedValue.toggle() } label: {
+                    Icon(isOpen.wrappedValue ? .chevronDown : .chevronRight, size: 12, stroke: 2.4)
+                        .foregroundStyle(Palette.secondary)
+                        .padding(10)
+                        .contentShape(.rect)
                 }
-                .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
-                .imageScale(.small)
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(isOpen.wrappedValue ? 90 : 0))
+                .accessibilityLabel(isOpen.wrappedValue ? "Hide programs of \(pfanne.name)" : "Show programs of \(pfanne.name)")
             }
         }
-        .tag(MainSelection.pfanne(pfanne.id))
     }
 
     private var isBusyWithPrograms: Bool {
@@ -175,23 +216,24 @@ private struct ProgramItem: View {
     let pfanne: Pfanne
 
     var body: some View {
-        HStack(spacing: 7) {
-            ProgramIconView(program: program, size: program.isLauncher ? 15 : 20)
-                .frame(width: 20)
+        let selection = MainSelection.program(ProgramReference(pfanne: pfanne.id, program: program.id))
+        let isSelected = model.selection == selection
+        let small = program.isLauncher
+        SidebarRow(isSelected: isSelected, height: small ? 27 : 32, leading: small ? 20 : 17, spacing: small ? 10 : 9) {
+            model.selection = selection
+        } content: {
+            ProgramIconView(program: program, size: small ? 16 : 22)
             Text(program.name)
-                .font(program.isLauncher ? .callout : .body)
-                .foregroundStyle(program.isLauncher ? .secondary : .primary)
-                .lineLimit(1)
-                .help(program.name)
-            Spacer(minLength: 4)
+                .font(.system(size: small ? 12 : 13, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(small ? Palette.secondary : Palette.text)
+            Spacer(minLength: 0)
             switch model.state(of: program, in: pfanne) {
             case .idle: EmptyView()
-            case .starting: ProgressView().controlSize(.mini).accessibilityLabel("Starting")
-            case .running: Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
+            case .starting: Spinner().foregroundStyle(Palette.accentText).accessibilityElement().accessibilityLabel("Starting")
+            case .running: Circle().fill(Palette.green).frame(width: 8, height: 8).accessibilityLabel("Running")
             }
         }
-        .padding(.leading, 8)
-        .tag(MainSelection.program(ProgramReference(pfanne: pfanne.id, program: program.id)))
+        .help(program.name)
         .contextMenu {
             Button("Launch") { Task { await model.launch(program, in: pfanne) } }
                 .disabled(model.busy[pfanne.id] != nil)

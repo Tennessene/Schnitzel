@@ -66,6 +66,8 @@ final class AppModel {
     /// Programs running per Pfanne.
     private(set) var running: [Pfanne.ID: [String]] = [:]
 
+    /// Asks whether programs may be stopped to apply changed settings. The main window shows it.
+    private(set) var stopQuestion: StopQuestion?
     var errorMessage: String?
     /// The log that explains `errorMessage`, if any; the alert offers to show it.
     var errorLog: URL?
@@ -347,6 +349,18 @@ final class AppModel {
         await refreshPrograms()
     }
 
+    struct StopQuestion {
+        let title: String
+        let message: String
+        fileprivate let answer: CheckedContinuation<Bool, Never>
+    }
+
+    func answerStopQuestion(_ canStop: Bool) {
+        guard let question = stopQuestion else { return }
+        stopQuestion = nil
+        question.answer.resume(returning: canStop)
+    }
+
     /// Changed settings are written when nothing runs in the Pfanne. If something does, asks
     /// whether to stop it. Throws `CancellationError` if the user doesn't want to.
     private func makeRoomForChanges(in pfanne: Pfanne) async throws {
@@ -355,17 +369,20 @@ final class AppModel {
         let activity = await Task.detached {
             PfanneActivity(processes: WineProcess.all(), programs: programs, in: pfanne)
         }.value
+        // Only one question at a time; another Pfanne's is already on screen.
         guard activity.hasPrograms else { return }
+        guard stopQuestion == nil else { throw CancellationError() }
 
         let names = programs.filter { activity.programs[$0.id] != nil }.map(\.name) + activity.others
-        let alert = NSAlert()
-        alert.messageText = "Stop everything in “\(pfanne.name)” first?"
-        alert.informativeText = "Its settings changed, and they can only be applied while nothing runs in it."
-            + (names.isEmpty ? "" : " Still running: \(names.formatted(.list(type: .and))).")
-            + " Anything you haven't saved in those programs is lost."
-        alert.addButton(withTitle: "Stop and Continue")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { throw CancellationError() }
+        let canStop = await withCheckedContinuation { answer in
+            stopQuestion = StopQuestion(
+                title: "Stop everything in “\(pfanne.name)” first?",
+                message: "Its settings changed, and they can only be applied while nothing runs in it."
+                    + (names.isEmpty ? "" : " Still running: \(names.formatted(.list(type: .and))).")
+                    + " Anything you haven't saved in those programs is lost.",
+                answer: answer)
+        }
+        guard canStop else { throw CancellationError() }
         busy[pfanne.id] = "Stopping programs…"
         try await Wine.kill(runtime: try WineRuntime.prepare(for: pfanne, store: componentStore))
     }

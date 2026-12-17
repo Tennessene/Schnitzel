@@ -30,6 +30,7 @@ struct SchnitzelApp: App {
             MainWindowContent(appDelegate: appDelegate)
                 .environment(model)
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 800)
         .commands {
             CommandGroup(replacing: .appInfo) {
@@ -48,7 +49,8 @@ struct SchnitzelApp: App {
             ComponentsWindow()
                 .environment(model)
         }
-        .defaultSize(width: 720, height: 560)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 760, height: 640)
     }
 }
 
@@ -83,7 +85,7 @@ private struct PfanneCommands: Commands {
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(showingNewPfanne == nil)
         }
-        CommandGroup(before: .sidebar) {
+        CommandGroup(after: .toolbar) {
             Toggle("Show Programs in Sidebar", isOn: $showsPrograms)
         }
     }
@@ -96,7 +98,7 @@ private struct MainWindowContent: View {
 
     var body: some View {
         ContentView()
-            .frame(minWidth: 820, minHeight: 480)
+            .frame(minWidth: 900, minHeight: 480)
             .onAppear {
                 let openWindow = openWindow
                 appDelegate.reopenMainWindow = {

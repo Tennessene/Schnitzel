@@ -26,46 +26,44 @@ struct ContentView: View {
 
     private var welcome: some View { WelcomeView(showingNewPfanne: $showingNewPfanne) }
 
-    var body: some View {
-        NavigationSplitView {
-            Sidebar(showingNewPfanne: $showingNewPfanne)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 400)
-        } detail: {
-            switch model.selection {
-            case .pfanne(let id):
-                if let pfanne = model.pfanne(id) { PfannePage(pfanne: pfanne).id(id) } else { welcome }
-            case .program(let reference):
-                if let pfanne = model.pfanne(reference.pfanne), let program = model.program(reference) {
-                    ProgramPage(program: program, pfanne: pfanne).id(reference)
-                } else {
-                    welcome
-                }
-            case .install:
-                InstallPage()
-            case nil:
+    @ViewBuilder
+    private var page: some View {
+        switch model.selection {
+        case .pfanne(let id):
+            if let pfanne = model.pfanne(id) { PfannePage(pfanne: pfanne).id(id) } else { welcome }
+        case .program(let reference):
+            if let pfanne = model.pfanne(reference.pfanne), let program = model.program(reference) {
+                ProgramPage(program: program, pfanne: pfanne).id(reference)
+            } else {
                 welcome
             }
+        case .install:
+            InstallPage()
+        case nil:
+            welcome
         }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar(showingNewPfanne: $showingNewPfanne)
+            page.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .background(Palette.window)
+        .background(WindowButtonPlacement())
+        .ignoresSafeArea()
         .task { model.startMonitoring() }
         .navigationTitle(SchnitzelInfo.appName)
         .focusedSceneValue(\.showingNewPfanne, $showingNewPfanne)
-        .sheet(isPresented: $showingNewPfanne) {
-            NewPfanneSheet()
-        }
-        .alert("Something went wrong", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil; model.errorLog = nil } }
-        )) {
-            if let log = model.errorLog {
-                Button("Show Log") {
-                    NSWorkspace.shared.activateFileViewerSelecting([log])
-                    model.errorMessage = nil
-                    model.errorLog = nil
-                }
+        .background { Color.clear.sheet(isPresented: $showingNewPfanne) { NewPfanneSheet() } }
+        .errorDialog(model)
+        // On a view of its own: one view shows only one sheet at a time.
+        .background {
+            Color.clear.designDialog(isPresented: Binding(get: { model.stopQuestion != nil }, set: { if !$0 { model.answerStopQuestion(false) } }),
+                                     title: model.stopQuestion?.title ?? "", message: model.stopQuestion?.message ?? "") {
+                Button("Cancel") { model.answerStopQuestion(false) }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+                Button("Stop and Continue") { model.answerStopQuestion(true) }.buttonStyle(.primaryPill).keyboardShortcut(.defaultAction)
             }
-            Button("OK", role: .cancel) { model.errorMessage = nil; model.errorLog = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
         }
     }
 }
@@ -81,24 +79,41 @@ private struct WelcomeView: View {
     @Binding var showingNewPfanne: Bool
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Welcome to \(SchnitzelInfo.appName)", systemImage: "frying.pan")
-        } description: {
-            if !model.canCreatePfanne {
-                Text("\(SchnitzelInfo.tagline)\nStart by downloading a Wine engine and the runtime libraries in Components.")
+        EmptyMessage(
+            title: "Welcome to \(SchnitzelInfo.appName)",
+            text: "\(SchnitzelInfo.tagline) " + (model.canCreatePfanne
+                ? "Create a \(SchnitzelInfo.pfanneSingular) to install a game or launcher."
+                : "Start by downloading a Wine engine and the runtime libraries in Components.")
+        ) {
+            if model.canCreatePfanne {
+                Button("Install a Program…") { model.selection = .install }.buttonStyle(.pill)
+                Button("New \(SchnitzelInfo.pfanneSingular)…") { showingNewPfanne = true }.buttonStyle(.primaryPill)
             } else {
-                Text("\(SchnitzelInfo.tagline)\nCreate a \(SchnitzelInfo.pfanneSingular) to install a game or launcher.")
-            }
-        } actions: {
-            if !model.canCreatePfanne {
-                Button("Open Components") { openWindow(id: ComponentsWindow.id) }
-                    .buttonStyle(.borderedProminent)
-            } else {
-                Button("New \(SchnitzelInfo.pfanneSingular)") { showingNewPfanne = true }
-                    .buttonStyle(.borderedProminent)
-                Button("Install a Program…") { model.selection = .install }
+                Button("Open Components") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.primaryPill)
             }
         }
+    }
+}
+
+/// A pan, a title and a sentence in the middle of an empty page, with buttons if there's something to do.
+struct EmptyMessage<Buttons: View>: View {
+    let title: String
+    let text: String
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Icon(.pan, size: 44, stroke: 1.3).foregroundStyle(Palette.secondary)
+            Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(Palette.text).frame(height: 23)
+            Text(text)
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(Palette.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 400)
+            if Buttons.self != EmptyView.self { HStack(spacing: 8) { buttons }.padding(.top, 6) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -111,55 +126,38 @@ struct NewPfanneSheet: View {
 
     var body: some View {
         let engines = model.installed(.engine)
-        Form {
-            TextField("Name", text: $name, prompt: Text("For example: Rockstar"))
-            Picker("Wine engine", selection: $engine) {
-                if engines.isEmpty {
-                    Text("None installed").tag(String?.none)
+        let problem = engines.first(where: { $0.version == engine }).flatMap(model.knownProblem(of:))
+        DesignSheet(title: "New \(SchnitzelInfo.pfanneSingular)") {
+            PageSection {
+                SettingRow(title: "Name") { DesignField(title: "Name", prompt: "For example: Rockstar", text: $name) }
+                SettingRow(title: "Wine engine") {
+                    if engines.isEmpty {
+                        Button("Download in Components…") { openWindow(id: ComponentsWindow.id) }.buttonStyle(.pill)
+                    } else {
+                        PopUp(title: "Wine engine", selection: $engine, options: engines.map { engine in
+                            (Optional(engine.version), model.knownProblem(of: engine) != nil ? "\(engine.version) (doesn't work in Schnitzel)"
+                                : engine.componentSource?.isTemporaryReference == true ? "\(engine.version) (temporary reference)" : engine.version)
+                        })
+                    }
                 }
-                ForEach(engines) { engine in
-                    Text(model.knownProblem(of: engine) != nil ? "\(engine.version) (doesn't work in Schnitzel)"
-                         : engine.componentSource?.isTemporaryReference == true
-                         ? "\(engine.version) (temporary reference)" : engine.version)
-                        .tag(Optional(engine.version))
+                if let problem { WarningRow(problem) }
+                if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
+                    WarningRow("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.")
                 }
-            }
-            if engines.isEmpty {
-                Button("Download an engine in Components…") {
-                    openWindow(id: ComponentsWindow.id)
-                }
-            }
-            if let engine, let chosen = engines.first(where: { $0.version == engine }),
-               let problem = model.knownProblem(of: chosen) {
-                Label(problem, systemImage: "exclamationmark.octagon")
-                    .foregroundStyle(.red)
-            }
-            if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
-                Label("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
             }
             Text("Windows 10, \(model.installed(.d3dMetal).isEmpty ? "no D3DMetal yet" : "D3DMetal") and the default versions of the other components. You can change all of this later.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .formStyle(.grouped)
-        .frame(width: 440)
-        .navigationTitle("New \(SchnitzelInfo.pfanneSingular)")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            Button("Cancel") { dismiss() }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Create") {
+                guard let engine else { return }
+                let name = name
+                dismiss()
+                Task { await model.createPfanne(name: name, engine: engine) }
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Create") {
-                    guard let engine else { return }
-                    let name = name
-                    dismiss()
-                    Task { await model.createPfanne(name: name, engine: engine) }
-                }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || engine == nil
-                          || engines.first(where: { $0.version == engine }).flatMap(model.knownProblem(of:)) != nil)
-            }
+            .buttonStyle(.primaryPill)
+            .keyboardShortcut(.defaultAction)
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || engine == nil || problem != nil)
         }
         .onAppear { engine = engine ?? model.preferred(.engine)?.version }
     }

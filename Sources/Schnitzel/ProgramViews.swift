@@ -37,7 +37,7 @@ struct ProgramIconView: View {
                     .font(.system(size: size * 0.45))
                     .foregroundStyle(.secondary)
                     .frame(width: size, height: size)
-                    .background(.quaternary, in: .rect(cornerRadius: size * 0.22))
+                    .background(Palette.chip, in: .rect(cornerRadius: size * 0.23, style: .circular))
             }
         }
         .frame(width: size, height: size)
@@ -70,50 +70,35 @@ final class ProgramIconCache {
     }
 }
 
-/// "Running", or "Starting" with the seconds so far.
-struct ProgramStatusView: View {
-    let state: AppModel.ProgramState
-
+/// The green dot and "Running".
+struct RunningLabel: View {
     var body: some View {
-        switch state {
-        case .idle:
-            EmptyView()
-        case .starting(let since):
-            HStack(spacing: 5) {
-                ProgressView().controlSize(.mini)
-                StartingTime(since: since)
-            }
-            .foregroundStyle(.tint)
-        case .running:
-            HStack(spacing: 5) {
-                Circle().fill(.green).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text("Running")
-            }
+        HStack(spacing: 6) {
+            Circle().frame(width: 8, height: 8)
+            Text("Running").fontWeight(.semibold)
         }
+        .foregroundStyle(Palette.green)
     }
 }
 
-/// "Starting, 12 seconds so far", counting.
+/// "12 seconds so far", counting.
 struct StartingTime: View {
     let since: Date
-    /// Leaves out "Starting", for places that already say it.
-    var onlyTime = false
+    var prefix = ""
+    var suffix = ""
 
     var body: some View {
         TimelineView(.periodic(from: since, by: 1)) { context in
             let seconds = max(0, Int(context.date.timeIntervalSince(since)))
-            Text(onlyTime ? "\(seconds) \(seconds == 1 ? "second" : "seconds") so far"
-                 : seconds < 3 ? "Starting…" : "Starting, \(seconds) seconds so far")
-                .monospacedDigit()
+            Text("\(prefix)\(seconds) \(seconds == 1 ? "second" : "seconds") so far\(suffix)").monospacedDigit()
         }
     }
 }
 
 extension InstalledProgram {
-    /// What to expect while it starts. Nil for programs that usually open quickly.
-    var startingHint: String? {
-        if isSteamGame { return "Steam opens first, and the game can take a while to show its window." }
-        return isLauncher ? "Its window can take 20 seconds or more." : nil
+    /// "Steam game", "Launcher" or "Windows program".
+    var kindName: String {
+        isSteamGame ? "Steam game" : isLauncher ? "Launcher" : "Windows program"
     }
 }
 
