@@ -55,6 +55,16 @@ public struct WineRuntime: Sendable {
             graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
     }
 
+    /// The same with the engine in another folder, for joining programs that run from there.
+    func running(from root: URL) -> WineRuntime {
+        let binary = root.appending(path: engine.manifest.wineBinary ?? "bin/wine")
+        guard root != engineRoot, FileManager.default.isExecutableFile(atPath: binary.path) else { return self }
+        return WineRuntime(
+            pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
+            wineserverBinary: root.appending(path: "bin/wineserver"),
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
+    }
+
     /// The environment for Wine processes in this Pfanne.
     ///
     /// Built from scratch rather than inherited, so the user's shell settings can't change
@@ -71,6 +81,10 @@ public struct WineRuntime: Sendable {
                 .joined(separator: ":"),
             "WINEPREFIX": pfanne.prefixURL.path,
             "WINEDEBUG": "fixme-all",
+            // Where Wine looks anyway. Set because CodeWeavers' Wine only gives each program its
+            // own name in the Dock ("steam" instead of "wine") when it is (CW Hack 22144: it starts
+            // programs through a link with their name). CrossOver sets it too.
+            "WINEDLLPATH": engineRoot.appending(path: "lib/wine").path,
             // Wine finds its own libraries relative to its binary; this covers bundled
             // extras such as MoltenVK and D3DMetal's shared library.
             "DYLD_FALLBACK_LIBRARY_PATH": ([

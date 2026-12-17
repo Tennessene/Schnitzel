@@ -1,0 +1,207 @@
+//
+//  ProgramPage.swift
+//  Schnitzel
+//
+//  This file is part of Schnitzel.
+//
+//  Schnitzel is free software: you can redistribute it and/or modify it under the terms
+//  of the GNU General Public License as published by the Free Software Foundation,
+//  either version 3 of the License, or (at your option) any later version.
+//
+//  Schnitzel is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+//  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+//  See the GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License along with Schnitzel.
+//  If not, see https://www.gnu.org/licenses/.
+//
+
+import SchnitzelKit
+import SwiftUI
+
+/// A program's own page: a banner with Launch, then what applies to it.
+/// Per-game graphics (Phase 6) and a preset's notes (Phase 5) get a "This game" section here.
+struct ProgramPage: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+
+    var body: some View {
+        let busy = model.busy[pfanne.id]
+        let state = pfanne.prefixState
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ProgramBanner(program: program, pfanne: pfanne, canLaunch: state == .ready && busy == nil, busy: busy)
+                    .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
+                PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
+                    SettingRow(title: settingsSummary) {
+                        Button("\(SchnitzelInfo.pfanneSingular) Settings") { model.selection = .pfanne(pfanne.id) }.buttonStyle(.pill)
+                    }
+                    if state != .ready, busy == nil {
+                        WarningRow("This \(SchnitzelInfo.pfanneSingular) needs to be repaired before programs can run. Open its settings.")
+                    }
+                }
+                PageSection(title: "Files") {
+                    if let executable = program.executable {
+                        SettingRow(title: executable.lastPathComponent) {
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([executable]) } label: { PillLabel("Show in Finder", .folder) }
+                                .buttonStyle(.pill)
+                        }
+                    }
+                    SettingRow(title: lastStarted) {
+                        Button { model.showLatestLog(of: pfanne) } label: { PillLabel("Show Log", .document) }
+                            .buttonStyle(.pill)
+                            .help("Show the log of the last program that ran in this \(SchnitzelInfo.pfanneSingular)")
+                    }
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // This page has no title bar; the strip above the banner stands in for it.
+        .overlay(alignment: .top) { WindowDragArea().frame(height: 24) }
+    }
+
+    private var settingsSummary: String {
+        let settings = pfanne.settings
+        let layer = settings.graphics.layer == .auto ? "Auto graphics\(pfanne.graphicsSummary.dropFirst("Auto".count))" : "\(settings.graphics.layer.pretty()) graphics"
+        return [layer, settings.wine.windowsVersion.pretty(),
+                settings.wine.enhancedSync == .none ? "Sync off" : settings.wine.enhancedSync.pretty(),
+                "High Resolution Mode \(settings.wine.highResolutionMode ? "on" : "off")",
+                "DLSS \(settings.metal.dlssEnabled ? "on" : "off")"].joined(separator: ", ")
+    }
+
+    private var lastStarted: String {
+        guard let date = program.lastStarted else { return "Not started yet" }
+        return "Last started \(date.formatted(.relative(presentation: .named)))"
+    }
+}
+
+/// The big icon, name and Launch button, in the app icon's navy and gold.
+private struct ProgramBanner: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+    let canLaunch: Bool
+    let busy: String?
+
+    var body: some View {
+        let state = model.state(of: program, in: pfanne)
+        HStack(spacing: 28) {
+            ProgramIconView(program: program, size: 144)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(program.name)
+                    .font(.system(size: 30, weight: .bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .padding(.vertical, -0.75) // the drawing's line height
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(program.kindName) in the \(pfanne.name) \(SchnitzelInfo.pfanneSingular)")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.bannerText)
+                    .frame(height: 19)
+                    .padding(.bottom, 14)
+                HStack(spacing: 14) {
+                    launchButton(state)
+                    note(state).font(.system(size: 13)).foregroundStyle(Palette.bannerText)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 36)
+        .frame(height: 224)
+        .background {
+            ZStack {
+                Palette.banner
+                if let file = program.banner { BannerPicture(file: file) }
+            }
+            .clipShape(.rect(cornerRadius: 20, style: .circular))
+        }
+    }
+
+    @ViewBuilder
+    private func launchButton(_ state: AppModel.ProgramState) -> some View {
+        if case .starting = state {
+            HStack(spacing: 10) {
+                Spinner(size: 16)
+                Text("Starting…")
+            }
+            .font(.system(size: 16, weight: .bold))
+            .padding(.horizontal, 28)
+            .frame(height: 46)
+            .background(Palette.bannerBusy, in: .capsule(style: .circular))
+        } else {
+            Button { Task { await model.launch(program, in: pfanne) } } label: {
+                HStack(spacing: 10) {
+                    Icon(.play, size: 17)
+                    Text(state.isActive ? "Open" : "Launch")
+                }
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Palette.onGold)
+                .padding(.horizontal, 34)
+                .frame(height: 46)
+                .background(Palette.gold, in: .capsule(style: .circular))
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .opacity(canLaunch ? 1 : 0.5)
+            .disabled(!canLaunch)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    @ViewBuilder
+    private func note(_ state: AppModel.ProgramState) -> some View {
+        if let busy {
+            Text(busy)
+        } else {
+            switch state {
+            case .idle: EmptyView()
+            case .starting(let since):
+                StartingTime(since: since, suffix: program.isSteamGame ? ". Steam opens first,\nand the game can take a while to show its window."
+                             : program.isLauncher ? ". Its window\ncan take 20 seconds or more." : "")
+            case .running: RunningLabel().environment(\.colorScheme, .dark)
+            case .stopping: Text("Stopping…")
+            }
+        }
+    }
+}
+
+/// Steam's picture of a game, darker towards the left so the text on it stays readable.
+private struct BannerPicture: View {
+    let file: URL
+    @State private var picture: NSImage?
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let picture {
+                    Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
+                }
+            }
+            .clipped()
+            .overlay {
+                if picture != nil {
+                    LinearGradient(stops: [.init(color: Palette.banner.opacity(0.94), location: 0),
+                                           .init(color: Palette.banner.opacity(0.8), location: 0.45),
+                                           .init(color: Palette.banner.opacity(0.1), location: 1)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+            }
+            .accessibilityHidden(true)
+            .task(id: file) { picture = await Self.load(file) }
+    }
+
+    /// At most as large as the banner gets on a Retina display; Steam's own files aren't larger.
+    private static func load(_ file: URL) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) {
+            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3840,
+                           kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+            return NSImage(cgImage: image, size: .zero)
+        }.value
+    }
+}

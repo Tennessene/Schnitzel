@@ -89,6 +89,13 @@ public struct PfanneSetup: Sendable {
         engine.componentSource?.knownProblems[engine.version]
     }
 
+    /// Whether settings changed since they were last applied. Applying them waits until
+    /// nothing runs in the Pfanne any more, so programs have to be closed first.
+    public func needsApplying(to pfanne: Pfanne) throws -> Bool {
+        let runtime = try WineRuntime.prepare(for: pfanne, store: store)
+        return Self.appliedState(of: pfanne)?.fingerprint != runtime.appliedFingerprint
+    }
+
     /// Updates the prefix if the settings changed since they were last applied.
     /// Call before every launch.
     @discardableResult
@@ -99,6 +106,11 @@ public struct PfanneSetup: Sendable {
             throw PfanneError.needsRepair(name: pfanne.name, reason: Self.describe(state))
         }
         let runtime = try WineRuntime.prepare(for: pfanne, store: store)
+        guard Self.appliedState(of: pfanne)?.fingerprint != runtime.appliedFingerprint else { return runtime }
+        // Another Schnitzel (a second copy of the app, or schnitzel-cli) may be doing the same.
+        // Both moving the same files around at once fails, so wait, then look again.
+        let lock = try await PfanneLock.acquire(for: pfanne)
+        defer { lock.release() }
         let applied = Self.appliedState(of: pfanne)
         if applied?.fingerprint != runtime.appliedFingerprint {
             try await apply(runtime: runtime, engineChanged: applied.map { $0.engine != runtime.engine.version } ?? false)
@@ -141,6 +153,34 @@ public struct PfanneSetup: Sendable {
         guard let data = try? Data(contentsOf: pfanne.appliedStateURL) else { return nil }
         return try? JSONDecoder().decode(AppliedState.self, from: data)
     }
+}
+
+/// Keeps two Schnitzel processes from setting up the same Pfanne at once. macOS releases the
+/// lock by itself if Schnitzel quits or crashes while holding it.
+struct PfanneLock: Sendable {
+    private let descriptor: Int32
+
+    /// Waits until the lock is free.
+    static func acquire(for pfanne: Pfanne, timeout: Duration = .seconds(180)) async throws -> PfanneLock {
+        let path = pfanne.url.appending(path: ".setup.lock").path
+        // Closed in programs started meanwhile, which would otherwise keep the lock.
+        let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let deadline = ContinuousClock.now + timeout
+        do {
+            while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+                guard errno == EWOULDBLOCK else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                guard ContinuousClock.now < deadline else { throw PfanneError.inUseElsewhere(pfanne.name) }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        } catch {
+            close(descriptor)
+            throw error
+        }
+        return PfanneLock(descriptor: descriptor)
+    }
+
+    func release() { close(descriptor) }
 }
 
 /// Copies DXVK's DLLs into a prefix and takes them out again.

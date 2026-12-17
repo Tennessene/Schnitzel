@@ -146,7 +146,10 @@ public enum Wine {
         case "lnk":
             return ["start", "/unix", path]
         default:
-            return [path]
+            // Through Wine's `start`, not directly: the Dock only shows the own name of programs
+            // that another Windows program started (CW Hack 22144). `/wait` keeps this process
+            // around until the program exits, and passes on its exit status.
+            return ["start", "/wait", "/unix", path]
         }
     }
 

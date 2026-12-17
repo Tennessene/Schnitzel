@@ -16,13 +16,11 @@
 //  If not, see https://www.gnu.org/licenses/.
 //
 //  Modified for Schnitzel, November 2026 (GPL-3.0-or-later):
-//  copied from Whisky commit fd5480a. Icon read errors go to the log
-//  instead of `print`.
+//  copied from Whisky commit fd5480a. Removed reading resources and icons
+//  (see IconResource.swift).
 //
 
-import AppKit
 import Foundation
-import os.log
 
 public struct PEError: Error {
     public let message: String
@@ -115,79 +113,6 @@ public struct PEFile: Hashable, Equatable, Sendable {
             return .x64
         default:
             return .unknown
-        }
-    }
-
-    /// Read the resource section
-    /// 
-    /// - Parameters:
-    ///   - handle: The `FileHandle` to read the resource table section from.
-    ///   - types: Only read entrys of the given types. Only applies to the root table. Default includes all types.
-    /// - Returns: The resource table section
-    private func rsrc(handle: FileHandle, types: [ResourceType] = ResourceType.allCases) -> ResourceDirectoryTable? {
-        if let resourceSection = sections.first(where: { $0.name == ".rsrc" }) {
-            return ResourceDirectoryTable(
-                handle: handle,
-                pointerToRawData: UInt64(resourceSection.pointerToRawData),
-                types: types
-            )
-        } else {
-            return nil
-        }
-    }
-
-    /// The Resource Directory Table
-    public var rsrc: ResourceDirectoryTable? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return nil
-        }
-        defer {
-            try? handle.close()
-        }
-
-        return rsrc(handle: handle)
-    }
-
-    /// The best icon for this executable
-    /// - Returns: An `NSImage` if there is a renderable icon in the resource directory table
-    public func bestIcon() -> NSImage? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return nil
-        }
-        defer {
-            try? handle.close()
-        }
-
-        guard let rsrc = rsrc(handle: handle, types: [.icon]) else { return nil }
-        let icons = rsrc.allEntries
-            .compactMap { entry -> NSImage? in
-                guard let offset = entry.resolveRVA(sections: sections) else { return nil }
-                let bitmapInfo = BitmapInfoHeader(handle: handle, offset: UInt64(offset))
-                if bitmapInfo.size != 40 {
-                    do {
-                        try handle.seek(toOffset: UInt64(offset))
-                        if let iconData = try handle.read(upToCount: Int(entry.size)) {
-                            if let rep = NSBitmapImageRep(data: iconData) {
-                                let image = NSImage(size: rep.size)
-                                image.addRepresentation(rep)
-                                return image
-                            }
-                        }
-                    } catch {
-                        Logger.schnitzelKit.warning("Failed to read an icon from \(url.lastPathComponent, privacy: .public)")
-                    }
-                } else if bitmapInfo.colorFormat != .unknown {
-                    return bitmapInfo.renderBitmap(handle: handle, offset: UInt64(offset + bitmapInfo.size))
-                }
-
-                return nil
-            }
-            .filter { $0.isValid }
-
-        if !icons.isEmpty {
-            return icons.max(by: { $0.size.height < $1.size.height })
-        } else {
-            return NSImage()
         }
     }
 }

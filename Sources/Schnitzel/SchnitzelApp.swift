@@ -30,6 +30,8 @@ struct SchnitzelApp: App {
             MainWindowContent(appDelegate: appDelegate)
                 .environment(model)
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 800)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About \(SchnitzelInfo.appName)") {
@@ -39,20 +41,16 @@ struct SchnitzelApp: App {
             CommandGroup(replacing: .help) {
                 Link("\(SchnitzelInfo.appName) on GitHub", destination: SchnitzelInfo.repositoryURL)
             }
-            MainWindowCommands()
+            MainWindowCommands(model: model)
+            PfanneCommands(model: model)
         }
-
-        Window("Components", id: ComponentsWindow.id) {
-            ComponentsWindow()
-                .environment(model)
-        }
-        .defaultSize(width: 720, height: 560)
     }
 }
 
-/// Window > Schnitzel (⌘0) and Window > Components (⇧⌘9).
+/// Window > Schnitzel (⌘0) and Window > Components (⇧⌘9), a page of the same window.
 /// SwiftUI doesn't list a closed `Window` scene in the Window menu by itself.
 private struct MainWindowCommands: Commands {
+    let model: AppModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -62,10 +60,38 @@ private struct MainWindowCommands: Commands {
             }
             .keyboardShortcut("0", modifiers: .command)
             Button("Components") {
-                openWindow(id: ComponentsWindow.id)
+                model.selection = .components
+                openWindow(id: AppDelegate.mainWindowID)
             }
             .keyboardShortcut("9", modifiers: [.command, .shift])
             Divider()
+        }
+    }
+}
+
+/// File > New Pfanne (⌘N), View > Show Programs in Sidebar, and the Pfanne menu.
+private struct PfanneCommands: Commands {
+    let model: AppModel
+    @FocusedValue(\.showingNewPfanne) private var showingNewPfanne
+    @AppStorage(Sidebar.showsProgramsKey) private var showsPrograms = true
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New \(SchnitzelInfo.pfanneSingular)…") { showingNewPfanne?.wrappedValue = true }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(showingNewPfanne == nil)
+        }
+        CommandGroup(after: .toolbar) {
+            Toggle("Show Programs in Sidebar", isOn: $showsPrograms)
+        }
+        CommandMenu(SchnitzelInfo.pfanneSingular) {
+            // `showingNewPfanne` is only there while the main window is, which shows the name
+            // field and the questions these commands lead to.
+            if let pfanne = model.currentPfanne, showingNewPfanne != nil {
+                PfanneMenuItems(model: model, pfanne: pfanne)
+            } else {
+                Button("No \(SchnitzelInfo.pfanneSingular) Selected") {}.disabled(true)
+            }
         }
     }
 }
@@ -77,7 +103,7 @@ private struct MainWindowContent: View {
 
     var body: some View {
         ContentView()
-            .frame(minWidth: 720, minHeight: 440)
+            .frame(minWidth: 900, minHeight: 480)
             .onAppear {
                 let openWindow = openWindow
                 appDelegate.reopenMainWindow = {
