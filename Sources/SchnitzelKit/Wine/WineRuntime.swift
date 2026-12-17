@@ -55,6 +55,16 @@ public struct WineRuntime: Sendable {
             graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
     }
 
+    /// The same with the engine in another folder, for joining programs that run from there.
+    func running(from root: URL) -> WineRuntime {
+        let binary = root.appending(path: engine.manifest.wineBinary ?? "bin/wine")
+        guard root != engineRoot, FileManager.default.isExecutableFile(atPath: binary.path) else { return self }
+        return WineRuntime(
+            pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
+            wineserverBinary: root.appending(path: "bin/wineserver"),
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
+    }
+
     /// The environment for Wine processes in this Pfanne.
     ///
     /// Built from scratch rather than inherited, so the user's shell settings can't change

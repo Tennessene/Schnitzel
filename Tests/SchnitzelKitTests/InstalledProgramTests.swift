@@ -162,6 +162,28 @@ enum ShortcutBuilder {
         try write(ShortcutBuilder.make(target: target, arguments: arguments), path, pfanne)
     }
 
+    @Test func takesTheNewestSteamBannerUnlessTheUserChoseOne() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try makePfanne(scratch)
+        func banner() -> String? {
+            ProgramScanner.programs(in: pfanne).first { $0.id == "steam:271590" }?.banner?.path
+                .replacingOccurrences(of: pfanne.driveC.path + "/\(steam)/", with: "")
+        }
+        func add(_ path: String, age: TimeInterval) throws {
+            try write(Data("x".utf8), "\(steam)/\(path)", pfanne)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
+                                                  ofItemAtPath: pfanne.driveC.appending(path: "\(steam)/\(path)").path)
+        }
+        #expect(banner() == nil)
+        try add("appcache/librarycache/271590/library_hero.jpg", age: 100)
+        #expect(banner() == "appcache/librarycache/271590/library_hero.jpg")
+        try add("appcache/librarycache/271590/0a1b/library_hero.jpg", age: 50)
+        try add("appcache/librarycache/271590/0a1b/library_hero_blur.jpg", age: 1)
+        #expect(banner() == "appcache/librarycache/271590/0a1b/library_hero.jpg")
+        try add("userdata/123/config/grid/271590_hero.png", age: 500)
+        #expect(banner() == "userdata/123/config/grid/271590_hero.png")
+    }
+
     @Test func findsProgramsOnceWithLaunchersLast() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let programs = ProgramScanner.programs(in: try makePfanne(scratch))

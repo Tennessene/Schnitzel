@@ -26,6 +26,8 @@ public struct InstalledProgram: Identifiable, Equatable, Sendable {
     public var executable: URL?
     /// Another file to take the icon from, if its shortcut names one.
     public var icon: URL?
+    /// The wide picture Steam shows behind the game's Play button.
+    public var banner: URL?
     /// The folder whose programs belong to this one, for telling whether it's running.
     public var folder: URL?
     public var isLauncher: Bool
@@ -91,7 +93,8 @@ public enum ProgramScanner {
             for game in steam.games(in: pfanne) {
                 add(InstalledProgram(
                     id: "steam:\(game.appID)", name: game.name, launch: .steam(appID: game.appID, steam: steam.program),
-                    executable: mainExecutable(in: game.folder), folder: game.folder, isLauncher: false,
+                    executable: mainExecutable(in: game.folder), banner: steam.banner(of: game.appID),
+                    folder: game.folder, isLauncher: false,
                     lastStarted: game.lastPlayed))
             }
         }

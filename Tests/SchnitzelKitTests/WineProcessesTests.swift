@@ -29,6 +29,12 @@ import Testing
         #expect(WineProcess.parse(pid: 7, [1, 0]) == nil)
     }
 
+    @Test func keepsWhatJoiningTheRunningProgramsNeeds() {
+        let process = WineProcess.parse(pid: 7, Self.block(count: 1, ["/E/bin/wine", #"C:\a.exe"#, "WINEMSYNC=1", "WINEPREFIX=/P", "WINEDLLPATH=/E/lib/wine", "WINEDEBUG=x", "HOME=/h"]))
+        #expect(process?.prefix == "/P")
+        #expect(process?.environment == ["WINEMSYNC": "1", "WINEDLLPATH": "/E/lib/wine"])
+    }
+
     @Test func assignsProcessesToTheClosestProgram() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let pfanne = try ProgramScannerTests().makePfanne(scratch)
@@ -50,6 +56,7 @@ import Testing
         // Its background service doesn't make the launcher count as open.
         #expect(activity.programs.keys.count == 2)
         #expect(activity.others == ["Setup.exe"])
+        #expect(activity.otherPrograms == ["Setup.exe": [7]])
         #expect(activity.isActive)
         #expect(PfanneActivity(processes: [processes.last!], programs: programs, in: pfanne) == PfanneActivity())
     }

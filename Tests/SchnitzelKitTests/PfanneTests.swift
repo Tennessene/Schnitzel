@@ -11,6 +11,23 @@ import Testing
 @testable import SchnitzelKit
 
 @Suite struct PfanneStoreTests {
+    @Test func renamesWithoutMovingTheFolder() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = PfanneStore(root: scratch.url.appending(path: "Pfannen"))
+        let first = try store.create(name: "Steam", engine: nil)
+        _ = try store.create(name: "Other", engine: nil)
+        let renamed = try store.rename(first, to: "  GTA V ")
+        #expect(renamed.name == "GTA V")
+        #expect(renamed.url == first.url)
+        #expect(store.list().map(\.name) == ["GTA V", "Other"])
+        // Only the case changes: it isn't in its own way.
+        #expect(try store.rename(renamed, to: "gta v").name == "gta v")
+        #expect(throws: PfanneError.nameInUse("OTHER")) { try store.rename(renamed, to: "OTHER") }
+        #expect(throws: PfanneError.invalidName) { try store.rename(renamed, to: " ") }
+        // The old name is free again, although the folder still has it.
+        #expect(try store.create(name: "Steam", engine: nil).url != first.url)
+    }
+
     @Test func createsListsAndRejectsDuplicates() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let store = PfanneStore(root: scratch.url.appending(path: "Pfannen"))

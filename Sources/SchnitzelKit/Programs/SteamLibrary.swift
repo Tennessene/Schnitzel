@@ -142,6 +142,29 @@ public struct SteamLibrary: Sendable {
         return games.values.sorted { $0.appID < $1.appID }
     }
 
+    /// The wide picture behind a game's Play button in Steam: the one the user chose there, or
+    /// else the one Steam downloaded. Nil until Steam has shown the game once.
+    func banner(of appID: Int) -> URL? {
+        let folder = program.deletingLastPathComponent(), fileManager = FileManager.default
+        func newest(_ files: [URL]) -> URL? {
+            files.compactMap { file in
+                (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { (file, $0) }
+            }.max { $0.1 < $1.1 }?.0
+        }
+        func contents(_ folder: URL) -> [URL] {
+            ((try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []).map { folder.appending(path: $0) }
+        }
+        let chosen = contents(folder.appending(path: "userdata")).flatMap { user in
+            ["png", "jpg", "jpeg"].map { user.appending(path: "config/grid/\(appID)_hero.\($0)") }
+        }
+        if let chosen = newest(chosen) { return chosen }
+        // Steam has moved these around: next to the others, in a folder per game, and in a
+        // folder per version of the picture inside that. Old ones stay, so the newest counts.
+        let cache = folder.appending(path: "appcache/librarycache"), game = cache.appending(path: "\(appID)")
+        return newest([cache.appending(path: "\(appID)_library_hero.jpg"), game.appending(path: "library_hero.jpg")]
+                      + contents(game).map { $0.appending(path: "library_hero.jpg") })
+    }
+
     /// Every `steamapps` folder: Steam's own and the ones on other drives or in other folders.
     func folders(in pfanne: Pfanne) -> [URL] {
         let own = program.deletingLastPathComponent().appending(path: "steamapps", directoryHint: .isDirectory)

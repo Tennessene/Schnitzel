@@ -103,8 +103,11 @@ enum IconResource {
 
         private func values(_ data: Data) -> [UInt32] {
             let bytes = [UInt8](data)
-            return stride(from: 0, to: bytes.count - 3, by: 4).map {
-                UInt32(bytes[$0]) | UInt32(bytes[$0 + 1]) << 8 | UInt32(bytes[$0 + 2]) << 16 | UInt32(bytes[$0 + 3]) << 24
+            // In steps: some compiler versions give up on it as one expression.
+            return stride(from: 0, to: bytes.count - 3, by: 4).map { (start: Int) -> UInt32 in
+                let low = UInt32(bytes[start]) | UInt32(bytes[start + 1]) << 8
+                let high = UInt32(bytes[start + 2]) | UInt32(bytes[start + 3]) << 8
+                return low | high << 16
             }
         }
 
