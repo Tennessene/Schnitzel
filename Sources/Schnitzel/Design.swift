@@ -515,11 +515,13 @@ struct WindowButtonPlacement: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { PlacementView() }
     func updateNSView(_ view: NSView, context: Context) {}
 
-    /// The size of the design drawing. The window always opens at it.
+    /// The size of the design drawing. The window has it the first time it opens.
     static let openingSize = NSSize(width: 1120, height: 800)
 
     private final class PlacementView: NSView {
         private var observers: [NSObjectProtocol] = []
+        /// Until then the frame isn't the user's, so it isn't saved.
+        private var hasRestored = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -528,36 +530,42 @@ struct WindowButtonPlacement: NSViewRepresentable {
             guard let window else { return }
             window.isMovableByWindowBackground = true
             window.titlebarSeparatorStyle = .none
-            let names = [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            let names = [NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                          NSWindow.didExitFullScreenNotification, NSWindow.didChangeScreenNotification]
             observers = names.map { name in
                 NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.place() }
-                }
-            }
-            // The window is kept when it's closed. Resize it then, so it opens at the right size again.
-            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        self?.resizeToOpeningSize()
                         self?.place()
+                        self?.saveFrame()
                     }
                 }
-            })
+            }
             place()
-            // After SwiftUI has put back the size from last time.
+            // After SwiftUI has placed the window its own way.
             DispatchQueue.main.async { [weak self] in
-                self?.resizeToOpeningSize()
+                self?.restoreFrame()
                 self?.place()
             }
         }
 
-        private func resizeToOpeningSize() {
+        /// Puts the window where the user left it, or gives it the design's size the first time.
+        private func restoreFrame() {
             guard let window, !window.styleMask.contains(.fullScreen) else { return }
-            let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: openingSize)
-            let size = NSSize(width: min(openingSize.width, screen.width), height: min(openingSize.height, screen.height))
-            window.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height), display: true)
+            if !window.setFrameUsingName(Self.frameName) {
+                let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: openingSize)
+                let size = NSSize(width: min(openingSize.width, screen.width), height: min(openingSize.height, screen.height))
+                window.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height), display: true)
+            }
+            hasRestored = true
         }
+
+        /// SwiftUI doesn't reliably remember the size of a window without a title bar.
+        private func saveFrame() {
+            guard hasRestored, let window, !window.styleMask.contains(.fullScreen) else { return }
+            window.saveFrame(usingName: Self.frameName)
+        }
+
+        private static let frameName = "SchnitzelMainWindow"
 
         private func place() {
             guard let window, !window.styleMask.contains(.fullScreen),
