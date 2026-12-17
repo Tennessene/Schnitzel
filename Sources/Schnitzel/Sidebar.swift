@@ -138,7 +138,6 @@ private struct PfanneHeading: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "frying.pan")
-                .foregroundStyle(.tint)
                 .frame(width: 22)
                 .accessibilityHidden(true)
             Text(pfanne.name)
@@ -150,7 +149,7 @@ private struct PfanneHeading: View {
             } else if showsActivity, isBusyWithPrograms {
                 Circle().fill(.green).frame(width: 7, height: 7).accessibilityLabel("Running")
             }
-            if let isOpen {
+            if let isOpen, !model.visiblePrograms(in: pfanne).isEmpty {
                 Button(isOpen.wrappedValue ? "Hide \(pfanne.name)'s programs" : "Show \(pfanne.name)'s programs", systemImage: "chevron.right") {
                     isOpen.wrappedValue.toggle()
                 }
