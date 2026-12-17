@@ -188,7 +188,17 @@ private struct RenameField: View {
             .padding(.leading, -5) // the name stays where it was
             .focused($isFocused)
             // Once it's really there; at once, the list around it would keep the keyboard.
-            .task { isFocused = true }
+            .task {
+                isFocused = true
+                // The whole name, so typing replaces it. The text field's editor is there a moment later.
+                for _ in 0..<20 {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor {
+                        editor.selectAll(nil)
+                        return
+                    }
+                }
+            }
             .onSubmit { finish(keep: true) }
             .onExitCommand { finish(keep: false) }
             .onChange(of: isFocused) { if !isFocused { finish(keep: true) } }
