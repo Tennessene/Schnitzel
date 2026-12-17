@@ -109,7 +109,7 @@ import Testing
     }
 
     @Test func launchArgumentsMatchTheFileType() {
-        #expect(Wine.launchArguments(for: URL(fileURLWithPath: "/g/Game.exe")) == ["/g/Game.exe"])
+        #expect(Wine.launchArguments(for: URL(fileURLWithPath: "/g/Game.exe")) == ["start", "/wait", "/unix", "/g/Game.exe"])
         #expect(Wine.launchArguments(for: URL(fileURLWithPath: "/g/Setup.MSI")) == ["msiexec", "/i", "/g/Setup.MSI"])
         #expect(Wine.launchArguments(for: URL(fileURLWithPath: "/g/run.bat")) == ["cmd", "/c", "/g/run.bat"])
         #expect(Wine.launchArguments(for: URL(fileURLWithPath: "/g/Game.lnk")) == ["start", "/unix", "/g/Game.lnk"])

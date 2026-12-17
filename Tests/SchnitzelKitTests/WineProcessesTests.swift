@@ -21,6 +21,8 @@ import Testing
         #expect(process == WineProcess(pid: 7, prefix: "/P/My Pfanne/prefix", program: #"C:\windows\system32\svchost.exe"#))
         // Wine's renamed processes report one argument whatever they started with.
         #expect(WineProcess.parse(pid: 7, Self.block(count: 1, [engine, "/P/x.exe ", "WINEPREFIX=/P"]))?.program == "/P/x.exe")
+        // Started through a link with the program's name.
+        #expect(WineProcess.parse(pid: 7, Self.block(count: 1, ["/var/folders/x/T/winetemp-1-2-3-4/steam", #"C:\Steam\steam.exe"#, "WINEPREFIX=/P"]))?.program == #"C:\Steam\steam.exe"#)
         #expect(WineProcess.parse(pid: 7, Self.block(count: 1, ["/Engines/e/bin/wineserver", "wineserver", "WINEPREFIX=/P"])) == nil)
         #expect(WineProcess.parse(pid: 7, Self.block(count: 1, ["/bin/bash", "bash", "WINEPREFIX=/P"])) == nil)
         #expect(WineProcess.parse(pid: 7, Self.block(count: 1, [engine, "x.exe"])) == nil)
@@ -80,6 +82,8 @@ import Testing
         }
         #expect(activity(#"C:\windows\system32\services.exe"#).isActive)
         #expect(!activity(#"C:\windows\system32\services.exe"#).hasPrograms)
+        #expect(!activity("start.exe").hasPrograms)
+        #expect(activity("start.exe").others.isEmpty)
         #expect(activity(#"C:\windows\notepad.exe"#).hasPrograms)
         #expect(activity(#"C:\Game\services.exe"#).hasPrograms)
     }

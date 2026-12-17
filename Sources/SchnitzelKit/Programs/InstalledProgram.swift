@@ -149,6 +149,38 @@ public enum ProgramScanner {
               name: file.deletingPathExtension().lastPathComponent)
     }
 
+    /// Every program file on the Pfanne's C: drive the user might want to run, for picking
+    /// one by name. Windows' own files and uninstallers are left out, helpers come last.
+    public static func runnableFiles(in pfanne: Pfanne) -> [URL] {
+        guard let files = FileManager.default.enumerator(
+            at: pfanne.driveC, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [.skipsHiddenFiles]) else { return [] }
+        var found: [URL] = []
+        var seen = 0
+        for case let file as URL in files {
+            seen += 1
+            // A few seconds at most, however large the games are.
+            if seen > 300_000 || found.count >= 2000 { break }
+            let name = file.lastPathComponent.lowercased()
+            // The users' folders may be links to the Mac's own Documents and so on.
+            if files.level == 1 && name == "windows" || files.level >= 10
+                // Wine's own stand-ins for Windows programs, and copies of installers that already ran.
+                || ["temp", "package cache", "internet explorer", "windows media player", "windows nt"].contains(name)
+                || (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                files.skipDescendants()
+                continue
+            }
+            guard ["exe", "msi", "bat", "cmd"].contains(file.pathExtension.lowercased()),
+                  !isUninstaller(name: file.deletingPathExtension().lastPathComponent, target: WindowsPath.key(for: file, in: pfanne)) else { continue }
+            found.append(file)
+        }
+        return found.sorted {
+            let helpers = (isHelper($0), isHelper($1))
+            if helpers.0 != helpers.1 { return !helpers.0 }
+            let order = $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent)
+            return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
+        }
+    }
+
     // MARK: Shortcuts
 
     /// Every `.lnk` in the Start Menu and desktop folders, Start Menu first.

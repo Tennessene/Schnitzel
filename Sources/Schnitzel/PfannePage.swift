@@ -24,6 +24,7 @@ struct PfannePage: View {
     @Environment(AppModel.self) private var model
     let pfanne: Pfanne
     @State private var confirmingTrash = false
+    @State private var choosingProgram = false
     @State private var showingHidden = false
     @State private var showingVersions = false
 
@@ -61,6 +62,7 @@ struct PfannePage: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .background { Color.clear.sheet(isPresented: $choosingProgram) { RunProgramSheet(pfanne: pfanne) } }
         .designDialog(isPresented: $confirmingTrash, title: "Move “\(pfanne.name)” to the Trash?",
                       message: "Everything installed in it goes with it. You can get it back from the Trash until you empty it.") {
             Button("Cancel") { confirmingTrash = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
@@ -124,13 +126,7 @@ struct PfannePage: View {
         }
     }
 
-    private func runProgram() {
-        let url = ProgramPanel.choose(
-            title: "Run a Windows program in \(pfanne.name)",
-            message: "Choose a Windows program, installer, batch file or shortcut (.exe, .msi, .bat, .cmd, .lnk, .com).",
-            prompt: "Run")
-        if let url { Task { await model.run(url, in: pfanne) } }
-    }
+    private func runProgram() { choosingProgram = true }
 
     private func addProgram() {
         let url = ProgramPanel.choose(

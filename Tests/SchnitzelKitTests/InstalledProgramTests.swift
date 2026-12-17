@@ -217,6 +217,17 @@ enum ShortcutBuilder {
         #expect(ProgramScanner.entryToRemember(for: tool, in: pfanne) == nil)
     }
 
+    @Test func listsProgramFilesToPickFrom() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try makePfanne(scratch)
+        let outside = try scratch.tree("Mac", ["private.exe": "x"])
+        try FileManager.default.createSymbolicLink(at: pfanne.driveC.appending(path: "users/crossover/Documents"), withDestinationURL: outside)
+        let names = ProgramScanner.runnableFiles(in: pfanne).map(\.lastPathComponent)
+        #expect(names.contains("steam.exe") && names.contains("tool.exe") && names.contains("GTA5.exe"))
+        #expect(!names.contains("notepad.exe") && !names.contains("unins000.exe") && !names.contains("private.exe"))
+        #expect(names.last == "vc_redist.exe" || names.last == "GTA5_BE.exe")
+    }
+
     @Test func remembersOnlyInstalledPrograms() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let pfanne = try makePfanne(scratch)

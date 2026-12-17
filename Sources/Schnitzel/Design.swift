@@ -76,6 +76,7 @@ enum Glyph: String {
     case chevronRight = #"<path d="M9 6l6 6-6 6"/>"#
     case chevronDown = #"<path d="M6 9l6 6 6-6"/>"#
     case upDown = #"<path d="M8 10l4-4 4 4M8 14l4 4 4-4"/>"#
+    case search = #"<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>"#
     case note = #"<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/>"#
     case wait = #"<path d="M12 3a9 9 0 1 0 9 9"/>"#
 }
@@ -140,23 +141,38 @@ struct PillStyle: ButtonStyle {
     enum Kind { case normal, primary, destructive }
 
     var kind = Kind.normal
-    @Environment(\.isEnabled) private var isEnabled
 
-    func makeBody(configuration: Configuration) -> some View {
-        let isPrimary = kind != .normal && isEnabled
-        let fill = kind == .destructive ? Palette.destructive : Palette.accent
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .foregroundStyle(isPrimary ? Color.white : isEnabled ? Palette.text : Palette.secondary)
-            .background(isPrimary ? fill : isEnabled ? Palette.control : Palette.chip, in: .capsule(style: .circular))
-            .overlay { Capsule(style: .circular).strokeBorder(isPrimary ? fill : isEnabled ? Palette.controlBorder : Palette.separator) }
-            .contentShape(.capsule)
-            .brightness(configuration.isPressed ? -0.08 : 0)
+    func makeBody(configuration: Configuration) -> some View { Pill(kind: kind, configuration: configuration) }
+
+    /// A view of its own: only views are redrawn when `isEnabled` changes. Read in the style
+    /// itself, a button could stay gray after it was enabled.
+    private struct Pill: View {
+        let kind: Kind
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let isFilled = kind != .normal && isEnabled
+            let fill = kind == .destructive ? Palette.destructive : Palette.accent
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 14)
+                .frame(height: 30)
+                .foregroundStyle(isFilled ? Color.white : isEnabled ? Palette.text : Palette.secondary)
+                .background(isFilled ? fill : isEnabled ? Palette.control : Palette.chip, in: .capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(isFilled ? fill : isEnabled ? Palette.controlBorder : Palette.separator) }
+                .contentShape(.capsule(style: .circular))
+                .brightness(configuration.isPressed ? -0.08 : 0)
+        }
     }
+}
+
+/// For menus: just the label. The plain style dims it while the menu is open and doesn't
+/// always undo that afterwards, so a chosen value looked disabled.
+private struct MenuLabelStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 extension ButtonStyle where Self == PillStyle {
@@ -196,7 +212,7 @@ struct MoreMenu<Items: View>: View {
                 .contentShape(.circle)
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(MenuLabelStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(label)
@@ -208,22 +224,27 @@ struct MoreMenu<Items: View>: View {
 
 /// The design's switch.
 struct DesignSwitch: ToggleStyle {
-    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View { Switch(configuration: configuration) }
 
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            Circle()
-                .fill(.white)
-                .frame(width: 18, height: 18)
-                .padding(2)
-                .frame(width: 38, height: 22, alignment: configuration.isOn ? .trailing : .leading)
-                .background(configuration.isOn ? Palette.accent : Palette.switchOff, in: .capsule(style: .circular))
-                .contentShape(.capsule)
-                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+    private struct Switch: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            Button { configuration.isOn.toggle() } label: {
+                Circle()
+                    .fill(.white)
+                    .frame(width: 18, height: 18)
+                    .padding(2)
+                    .frame(width: 38, height: 22, alignment: configuration.isOn ? .trailing : .leading)
+                    .background(configuration.isOn ? Palette.accent : Palette.switchOff, in: .capsule(style: .circular))
+                    .contentShape(.capsule(style: .circular))
+                    .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+            }
+            .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : 0.5)
+            .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
         }
-        .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : 0.5)
-        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -244,7 +265,7 @@ struct PopUp<Value: Hashable>: View {
             PopUpLabel(text: options.first { $0.value == selection }?.name ?? "")
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(MenuLabelStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(title)

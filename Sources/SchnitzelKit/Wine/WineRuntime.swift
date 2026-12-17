@@ -71,6 +71,10 @@ public struct WineRuntime: Sendable {
                 .joined(separator: ":"),
             "WINEPREFIX": pfanne.prefixURL.path,
             "WINEDEBUG": "fixme-all",
+            // Where Wine looks anyway. Set because CodeWeavers' Wine only gives each program its
+            // own name in the Dock ("steam" instead of "wine") when it is (CW Hack 22144: it starts
+            // programs through a link with their name). CrossOver sets it too.
+            "WINEDLLPATH": engineRoot.appending(path: "lib/wine").path,
             // Wine finds its own libraries relative to its binary; this covers bundled
             // extras such as MoltenVK and D3DMetal's shared library.
             "DYLD_FALLBACK_LIBRARY_PATH": ([

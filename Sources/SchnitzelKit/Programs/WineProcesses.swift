@@ -40,7 +40,8 @@ public struct WineProcess: Equatable, Sendable {
         var fields = bytes[4...].split(separator: 0, omittingEmptySubsequences: true).lazy
             .map { String(decoding: $0, as: UTF8.self) }.makeIterator()
         guard let executable = fields.next(),
-              executable.split(separator: "/").last?.lowercased().hasPrefix("wine") == true,
+              // Wine's loader, or the link to it that gives a program its name in the Dock.
+              executable.split(separator: "/").last?.lowercased().hasPrefix("wine") == true || executable.contains("/winetemp-"),
               !executable.hasSuffix("/wineserver"), count > 0 else { return nil }
         // Wine shortens the list when it renames a process, so the count can be too high:
         // look for the environment among everything after the program's path.
@@ -106,7 +107,11 @@ public struct PfanneActivity: Equatable, Sendable {
             guard prefixes.contains(process.prefix)
                 || prefixes.contains(URL(filePath: process.prefix).resolvingSymlinksInPath().path) else { continue }
             isActive = true
-            let path = WindowsPath.key(for: process.program, in: pfanne)
+            // Without a folder it's one of Windows' own tools, such as the `start.exe` that
+            // Schnitzel starts programs with.
+            let hasFolder = process.program.contains { $0 == "\\" || $0 == "/" }
+            let path = hasFolder ? WindowsPath.key(for: process.program, in: pfanne)
+                : "c:\\windows\\system32\\" + process.program.lowercased()
             if !Self.isWindowsBackground(path) { hasPrograms = true }
             let exact = candidates.filter { $0.executable == path }.map(\.id)
             if !exact.isEmpty {
