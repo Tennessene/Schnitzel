@@ -125,7 +125,9 @@ public struct PfanneSetup: Sendable {
             // A different Wine version updates the prefix's own files on first run;
             // do it now, while nothing else is running.
             // Same as when the prefix was created: don't offer to download Mono or Gecko.
-            try await Wine.runWine(["wineboot", "--update"], runtime: runtime, logName: "wineboot update",
+            // --init too: without it wineboot also starts what opens at login, such as Steam,
+            // and waiting for that to exit never ends.
+            try await Wine.runWine(["wineboot", "--init", "--update"], runtime: runtime, logName: "wineboot update",
                                    environment: Self.winebootEnvironment, timeout: Self.winebootTimeout)
             try await Wine.waitForExit(runtime: runtime)
         }
