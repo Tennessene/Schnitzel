@@ -11,7 +11,8 @@ Games Launcher", "Grand Theft Auto V Legacy") and passes them in SCHNITZEL_PROGR
 in UTF-8. Neither '>' nor '|' can occur in a Windows path, and Schnitzel replaces them in names.
 A path that ends with a backslash names a folder and covers every program below it, because
 helper programs show up in the Dock too (steamwebhelper.exe, SocialClubHelper.exe). The longest
-matching path wins, so a game inside Steam's folder keeps its own name. Case is ignored for
+matching path wins, so a game inside Steam's folder keeps its own name. An empty name keeps the
+file name, for folders whose programs Schnitzel doesn't know yet. Case is ignored for
 ASCII letters; other letters must be precomposed (NFC), as Wine has them. Programs that aren't
 listed keep their file name, as in CrossOver, and so do programs whose name can't be used as a
 file name.
@@ -52,7 +53,7 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
  
      /* Try a hard link first, to avoid the little "alias" arrow that the Dock puts on the icon.
       * But if that fails, fall back to a symlink.
-@@ -686,9 +692,89 @@
+@@ -686,9 +692,90 @@
      return NULL;
  }
  
@@ -61,7 +62,8 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 + * SCHNITZEL_PROGRAM_NAMES is a list "<Windows path>><name>|<Windows path>><name>|..." in UTF-8.
 + * Neither '>' nor '|' can occur in a Windows path. A path that ends with a backslash names a
 + * folder and covers every program below it, so a game's or launcher's helper programs get its
-+ * name as well. The longest matching path wins. Case is ignored for ASCII letters.
++ * name as well. The longest matching path wins; if its name is empty, the program keeps its file
++ * name. Case is ignored for ASCII letters.
 + *
 + * Returns the name, or NULL to use the file name as CodeWeavers does.
 + *
@@ -79,7 +81,7 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 +    {
 +        size_t len = strcspn( entry, "|" ), path_len = strcspn( entry, ">|" ), i;
 +
-+        if (path_len && path_len + 1 < len && path_len > best_path_len)
++        if (path_len && path_len < len && path_len > best_path_len)
 +        {
 +            for (i = 0; i < path_len; i++)
 +            {
@@ -100,7 +102,7 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 +        entry += len;
 +        if (*entry) entry++;
 +    }
-+    return best ? strndup( best, best_len ) : NULL;
++    return best_len ? strndup( best, best_len ) : NULL;
 +}
 +
  static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)

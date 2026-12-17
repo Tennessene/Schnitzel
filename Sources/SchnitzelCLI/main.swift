@@ -122,13 +122,9 @@ func run(_ arguments: [String]) async throws -> Int32 {
         // The same two steps as the app's Run: apply changed settings, then start the program.
         let runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
         let file = URL(filePath: rest[1])
-        let run = debug.isEmpty
-            ? try Wine.runProgram(at: file, arguments: Array(rest.dropFirst(2)), runtime: runtime)
-            // Wine.runProgram plus one variable: same arguments, folder and log.
-            : try Wine.runWineProcess(
-                Wine.launchArguments(for: file) + rest.dropFirst(2), runtime: runtime,
-                logName: file.deletingPathExtension().lastPathComponent + " (debug)", environment: debug,
-                currentDirectory: file.deletingLastPathComponent())
+        let run = try await Wine.runProgram(
+            at: file, arguments: Array(rest.dropFirst(2)), runtime: runtime,
+            logName: debug.isEmpty ? nil : file.deletingPathExtension().lastPathComponent + " (debug)", environment: debug)
         print("log: \(run.log.path)")
         var status: Int32 = -1
         for await event in run.events {
@@ -154,7 +150,8 @@ func run(_ arguments: [String]) async throws -> Int32 {
 
     case ("env", 1):
         let runtime = try WineRuntime.prepare(for: try pfanne(named: rest[0]), store: componentStore)
-        for (key, value) in runtime.environment().sorted(by: { $0.key < $1.key }) { print("\(key)=\(value)") }
+        let environment = runtime.environment(extra: ProgramNames.environment(for: runtime.pfanne))
+        for (key, value) in environment.sorted(by: { $0.key < $1.key }) { print("\(key)=\(value)") }
         print("engine root: \(runtime.engineRoot.path)")
 
     case ("stop", 1):
