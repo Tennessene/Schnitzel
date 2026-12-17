@@ -35,6 +35,7 @@ let usage = """
                                          the same with WINEDEBUG or other variables changed (for diagnosis only;
                                          KEY= sets it empty, which Wine treats like unset for its own variables)
       set NAME graphics LAYER            change the graphics layer as the app's setting does (auto, d3dMetal, dxmt, dxvk, wineD3D)
+      programs NAME                      list the programs the app shows for NAME (reads files only)
       env NAME                           print the environment programs in NAME get
       stop NAME                          stop every Wine process in NAME
       wait NAME [SECONDS]                wait until every Wine process in NAME has exited
@@ -141,6 +142,14 @@ func run(_ arguments: [String]) async throws -> Int32 {
         pfanne.settings.graphics.layer = layer
         try pfanne.save()
         print("\(pfanne.name): graphics \(layer.pretty()); applied before the next run")
+
+    case ("programs", 1):
+        let pfanne = try pfanne(named: rest[0])
+        for program in ProgramScanner.programs(in: pfanne) {
+            let icon = ProgramIcon.load(for: program).map { "\(Int($0.size.width)) px icon" } ?? "no icon"
+            print("\(program.name)\(program.isLauncher ? " [launcher]" : "")\(program.isHidden ? " [hidden]" : "") (\(icon))")
+            print("    \(program.id)  \(program.executable?.lastPathComponent ?? "-")")
+        }
 
     case ("env", 1):
         let runtime = try WineRuntime.prepare(for: try pfanne(named: rest[0]), store: componentStore)
