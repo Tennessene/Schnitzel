@@ -69,6 +69,7 @@ enum Glyph: String {
     case play = #"<path d="M7 4.5v15l12-7.5z" fill="black"/>"#
     case folder = #"<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"#
     case document = #"<path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/>"#
+    case close = #"<path d="M6 6l12 12M18 6L6 18"/>"#
     case stop = #"<rect x="6" y="6" width="12" height="12" rx="2" fill="black"/>"#
     case box = #"<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>"#
     case install = #"<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>"#
@@ -346,12 +347,14 @@ struct PageHeader<Buttons: View>: View {
                 if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(Palette.secondary).frame(height: 16) }
             }
             .lineLimit(1)
+            .allowsHitTesting(false) // so the window can be moved by its title
             Spacer(minLength: 0)
             HStack(spacing: 8) { buttons }
         }
         .padding(.leading, 28)
         .padding(.trailing, 20)
         .frame(height: 60)
+        .background(WindowDragArea())
     }
 }
 
@@ -528,6 +531,41 @@ struct DesignField: View {
 
 // MARK: Window
 
+/// An empty part at the top that moves the window, as a title bar would. Everything else in
+/// the window, its buttons above all, doesn't.
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class DragView: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            guard event.clickCount == 2 else { return move(window) }
+            // What System Settings says a double-click on a title bar does.
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "Minimize": window.performMiniaturize(nil)
+            case "None": break
+            default: window.performZoom(nil)
+            }
+        }
+
+        /// Follows the mouse until the button goes up. Not `performDrag`: that needs a movable
+        /// window, and a movable one can also be dragged by the buttons near its top.
+        private func move(_ window: NSWindow) {
+            let start = NSEvent.mouseLocation, origin = window.frame.origin
+            while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]), event.type != .leftMouseUp {
+                let mouse = NSEvent.mouseLocation
+                var top = origin.y + mouse.y - start.y + window.frame.height
+                // Not under the menu bar, where it couldn't be caught again.
+                if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) { top = min(top, screen.visibleFrame.maxY) }
+                window.setFrameOrigin(NSPoint(x: origin.x + mouse.x - start.x, y: top - window.frame.height))
+            }
+        }
+    }
+}
+
 /// Places the window's close, minimize and zoom buttons where the design has them: in the
 /// sidebar, level with the page title.
 struct WindowButtonPlacement: NSViewRepresentable {
@@ -549,7 +587,10 @@ struct WindowButtonPlacement: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             guard let window else { return }
-            window.isMovableByWindowBackground = true
+            // Only `WindowDragArea` moves the window. With macOS's own ways on, dragging a
+            // button moved it too.
+            window.isMovableByWindowBackground = false
+            window.isMovable = false
             window.titlebarSeparatorStyle = .none
             let names = [NSWindow.didResizeNotification, NSWindow.didMoveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                          NSWindow.didExitFullScreenNotification, NSWindow.didChangeScreenNotification]

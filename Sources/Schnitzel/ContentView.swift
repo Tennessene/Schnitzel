@@ -64,15 +64,29 @@ struct ContentView: View {
             Color.clear.designDialog(isPresented: Binding(get: { model.stopQuestion != nil }, set: { if !$0 { model.answerStopQuestion(false) } }),
                                      title: model.stopQuestion?.title ?? "", message: model.stopQuestion?.message ?? "") {
                 Button("Cancel") { model.answerStopQuestion(false) }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
-                Button("Stop and Continue") { model.answerStopQuestion(true) }.buttonStyle(.primaryPill).keyboardShortcut(.defaultAction)
+                if let question = model.stopQuestion {
+                    if question.isDestructive {
+                        Button(question.confirm) { model.answerStopQuestion(true) }.buttonStyle(.destructivePill)
+                    } else {
+                        Button(question.confirm) { model.answerStopQuestion(true) }.buttonStyle(.primaryPill).keyboardShortcut(.defaultAction)
+                    }
+                }
             }
         }
     }
 }
 
+/// Written out instead of with `@Entry`, which only full Xcode can compile.
+private struct ShowingNewPfanneKey: FocusedValueKey {
+    typealias Value = Binding<Bool>
+}
+
 extension FocusedValues {
     /// Whether the main window shows the New Pfanne sheet, for the File menu.
-    @Entry var showingNewPfanne: Binding<Bool>?
+    var showingNewPfanne: Binding<Bool>? {
+        get { self[ShowingNewPfanneKey.self] }
+        set { self[ShowingNewPfanneKey.self] = newValue }
+    }
 }
 
 private struct WelcomeView: View {
@@ -80,6 +94,10 @@ private struct WelcomeView: View {
     @Binding var showingNewPfanne: Bool
 
     var body: some View {
+        welcome.overlay(alignment: .top) { WindowDragArea().frame(height: WindowButtonPlacement.barHeight) }
+    }
+
+    private var welcome: some View {
         EmptyMessage(
             title: "Welcome to \(SchnitzelInfo.appName)",
             text: "\(SchnitzelInfo.tagline) " + (model.canCreatePfanne

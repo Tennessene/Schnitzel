@@ -102,7 +102,49 @@ extension InstalledProgram {
     }
 }
 
-/// What can be done with a program besides launching it, for "…" buttons and right-clicks.
+/// What can be done with a whole Pfanne, for right-clicks and the Pfanne menu.
+struct PfanneMenuItems: View {
+    /// Passed on, because the menu bar has no environment.
+    let model: AppModel
+    let pfanne: Pfanne
+
+    var body: some View {
+        Button("Rename…") {
+            model.selection = .pfanne(pfanne.id)
+            model.renaming = pfanne.id
+        }
+        Divider()
+        Button("Stop All") { Task { await model.stopAll(in: pfanne) } }
+            .disabled(!model.canStopAll(in: pfanne))
+        Button("Force Quit All…") { Task { await model.forceQuitAll(in: pfanne) } }
+            .disabled(!model.isActive(pfanne))
+        Divider()
+        Button("Open C: Drive") { model.openDriveC(of: pfanne) }.disabled(!pfanne.isPrefixCreated)
+        Button("Show Log") { model.showLatestLog(of: pfanne) }
+    }
+}
+
+/// A right-click on a program. The only place to stop a single one (Anston's choice: no
+/// buttons for it, so rows and pages stay calm); Stop All is on the Pfanne's page.
+struct ProgramContextMenu: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+
+    var body: some View {
+        let state = model.state(of: program, in: pfanne)
+        Button(state.isActive ? "Open" : "Launch") { Task { await model.launch(program, in: pfanne) } }
+            .disabled(model.busy[pfanne.id] != nil || !pfanne.isPrefixCreated)
+        if state.isActive {
+            Button("Stop") { Task { await model.stop(program, in: pfanne) } }.disabled(state == .stopping)
+            Button("Force Quit…") { Task { await model.forceQuit(program, in: pfanne) } }
+        }
+        Divider()
+        ProgramMenuItems(program: program, pfanne: pfanne)
+    }
+}
+
+/// What can be done with a program besides running it, for "…" buttons and right-clicks.
 struct ProgramMenuItems: View {
     @Environment(AppModel.self) private var model
     let program: InstalledProgram
@@ -113,15 +155,16 @@ struct ProgramMenuItems: View {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([executable]) }
             Divider()
         }
-        if program.isLauncher {
-            Button("Show as Program") { model.setLauncher(false, program, in: pfanne) }
-        } else {
-            Button("Show as Launcher") { model.setLauncher(true, program, in: pfanne) }
-        }
         if program.isHidden {
-            Button("Show in List") { model.setHidden(false, program, in: pfanne) }
+            Button("Show") { model.setHidden(false, program, in: pfanne) }
         } else {
-            Button("Hide from List") { model.setHidden(true, program, in: pfanne) }
+            Button("Hide") { model.setHidden(true, program, in: pfanne) }
+            // Not "Show as …": next to Show and Hide that reads like one of them.
+            if program.isLauncher {
+                Button("Group with Programs") { model.setLauncher(false, program, in: pfanne) }
+            } else {
+                Button("Group with Launchers") { model.setLauncher(true, program, in: pfanne) }
+            }
         }
         if program.isAdded {
             Button("Remove from List") { model.removeFromList(program, in: pfanne) }

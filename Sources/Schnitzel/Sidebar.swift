@@ -34,7 +34,7 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: WindowButtonPlacement.barHeight) // the window's own buttons
+            WindowDragArea().frame(height: WindowButtonPlacement.barHeight) // the window's own buttons
             HStack(spacing: 0) {
                 Text(SchnitzelInfo.pfannePlural)
                     .font(.system(size: 12, weight: .semibold))
@@ -66,6 +66,10 @@ struct Sidebar: View {
             list
                 // The arrow keys, or a new Pfanne, can select a row that's out of sight.
                 .onChange(of: model.selection) { if let selection = model.selection { scroller.scrollTo(selection) } }
+                .onChange(of: model.renaming) {
+                    // Back to the list, so the arrow keys work again.
+                    if let id = model.renaming { scroller.scrollTo(MainSelection.pfanne(id)) } else { isFocused = true }
+                }
         }
     }
 
@@ -94,10 +98,16 @@ struct Sidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .focusable()
+        .focusable(model.renaming == nil)
         .focused($isFocused)
         .focusEffectDisabled()
         .onMoveCommand { move($0) }
+        // As in Finder: Return edits the selected Pfanne's name.
+        .onKeyPress(.return) {
+            guard model.renaming == nil, case .pfanne(let id) = model.selection else { return .ignored }
+            model.renaming = id
+            return .handled
+        }
         .onChange(of: model.selection) { isFocused = model.selection != nil }
     }
 
@@ -151,6 +161,49 @@ struct Sidebar: View {
     }
 }
 
+/// A Pfanne's name while it's being edited. Return and a click elsewhere keep the new name,
+/// Escape the old one.
+private struct RenameField: View {
+    @Environment(AppModel.self) private var model
+    let pfanne: Pfanne
+    @State private var name: String
+    @State private var isDone = false
+    @FocusState private var isFocused: Bool
+
+    init(pfanne: Pfanne) {
+        self.pfanne = pfanne
+        _name = State(initialValue: pfanne.name)
+    }
+
+    var body: some View {
+        TextField("Name", text: $name)
+            .textFieldStyle(.plain)
+            .labelsHidden()
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 5)
+            .frame(height: 24)
+            .background(Palette.control, in: .rect(cornerRadius: 6, style: .circular))
+            .overlay { RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(Palette.accent, lineWidth: 2) }
+            .padding(.leading, -5) // the name stays where it was
+            .focused($isFocused)
+            // Once it's really there; at once, the list around it would keep the keyboard.
+            .task { isFocused = true }
+            .onSubmit { finish(keep: true) }
+            .onExitCommand { finish(keep: false) }
+            .onChange(of: isFocused) { if !isFocused { finish(keep: true) } }
+            .accessibilityLabel("Name of the \(SchnitzelInfo.pfanneSingular)")
+    }
+
+    private func finish(keep: Bool) {
+        guard !isDone else { return }
+        isDone = true
+        if model.renaming == pfanne.id { model.renaming = nil }
+        // Emptied: as in Finder, the old name stays.
+        if keep, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.rename(pfanne, to: name) }
+    }
+}
+
 /// A clickable row.
 private struct SidebarRow<Content: View>: View {
     let isSelected: Bool
@@ -187,6 +240,24 @@ private struct PfanneHeading: View {
     let isOpen: Binding<Bool>?
 
     var body: some View {
+        if model.renaming == pfanne.id {
+            // Not in the row's button, which would swallow clicks and spaces.
+            HStack(spacing: 8) {
+                Icon(.pan, size: 18, stroke: 2.1).foregroundStyle(Palette.accentText)
+                RenameField(pfanne: pfanne)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(Palette.selection, in: .rect(cornerRadius: 8, style: .circular))
+        } else {
+            row.contextMenu {
+                PfanneMenuItems(model: model, pfanne: pfanne)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var row: some View {
         let canOpen = isOpen != nil && !model.visiblePrograms(in: pfanne).isEmpty
         SidebarRow(isSelected: model.selection == .pfanne(pfanne.id), height: 34, spacing: 8) {
             model.selection = .pfanne(pfanne.id)
@@ -241,14 +312,13 @@ private struct ProgramItem: View {
             switch model.state(of: program, in: pfanne) {
             case .idle: EmptyView()
             case .starting: Spinner().foregroundStyle(Palette.accentText).accessibilityElement().accessibilityLabel("Starting")
+            case .stopping: Spinner().foregroundStyle(Palette.secondary).accessibilityElement().accessibilityLabel("Stopping")
             case .running: Circle().fill(Palette.green).frame(width: 8, height: 8).accessibilityLabel("Running")
             }
         }
         .help(program.name)
         .contextMenu {
-            Button("Launch") { Task { await model.launch(program, in: pfanne) } }
-                .disabled(model.busy[pfanne.id] != nil)
-            ProgramMenuItems(program: program, pfanne: pfanne)
+            ProgramContextMenu(program: program, pfanne: pfanne)
         }
     }
 }

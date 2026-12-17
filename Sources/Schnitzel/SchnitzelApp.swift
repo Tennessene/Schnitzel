@@ -42,7 +42,7 @@ struct SchnitzelApp: App {
                 Link("\(SchnitzelInfo.appName) on GitHub", destination: SchnitzelInfo.repositoryURL)
             }
             MainWindowCommands(model: model)
-            PfanneCommands()
+            PfanneCommands(model: model)
         }
     }
 }
@@ -69,8 +69,9 @@ private struct MainWindowCommands: Commands {
     }
 }
 
-/// File > New Pfanne (⌘N) and View > Show Programs in Sidebar.
+/// File > New Pfanne (⌘N), View > Show Programs in Sidebar, and the Pfanne menu.
 private struct PfanneCommands: Commands {
+    let model: AppModel
     @FocusedValue(\.showingNewPfanne) private var showingNewPfanne
     @AppStorage(Sidebar.showsProgramsKey) private var showsPrograms = true
 
@@ -82,6 +83,13 @@ private struct PfanneCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             Toggle("Show Programs in Sidebar", isOn: $showsPrograms)
+        }
+        CommandMenu(SchnitzelInfo.pfanneSingular) {
+            if let pfanne = model.currentPfanne {
+                PfanneMenuItems(model: model, pfanne: pfanne)
+            } else {
+                Button("No \(SchnitzelInfo.pfanneSingular) Selected") {}.disabled(true)
+            }
         }
     }
 }

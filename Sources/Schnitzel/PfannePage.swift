@@ -40,10 +40,18 @@ struct PfannePage: View {
                     .disabled(!canRun)
                 Button { model.showLatestLog(of: pfanne) } label: { PillLabel("Show Log", .document) }
                     .help("Show the log of the last program that ran")
-                Button { Task { await model.stopAll(in: pfanne) } } label: { PillLabel("Stop All", .stop) }
-                    .help("Stop everything that runs in this \(SchnitzelInfo.pfanneSingular)")
-                    .disabled(!model.isActive(pfanne) || busy != nil)
+                Button { Task { await model.stopAll(in: pfanne) } } label: {
+                    PillLabel(model.stoppingAll.contains(pfanne.id) ? "Stopping…" : "Stop All", .stop)
+                }
+                .help("Ask every program in this \(SchnitzelInfo.pfanneSingular) to quit")
+                .disabled(!model.canStopAll(in: pfanne))
+                if model.isActive(pfanne) {
+                    Button { Task { await model.forceQuitAll(in: pfanne) } } label: { PillLabel("Force Quit All", .close) }
+                        .help("End every program in this \(SchnitzelInfo.pfanneSingular) at once, without saving")
+                }
                 MoreMenu(label: "More") {
+                    Button("Rename…") { model.renaming = pfanne.id }
+                    Divider()
                     Button("Run Program…") { runProgram() }.disabled(!canRun)
                     Button("Add Program to List…") { addProgram() }.disabled(state != .ready)
                     Divider()
@@ -90,8 +98,7 @@ struct PfannePage: View {
 
     private func programsSection(canRun: Bool, busy: String?) -> some View {
         let all = model.programs[pfanne.id] ?? []
-        let hidden = all.filter(\.isHidden).count
-        let shown = showingHidden ? all : all.filter { !$0.isHidden }
+        let hidden = all.filter(\.isHidden), shown = all.filter { !$0.isHidden }
         return PageSection(title: "Programs") {
             if let busy {
                 HStack(spacing: 8) {
@@ -107,23 +114,48 @@ struct PfannePage: View {
             }
             ForEach(model.otherRunning(in: pfanne), id: \.self) { name in
                 SettingRow(title: name) { RunningLabel().font(.system(size: 12)) }
+                    .contentShape(.rect)
+                    .contextMenu {
+                        Button("Stop") { Task { await model.stop(other: name, in: pfanne) } }
+                        Button("Force Quit…") { Task { await model.forceQuit(other: name, in: pfanne) } }
+                    }
             }
             HStack(spacing: 8) {
-                Text(shown.isEmpty
+                Text(all.isEmpty
                      ? "Nothing installed yet. Run an installer, and what it installs shows up here."
                      : "Something else? Run any Windows program or installer in this \(SchnitzelInfo.pfanneSingular).")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.secondary)
                 Spacer(minLength: 0)
-                if hidden > 0 {
-                    Button(showingHidden ? "Don't Show Hidden" : "Show Hidden (\(hidden))") { showingHidden.toggle() }
-                }
                 Button("Run Program…") { runProgram() }.disabled(!canRun)
             }
             .buttonStyle(.pill)
             .padding(.horizontal, 15)
             .padding(.vertical, 9)
+            if !hidden.isEmpty {
+                hiddenHeading(hidden.count)
+                if showingHidden {
+                    ForEach(hidden) { program in HiddenProgramRow(program: program, pfanne: pfanne) }
+                }
+            }
         }
+    }
+
+    /// Opens the list of hidden programs, which is the way to get them back.
+    private func hiddenHeading(_ count: Int) -> some View {
+        Button { showingHidden.toggle() } label: {
+            HStack(spacing: 6) {
+                Icon(showingHidden ? .chevronDown : .chevronRight, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                Text("Hidden programs").font(.system(size: 13)).foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+                Text("\(count)").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            }
+            .padding(.horizontal, 15)
+            .frame(height: 42)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showingHidden ? "open" : "closed")
     }
 
     private func runProgram() { choosingProgram = true }
@@ -291,6 +323,30 @@ extension Pfanne {
     }
 }
 
+/// A program the user hid, with the button to show it again.
+private struct HiddenProgramRow: View {
+    @Environment(AppModel.self) private var model
+    let program: InstalledProgram
+    let pfanne: Pfanne
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgramIconView(program: program, size: 22)
+            Text(program.name).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if model.state(of: program, in: pfanne).isActive { RunningLabel().font(.system(size: 12)) }
+            Button("Show") { model.setHidden(false, program, in: pfanne) }
+                .buttonStyle(.pill)
+                .accessibilityLabel("Show \(program.name) in the list")
+        }
+        .padding(.leading, 34) // under "Hidden programs"
+        .padding(.trailing, 15)
+        .frame(height: 42)
+        .contentShape(.rect)
+        .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
+    }
+}
+
 /// One installed program with its state and a Launch button.
 private struct ProgramRow: View {
     @Environment(AppModel.self) private var model
@@ -313,14 +369,14 @@ private struct ProgramRow: View {
         .padding(.horizontal, 15)
         .padding(.vertical, 11)
         .contentShape(.rect)
-        .contextMenu { ProgramMenuItems(program: program, pfanne: pfanne) }
+        .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
     }
 
     @ViewBuilder
     private func status(_ state: AppModel.ProgramState) -> some View {
         switch state {
         case .idle:
-            Text(program.isHidden ? "Hidden" : program.isLauncher ? "Launcher" : "\(program.kindName)\(graphics)")
+            Text(program.isLauncher ? "Launcher" : "\(program.kindName)\(graphics)")
         case .starting(let since):
             HStack(spacing: 0) {
                 HStack(spacing: 6) {
@@ -332,6 +388,11 @@ private struct ProgramRow: View {
             }
         case .running:
             RunningLabel()
+        case .stopping:
+            HStack(spacing: 6) {
+                Spinner()
+                Text("Stopping").fontWeight(.semibold)
+            }
         }
     }
 
@@ -350,7 +411,7 @@ private struct ProgramRow: View {
                 .accessibilityLabel("Launch \(program.name)")
         case .starting:
             Button("Starting…") {}.buttonStyle(.pill).disabled(true)
-        case .running:
+        case .running, .stopping:
             Button("Open") { launch() }
                 .buttonStyle(.pill)
                 .disabled(!canLaunch)

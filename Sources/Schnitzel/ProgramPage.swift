@@ -32,7 +32,7 @@ struct ProgramPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 ProgramBanner(program: program, pfanne: pfanne, canLaunch: state == .ready && busy == nil, busy: busy)
-                    .contextMenu { ProgramMenuItems(program: program, pfanne: pfanne) }
+                    .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
                 PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
                     SettingRow(title: settingsSummary) {
                         Button("\(SchnitzelInfo.pfanneSingular) Settings") { model.selection = .pfanne(pfanne.id) }.buttonStyle(.pill)
@@ -59,6 +59,8 @@ struct ProgramPage: View {
             .padding(.vertical, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // This page has no title bar; the strip above the banner stands in for it.
+        .overlay(alignment: .top) { WindowDragArea().frame(height: 24) }
     }
 
     private var settingsSummary: String {
@@ -110,7 +112,13 @@ private struct ProgramBanner: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 36)
         .frame(height: 224)
-        .background(Palette.banner, in: .rect(cornerRadius: 20, style: .circular))
+        .background {
+            ZStack {
+                Palette.banner
+                if let file = program.banner { BannerPicture(file: file) }
+            }
+            .clipShape(.rect(cornerRadius: 20, style: .circular))
+        }
     }
 
     @ViewBuilder
@@ -128,7 +136,7 @@ private struct ProgramBanner: View {
             Button { Task { await model.launch(program, in: pfanne) } } label: {
                 HStack(spacing: 10) {
                     Icon(.play, size: 17)
-                    Text(state == .running ? "Open" : "Launch")
+                    Text(state.isActive ? "Open" : "Launch")
                 }
                 .font(.system(size: 17, weight: .bold))
                 .foregroundStyle(Palette.onGold)
@@ -155,7 +163,45 @@ private struct ProgramBanner: View {
                 StartingTime(since: since, suffix: program.isSteamGame ? ". Steam opens first,\nand the game can take a while to show its window."
                              : program.isLauncher ? ". Its window\ncan take 20 seconds or more." : "")
             case .running: RunningLabel().environment(\.colorScheme, .dark)
+            case .stopping: Text("Stopping…")
             }
         }
+    }
+}
+
+/// Steam's picture of a game, darker towards the left so the text on it stays readable.
+private struct BannerPicture: View {
+    let file: URL
+    @State private var picture: NSImage?
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let picture {
+                    Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
+                }
+            }
+            .clipped()
+            .overlay {
+                if picture != nil {
+                    LinearGradient(stops: [.init(color: Palette.banner.opacity(0.94), location: 0),
+                                           .init(color: Palette.banner.opacity(0.8), location: 0.45),
+                                           .init(color: Palette.banner.opacity(0.1), location: 1)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+            }
+            .accessibilityHidden(true)
+            .task(id: file) { picture = await Self.load(file) }
+    }
+
+    /// At most as large as the banner gets on a Retina display; Steam's own files aren't larger.
+    private static func load(_ file: URL) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) {
+            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 3840,
+                           kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+            guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+            return NSImage(cgImage: image, size: .zero)
+        }.value
     }
 }
