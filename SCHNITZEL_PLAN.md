@@ -435,6 +435,7 @@ Read-only observation of Anston's CrossOver 26.3.0 bottle "GTA V" (template `win
 - **Microphone: no engine change** (Anston, December 16, 2026: exactly as CrossOver does it). CodeWeavers' Wine waits for macOS's answer without a limit, and the app's usage text makes macOS ask. A patch that stopped waiting after two minutes was written, tested and dropped the same day.
 - **Tested December 16, 2026** with only the changed 64-bit files rebuilt on Anston's Mac (Homebrew GCC, experiment only) in a copy of 26.3.0-4: the patches apply to a clean source copy, new Pfannen get the new user name, and macOS sees the new name and identifier. Not tested: the crash window on screen, 32-bit files, and GTA V with the new identifier; those wait for the real build.
 - **DXVK's Vulkan loader: dropped.** Since Schnitzel uses Wine's `dxgi`, the loop can't start. The DXVK package can leave out `dxgi.dll` then, as CrossOver's does (also update the comment in `build-dxvk.sh`, which still explains why it's shipped).
+- **Draft made December 16, 2026** (run 49931472554, commit `df68a6e`, all CI jobs green, engine SHA-256 `97c5a8c8…7ee8`): the downloaded files match their checksums, and the package check passes locally with the new names in all 32-bit and 64-bit files. Waits for the program check and Anston's test (GTA V with the new identifier).
 
 ### Toolchain
 
