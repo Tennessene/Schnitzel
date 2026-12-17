@@ -501,7 +501,9 @@ final class AppModel {
         guard let app = (withWindow.sorted() + processes.sorted()).lazy
             .compactMap({ NSRunningApplication(processIdentifier: $0) }).first(where: { $0.activationPolicy == .regular }) else { return false }
         NSApp.yieldActivation(to: app)
-        return app.activate()
+        // macOS may refuse while Schnitzel isn't in front; still no reason for a second copy.
+        app.activate()
+        return true
     }
 
     /// Looks for installed programs in every Pfanne.
