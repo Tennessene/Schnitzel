@@ -96,11 +96,14 @@ struct ProgramStatusView: View {
 /// "Starting, 12 seconds so far", counting.
 struct StartingTime: View {
     let since: Date
+    /// Leaves out "Starting", for places that already say it.
+    var onlyTime = false
 
     var body: some View {
         TimelineView(.periodic(from: since, by: 1)) { context in
             let seconds = max(0, Int(context.date.timeIntervalSince(since)))
-            Text(seconds < 3 ? "Starting…" : "Starting, \(seconds) seconds so far")
+            Text(onlyTime ? "\(seconds) \(seconds == 1 ? "second" : "seconds") so far"
+                 : seconds < 3 ? "Starting…" : "Starting, \(seconds) seconds so far")
                 .monospacedDigit()
         }
     }

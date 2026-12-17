@@ -30,6 +30,7 @@ struct SchnitzelApp: App {
             MainWindowContent(appDelegate: appDelegate)
                 .environment(model)
         }
+        .defaultSize(width: 1120, height: 800)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About \(SchnitzelInfo.appName)") {
@@ -40,6 +41,7 @@ struct SchnitzelApp: App {
                 Link("\(SchnitzelInfo.appName) on GitHub", destination: SchnitzelInfo.repositoryURL)
             }
             MainWindowCommands()
+            PfanneCommands()
         }
 
         Window("Components", id: ComponentsWindow.id) {
@@ -70,6 +72,23 @@ private struct MainWindowCommands: Commands {
     }
 }
 
+/// File > New Pfanne (⌘N) and View > Show Programs in Sidebar.
+private struct PfanneCommands: Commands {
+    @FocusedValue(\.showingNewPfanne) private var showingNewPfanne
+    @AppStorage(Sidebar.showsProgramsKey) private var showsPrograms = true
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New \(SchnitzelInfo.pfanneSingular)…") { showingNewPfanne?.wrappedValue = true }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(showingNewPfanne == nil)
+        }
+        CommandGroup(before: .sidebar) {
+            Toggle("Show Programs in Sidebar", isOn: $showsPrograms)
+        }
+    }
+}
+
 /// The main window's content. Also hands the app delegate a way to reopen this window.
 private struct MainWindowContent: View {
     let appDelegate: AppDelegate
@@ -77,7 +96,7 @@ private struct MainWindowContent: View {
 
     var body: some View {
         ContentView()
-            .frame(minWidth: 720, minHeight: 440)
+            .frame(minWidth: 820, minHeight: 480)
             .onAppear {
                 let openWindow = openWindow
                 appDelegate.reopenMainWindow = {

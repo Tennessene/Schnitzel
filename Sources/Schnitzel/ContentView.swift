@@ -19,59 +19,36 @@
 import SchnitzelKit
 import SwiftUI
 
-/// Main window. A minimal working layout for testing the core; Phase 4 replaces it.
+/// Main window: the Pfannen and their programs on the left, the chosen page on the right.
 struct ContentView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     @State private var showingNewPfanne = false
 
+    private var welcome: some View { WelcomeView(showingNewPfanne: $showingNewPfanne) }
+
     var body: some View {
-        @Bindable var model = model
         NavigationSplitView {
-            List(selection: $model.selection) {
-                Section(SchnitzelInfo.pfannePlural) {
-                    if model.pfannen.isEmpty {
-                        Text("No \(SchnitzelInfo.pfannePlural) yet")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(model.pfannen) { pfanne in
-                        Label(pfanne.name, systemImage: "frying.pan")
-                            .badge(model.running[pfanne.id]?.count ?? 0)
-                            .tag(MainSelection.pfanne(pfanne.id))
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    openWindow(id: ComponentsWindow.id)
-                } label: {
-                    Label("Components", systemImage: "shippingbox")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.borderless)
-                .padding(10)
-            }
+            Sidebar(showingNewPfanne: $showingNewPfanne)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 400)
         } detail: {
-            if case .pfanne(let id) = model.selection, let pfanne = model.pfanne(id) {
-                PfannePage(pfanne: pfanne)
-                    .id(pfanne.id)
-            } else {
-                WelcomeView(showingNewPfanne: $showingNewPfanne)
+            switch model.selection {
+            case .pfanne(let id):
+                if let pfanne = model.pfanne(id) { PfannePage(pfanne: pfanne).id(id) } else { welcome }
+            case .program(let reference):
+                if let pfanne = model.pfanne(reference.pfanne), let program = model.program(reference) {
+                    ProgramPage(program: program, pfanne: pfanne).id(reference)
+                } else {
+                    welcome
+                }
+            case .install:
+                InstallPage()
+            case nil:
+                welcome
             }
         }
         .task { model.startMonitoring() }
         .navigationTitle(SchnitzelInfo.appName)
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    showingNewPfanne = true
-                } label: {
-                    Label("New \(SchnitzelInfo.pfanneSingular)", systemImage: "plus")
-                }
-                .help("New \(SchnitzelInfo.pfanneSingular)")
-            }
-        }
+        .focusedSceneValue(\.showingNewPfanne, $showingNewPfanne)
         .sheet(isPresented: $showingNewPfanne) {
             NewPfanneSheet()
         }
@@ -91,6 +68,11 @@ struct ContentView: View {
             Text(model.errorMessage ?? "")
         }
     }
+}
+
+extension FocusedValues {
+    /// Whether the main window shows the New Pfanne sheet, for the File menu.
+    @Entry var showingNewPfanne: Binding<Bool>?
 }
 
 private struct WelcomeView: View {
@@ -114,6 +96,7 @@ private struct WelcomeView: View {
             } else {
                 Button("New \(SchnitzelInfo.pfanneSingular)") { showingNewPfanne = true }
                     .buttonStyle(.borderedProminent)
+                Button("Install a Program…") { model.selection = .install }
             }
         }
     }
