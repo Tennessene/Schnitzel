@@ -37,6 +37,8 @@ enum AboutPanel {
                url: "https://github.com/Whisky-App/Whisky"),
         Credit(name: "Wine", note: "runs Windows programs",
                url: "https://www.winehq.org"),
+        Credit(name: "DXMT", note: "DirectX 10 and 11 through Metal",
+               url: "https://github.com/3Shain/dxmt"),
         Credit(name: "Gcenx", note: "Wine builds for macOS",
                url: "https://github.com/Gcenx")
     ]

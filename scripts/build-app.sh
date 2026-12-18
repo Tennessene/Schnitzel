@@ -39,6 +39,8 @@ cp LICENSE "$app/Contents/Resources/LICENSE"
 # Presets (Install page): only the JSON files, which the app reads at start.
 mkdir -p "$app/Contents/Resources/recipes"
 cp recipes/*.json "$app/Contents/Resources/recipes/"
+# Licenses of components the app downloads, with links to their source.
+cp -R LICENSES "$app/Contents/Resources/LICENSES"
 # Winetricks (LGPL-2.1), pinned; see Resources/winetricks/README.md.
 mkdir -p "$app/Contents/Resources/winetricks"
 cp Resources/winetricks/winetricks Resources/winetricks/COPYING "$app/Contents/Resources/winetricks/"
