@@ -154,7 +154,7 @@ public struct PfanneActivity: Equatable, Sendable {
     }
 
     /// Folders many programs share, where being inside says nothing.
-    private static func isShared(_ folder: String) -> Bool {
+    static func isShared(_ folder: String) -> Bool {
         ["c:", "c:\\program files", "c:\\program files (x86)", "c:\\windows", "c:\\windows\\system32", "/", "/applications"].contains(folder)
             || folder.range(of: #"^c:\\users\\[^\\]+(\\(desktop|downloads|documents))?$"#, options: .regularExpression) != nil
             || folder.range(of: #"^/users/[^/]+(/(desktop|downloads|documents))?$"#, options: .regularExpression) != nil

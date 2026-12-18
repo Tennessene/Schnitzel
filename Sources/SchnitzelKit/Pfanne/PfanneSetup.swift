@@ -125,13 +125,18 @@ public struct PfanneSetup: Sendable {
             // A different Wine version updates the prefix's own files on first run;
             // do it now, while nothing else is running.
             // Same as when the prefix was created: don't offer to download Mono or Gecko.
-            try await Wine.runWine(["wineboot", "--update"], runtime: runtime, logName: "wineboot update",
+            // --init too: without it wineboot also starts what opens at login, such as Steam,
+            // and waiting for that to exit never ends.
+            try await Wine.runWine(["wineboot", "--init", "--update"], runtime: runtime, logName: "wineboot update",
                                    environment: Self.winebootEnvironment, timeout: Self.winebootTimeout)
             try await Wine.waitForExit(runtime: runtime)
         }
 
         try await Wine.changeWinVersion(pfanne.settings.wine.windowsVersion, runtime: runtime)
         try DXVKInstaller.sync(dxvk: runtime.dxvk, prefix: pfanne.prefixURL)
+        if let overlay = runtime.overlay {
+            try Self.addMissingDLLs(of: overlay, engineRoot: runtime.engineRoot, prefix: pfanne.prefixURL)
+        }
         let plan = PfanneRegistry.plan(
             graphics: runtime.graphics, dxvkDLLs: runtime.dxvk?.manifest.dlls ?? [],
             highResolutionMode: pfanne.settings.wine.highResolutionMode,
@@ -142,6 +147,27 @@ public struct PfanneSetup: Sendable {
         let state = AppliedState(fingerprint: runtime.appliedFingerprint, engine: runtime.engine.version)
         try JSONEncoder().encode(state).write(to: pfanne.appliedStateURL, options: .atomic)
         Logger.schnitzelKit.info("Applied settings to \(pfanne.name, privacy: .public)")
+    }
+
+    /// Wine only finds a DLL of its own if Windows' system folder has a copy, which it makes when
+    /// the prefix is created or updated. So after switching the graphics layer, the DLLs Wine
+    /// itself doesn't have are missing: DXMT needs `winemetal.dll`, and without it every program
+    /// that draws fails. Files that are there stay; Wine uses the engine's version either way.
+    static func addMissingDLLs(of overlay: InstalledComponent, engineRoot: URL, prefix: URL) throws {
+        let fileManager = FileManager.default
+        for (arch, folder) in [("x86_64-windows", "system32"), ("i386-windows", "syswow64")] {
+            let target = prefix.appending(path: "drive_c/windows/\(folder)")
+            guard ComponentInspector.isDirectory(target) else { continue }
+            // DXMT has the architectures at the top, D3DMetal in `wine/`.
+            for source in [overlay.root.appending(path: arch), overlay.root.appending(path: "wine/\(arch)")] {
+                for dll in ((try? fileManager.contentsOfDirectory(atPath: source.path)) ?? []).sorted()
+                where dll.lowercased().hasSuffix(".dll") {
+                    let destination = target.appending(path: dll), file = engineRoot.appending(path: "lib/wine/\(arch)/\(dll)")
+                    guard !fileManager.fileExists(atPath: destination.path), fileManager.fileExists(atPath: file.path) else { continue }
+                    try fileManager.copyItem(at: file, to: destination)
+                }
+            }
+        }
     }
 
     struct AppliedState: Codable, Equatable {

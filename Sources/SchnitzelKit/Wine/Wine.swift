@@ -153,12 +153,17 @@ public enum Wine {
         }
     }
 
-    /// Runs a Windows program from its own folder, as Windows would.
-    public static func runProgram(at file: URL, arguments: [String] = [], runtime: WineRuntime)
-        throws -> Run {
-        try runWineProcess(
+    /// Runs a Windows program from its own folder, as Windows would. Async because looking up
+    /// the programs' names reads files.
+    public static func runProgram(
+        at file: URL, arguments: [String] = [], runtime: WineRuntime,
+        logName: String? = nil, environment: [String: String] = [:]
+    ) async throws -> Run {
+        let names = ProgramNames.environment(for: runtime.pfanne)
+        return try runWineProcess(
             launchArguments(for: file) + arguments, runtime: runtime,
-            logName: file.deletingPathExtension().lastPathComponent,
+            logName: logName ?? file.deletingPathExtension().lastPathComponent,
+            environment: names.merging(environment) { $1 },
             currentDirectory: file.deletingLastPathComponent())
     }
 

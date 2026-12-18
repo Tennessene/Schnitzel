@@ -1,0 +1,43 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+winemac: don't deadlock when a window closes while another one draws with D3DMetal.
+
+macdrv_DestroyWindow() released the window's D3DMetal surfaces (CW HACK 22435) while it held the
+window data lock. Releasing one takes win32u's surfaces_lock. client_surface_present(), called for
+every frame on the thread of another window, takes the same two locks the other way round. If both
+happened at once, both threads waited forever: GTA V froze on its first screen (stacks of the frozen
+game, December 17, 2026, in SCHNITZEL_PLAN.md).
+
+The surfaces are now released after the window data lock. win32u has already detached them from the
+window by then (detach_client_surfaces() runs before pDestroyWindow).
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1323,6 +1323,7 @@
+ void macdrv_DestroyWindow(HWND hwnd)
+ {
+     struct macdrv_win_data *data;
++    CFMutableArrayRef client_surfaces;  /* Schnitzel */
+ 
+     TRACE("%p\n", hwnd);
+ 
+@@ -1334,11 +1335,16 @@
+     destroy_cocoa_window(data);
+ 
+     /* CW HACK 22435 */
+-    if (data->d3dmetal_client_surfaces) CFRelease(data->d3dmetal_client_surfaces);
++    client_surfaces = data->d3dmetal_client_surfaces;
+ 
+     CFDictionaryRemoveValue(win_datas, hwnd);
+     release_win_data(data);
+     free(data);
++
++    /* Schnitzel: only now, without the window data lock. Releasing a surface takes win32u's
++     * surfaces_lock, and client_surface_present() on another thread holds that one while it waits
++     * for the window data lock: both threads then wait forever. */
++    if (client_surfaces) CFRelease(client_surfaces);
+ }
+ 
+ 

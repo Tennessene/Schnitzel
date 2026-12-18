@@ -162,6 +162,80 @@ enum ShortcutBuilder {
         try write(ShortcutBuilder.make(target: target, arguments: arguments), path, pfanne)
     }
 
+    @Test func namesProgramsForTheDock() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        var pfanne = try makePfanne(scratch)
+        func entries() -> [String: String] {
+            let list = ProgramNames.list(for: ProgramScanner.programs(in: pfanne), in: pfanne)
+            return Dictionary(uniqueKeysWithValues: list.split(separator: "|").map { entry in
+                let parts = entry.split(separator: ">", omittingEmptySubsequences: false).map(String.init)
+                #expect(parts.count == 2)
+                return (parts[0], parts[1])
+            })
+        }
+        let steam = #"C:\Program Files (x86)\Steam\"#, rockstar = #"C:\Program Files\Rockstar Games\"#
+        var names = entries()
+        #expect(names[steam] == "Steam")
+        #expect(names[steam + "steam.exe"] == "Steam")
+        #expect(names[steam + #"steamapps\common\"#]?.isEmpty == true)
+        #expect(names[steam + #"steamapps\common\Grand Theft Auto V\"#] == "Grand Theft Auto V Legacy")
+        #expect(names[rockstar + #"Launcher\"#] == "Rockstar Games Launcher")
+        #expect(names[rockstar + #"Social Club\"#] == "Rockstar Games Launcher")
+        // Two shortcuts to one program: the one without options.
+        #expect(names[#"C:\Program Files\Editor\editor.exe"#] == "Editor")
+        #expect(names[#"C:\Program Files\Editor\"#] == "Editor")
+
+        // Two programs in one folder, one right on the drive, one on another drive.
+        for file in ["Program Files/Editor/viewer.exe", "loose.exe"] { try write(Data("x".utf8), file, pfanne) }
+        let outside = scratch.url.appending(path: "Disk/A\u{308}pfel", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: outside.appending(path: "game.exe"))
+        let devices = pfanne.prefixURL.appending(path: "dosdevices")
+        try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+        for (letter, target) in ["c:": "../drive_c", "z:": "/", "d:": scratch.url.appending(path: "Disk").path] {
+            try FileManager.default.createSymbolicLink(atPath: devices.appending(path: letter).path, withDestinationPath: target)
+        }
+        pfanne.settings.programList.added = [
+            .init(path: #"C:\Program Files\Editor\viewer.exe"#, name: "View > All | Now"),
+            .init(path: #"C:\loose.exe"#, name: "Loose"),
+            .init(path: outside.appending(path: "game.exe").path, name: "Apples")
+        ]
+        names = entries()
+        #expect(names[#"C:\Program Files\Editor\"#] == nil)
+        #expect(names[#"C:\Program Files\Editor\editor.exe"#] == "Editor")
+        #expect(names[#"C:\Program Files\Editor\viewer.exe"#] == "View - All - Now")
+        #expect(names[#"C:\loose.exe"#] == "Loose")
+        #expect(names[#"C:\"#] == nil)
+        let apples = try #require(names.keys.first { $0.hasSuffix("game.exe") })
+        #expect(Array(apples.utf8) == Array("D:\\\u{C4}pfel\\game.exe".utf8))
+    }
+
+    @Test func writesMacPathsAsWineDoes() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "Drives", engine: nil)
+        let devices = pfanne.prefixURL.appending(path: "dosdevices")
+        try FileManager.default.createDirectory(at: devices, withIntermediateDirectories: true)
+        #expect(WineDrives(pfanne: pfanne).windowsPath(for: URL(filePath: "/private/tmp")) == nil)
+        try FileManager.default.createSymbolicLink(atPath: devices.appending(path: "z:").path, withDestinationPath: "/")
+        let drives = WineDrives(pfanne: pfanne)
+        #expect(drives.windowsPath(for: URL(filePath: "/private/tmp/a.exe")) == #"Z:\private\tmp\a.exe"#)
+        #expect(drives.windowsPath(for: URL(filePath: "/Users/Shared/../x/a.exe")) == #"Z:\Users\x\a.exe"#)
+    }
+
+    @Test func keepsNamesUsable() throws {
+        #expect(ProgramNames.clean(" A\nB\u{0} ") == "A B")
+        #expect(ProgramNames.clean("|").isEmpty == false)
+        #expect(ProgramNames.clean(String(repeating: "ü", count: 300)).utf8.count == 200)
+        #expect(ProgramNames.clean("e\u{301}").utf8.count == 2)
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "Many", engine: nil)
+        try FileManager.default.createDirectory(at: pfanne.driveC, withIntermediateDirectories: true)
+        #expect(ProgramNames.environment(for: pfanne).isEmpty)
+        let many = (0..<2000).map { ProgramScanner.program(at: pfanne.driveC.appending(path: "Games/\($0)/game.exe"), name: "Game \($0)", in: pfanne) }
+        let list = ProgramNames.list(for: many, in: pfanne)
+        #expect(list.utf8.count <= ProgramNames.longestList && list.utf8.count > 29_000)
+    }
+
     @Test func takesTheNewestSteamBannerUnlessTheUserChoseOne() throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let pfanne = try makePfanne(scratch)

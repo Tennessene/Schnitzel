@@ -1,0 +1,205 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll, loader: proper program names in the Dock and the menu bar.
+
+CodeWeavers' Wine starts each program through a link with its file name (CW Hack 22144), so the
+Dock shows "steam.exe" or "Launcher.exe". Schnitzel knows the proper names ("Steam", "Rockstar
+Games Launcher", "Grand Theft Auto V Legacy") and passes them in SCHNITZEL_PROGRAM_NAMES:
+
+    <Windows path>><name>|<Windows path>><name>|...
+
+in UTF-8. Neither '>' nor '|' can occur in a Windows path, and Schnitzel replaces them in names.
+A path that ends with a backslash names a folder and covers every program below it, because
+helper programs show up in the Dock too (steamwebhelper.exe, SocialClubHelper.exe). The longest
+matching path wins, so a game inside Steam's folder keeps its own name. An empty name keeps the
+file name, for folders whose programs Schnitzel doesn't know yet. Case is ignored for
+ASCII letters; accented letters may be precomposed or decomposed. Programs that aren't
+listed keep their file name, as in CrossOver, and so do programs whose name can't be used as a
+file name.
+
+The Dock takes the name from the link's file name, where macOS shows ':' as '/'. So '/' is
+written as ':', and ':' as U+A789, which looks the same. The menu bar takes it from the loader's
+Info.plist: '&' and '<' are escaped there, and the padding that CodeWeavers' code already looks
+for makes room for names longer than the built-in one.
+
+Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -662,7 +662,7 @@
+ 
+ static char *create_preloader_link(const char *wineloader_path, const char *exe_name)
+ {
+-    struct stat st;
++    struct stat st, loader_st;
+     char *linkpath = create_tempdir(wineloader_path);
+ 
+     if (!linkpath)
+@@ -671,9 +671,15 @@
+     if (strlcat(linkpath, exe_name, MAX_PATH) >= MAX_PATH)
+         goto fail;
+ 
+-    /* If the link already exists, use it (if it's in this dir, it points to the right place). */
++    /* If the link already exists, use it (if it's in this dir, it points to the right place).
++     * Schnitzel: unless it's something else, such as the ntdll.so link or "..", which would
++     * keep the program from starting. */
+     if (!stat(linkpath, &st))
+-        return linkpath;
++    {
++        if (!stat(wineloader_path, &loader_st) && st.st_dev == loader_st.st_dev && st.st_ino == loader_st.st_ino)
++            return linkpath;
++        goto fail;
++    }
+ 
+     /* Try a hard link first, to avoid the little "alias" arrow that the Dock puts on the icon.
+      * But if that fails, fall back to a symlink.
+@@ -686,9 +692,102 @@
+     return NULL;
+ }
+ 
++/* Schnitzel: proper program names in the Dock and the menu bar.
++ *
++ * SCHNITZEL_PROGRAM_NAMES is a list "<Windows path>><name>|<Windows path>><name>|..." in UTF-8.
++ * Neither '>' nor '|' can occur in a Windows path. A path that ends with a backslash names a
++ * folder and covers every program below it, so a game's or launcher's helper programs get its
++ * name as well. The longest matching path wins; if its name is empty, the program keeps its file
++ * name. Case is ignored for ASCII letters.
++ *
++ * Returns the name, or NULL to use the file name as CodeWeavers does.
++ *
++ * Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later). */
++static char *schnitzel_program_name( const char *image_path )
++{
++    const char *env = getenv( "SCHNITZEL_PROGRAM_NAMES" );
++    char *list = NULL, *entry, *best = NULL, *ret = NULL;
++    size_t best_path_len = 0, best_len = 0;
++    DWORD size;
++    WCHAR *listW;
++
++    if (!env || !*env || !image_path) return NULL;
++
++    /* macOS splits letters with accents in the environment into two when an app starts
++     * Wine. ntdll_umbstowcs joins them again, as it does for file names. */
++    size = strlen( env ) + 1;
++    if ((listW = malloc( size * sizeof(WCHAR) )) && (list = malloc( size * 3 )))
++        ntdll_wcstoumbs( listW, ntdll_umbstowcs( env, size, listW, size ), list, size * 3, FALSE );
++    free( listW );
++    if (!(entry = list)) return NULL;
++    if (!strncmp( image_path, "\\\\?\\", 4 ) || !strncmp( image_path, "\\??\\", 4 )) image_path += 4;
++
++    while (*entry)
++    {
++        size_t len = strcspn( entry, "|" ), path_len = strcspn( entry, ">|" ), i;
++
++        if (path_len && path_len < len && path_len > best_path_len)
++        {
++            for (i = 0; i < path_len; i++)
++            {
++                char a = image_path[i], b = entry[i];
++
++                if (a == '/') a = '\\';
++                if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
++                if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
++                if (a != b) break;  /* also at the end of image_path */
++            }
++            if (i == path_len && (entry[path_len - 1] == '\\' || !image_path[path_len]))
++            {
++                best = entry + path_len + 1;
++                best_path_len = path_len;
++                best_len = len - path_len - 1;
++            }
++        }
++        entry += len;
++        if (*entry) entry++;
++    }
++    if (best_len) ret = strndup( best, best_len );
++    free( list );
++    return ret;
++}
++
+ static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)
+ {
+     char *app_name = extract_exe_name(image_path);
++    char *program_name = schnitzel_program_name(image_path);  /* Schnitzel */
++
++    if (program_name)
++    {
++        char *preloader_path, *link_name = malloc(strlen(program_name) * 3 + 1), *out = link_name;
++        const char *in;
++
++        /* A file name can't contain '/', and macOS shows ':' in a file name as '/'. So use ':'
++         * for '/', and for ':' a letter that looks like it (U+A789). */
++        for (in = program_name; *in; in++)
++        {
++            if (*in == ':')
++            {
++                memcpy(out, "\xea\x9e\x89", 3);
++                out += 3;
++            }
++            else *out++ = *in == '/' ? ':' : *in;
++        }
++        *out = 0;
++        preloader_path = create_preloader_link(*wineloader_path, link_name);
++        free(link_name);
++        if (preloader_path)
++        {
++            free(*wineloader_path);
++            *wineloader_path = preloader_path;
++            setenv("WINEPRELOADERAPPNAME", program_name, 1);
++            free(program_name);
++            free(app_name);
++            return;
++        }
++        free(program_name);
++    }
++
+     if (app_name)
+     {
+         char *preloader_path = create_preloader_link(*wineloader_path, app_name);
+--- a/loader/main.c
++++ b/loader/main.c
+@@ -177,7 +177,6 @@
+ }
+ 
+ #ifdef __APPLE__
+-#define min(a,b)   (((a) < (b)) ? (a) : (b))
+ /***********************************************************************
+  *           apple_override_bundle_name
+  *
+@@ -258,8 +257,23 @@
+     if (vm_protect(mach_task_self(), start, end - start, 0,
+                    VM_PROT_READ|VM_PROT_WRITE|VM_PROT_EXECUTE|VM_PROT_COPY) == KERN_SUCCESS)
+     {
+-        size_t copy_len = min(new_bundle_name_len, max_bundle_name_len);
+-        memcpy(bundle_name, new_bundle_name, copy_len);
++        /* Schnitzel: names can contain '&' and '<', which need escaping in XML, and letters of
++         * several bytes, which mustn't be cut in half. */
++        size_t copy_len = 0, i = 0;
++        while (i < new_bundle_name_len)
++        {
++            const char *out = new_bundle_name + i;
++            size_t in_len = 1, out_len;
++
++            while (i + in_len < new_bundle_name_len && (new_bundle_name[i + in_len] & 0xc0) == 0x80) in_len++;
++            out_len = in_len;
++            if (*out == '&') { out = "&amp;"; out_len = 5; }
++            else if (*out == '<') { out = "&lt;"; out_len = 4; }
++            if (copy_len + out_len > max_bundle_name_len) break;
++            memcpy(bundle_name + copy_len, out, out_len);
++            copy_len += out_len;
++            i += in_len;
++        }
+         memcpy(bundle_name + copy_len, suffix, suffix_len);
+         if (copy_len < max_bundle_name_len)
+             memset(bundle_name + copy_len + suffix_len, ' ', max_bundle_name_len - copy_len);
+--- a/loader/wine_info.plist.in
++++ b/loader/wine_info.plist.in
+@@ -13,7 +13,7 @@
+     <key>CFBundleInfoDictionaryVersion</key>
+     <string>6.0</string>
+     <key>CFBundleName</key>
+-    <string>Schnitzel-Hosted Application</string>
++    <string>Schnitzel-Hosted Application</string><!-- bundle name padding -->
+     <key>CFBundlePackageType</key>
+     <string>APPL</string>
+     <key>CFBundleShortVersionString</key>

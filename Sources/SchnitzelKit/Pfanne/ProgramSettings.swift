@@ -71,8 +71,8 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
 
 /// Program settings every Pfanne gets, for programs known to need them on Wine for macOS.
 ///
-/// Each entry except `avoidsDXVK` was observed in CrossOver 26.3 (November 2026), which adds the same options
-/// through its closed compatibility layer; see SCHNITZEL_PLAN.md, "Program settings".
+/// Each entry except `avoidsDXVK` and Social Club's options was observed in CrossOver 26.3 (November
+/// 2026), which adds the same options through its closed compatibility layer; see SCHNITZEL_PLAN.md, "Program settings".
 public enum ProgramDefaults {
     public static let builtIn: [String: ProgramSettings] = [
         // Steam's interface is a Chromium browser. On Wine for macOS its sandbox and its
@@ -86,10 +86,13 @@ public enum ProgramDefaults {
             avoidsDXVK: true,
             reason: "Steam's window stays invisible or black without these on Wine for macOS"),
         // Rockstar's Social Club (Rockstar Games Launcher, GTA V) is Chromium too. CrossOver
-        // keeps its GPU part in-process and draws it with ANGLE's software renderer.
+        // keeps its GPU part in-process and draws it with ANGLE's software renderer
+        // (--use-gl=angle --use-angle=swiftshader). That imitates a graphics chip and redraws
+        // constantly: 2.5 cores for an idle launcher, heat a running game has to share. Without
+        // any GPU, Chromium's own software drawing needs about a tenth and looks the same.
         // It brings its own Vulkan loader too (see above).
         "socialclubhelper.exe": ProgramSettings(
-            commandLineAppend: "--in-process-gpu --use-gl=angle --use-angle=swiftshader",
+            commandLineAppend: "--in-process-gpu --disable-gpu --disable-gpu-compositing",
             avoidsDXVK: true,
             reason: "Rockstar's launcher and Social Club overlay need these on Wine for macOS"),
         // The Rockstar Games Launcher draws with Direct2D, which needs a Direct3D 10.1 device;

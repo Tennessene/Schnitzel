@@ -56,7 +56,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
 
     public static let sikarugirEngines = ComponentSource(
         id: "sikarugir-engines", kind: .engine, displayName: "Sikarugir engines",
-        summary: "Temporary testing reference until Schnitzel's own engine is ready. Wine 11 with CrossOver patches, built by Gcenx for Sikarugir; supports MSync and D3DMetal.",
+        summary: "For comparison only, replaced by Schnitzel's own engine. Wine 11 with CrossOver patches, built by Gcenx for Sikarugir; supports MSync and D3DMetal.",
         repository: "Sikarugir-App/Engines",
         assetPattern: #"^(WS12Wine.+)\.tar\.xz$"#, versionPrefix: "sikarugir-engine",
         supportedListURL: URL(string: "https://raw.githubusercontent.com/Sikarugir-App/Engines/main/EngineList.txt"),
@@ -73,10 +73,10 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// Schnitzel's own engine, built from CodeWeavers' Wine source by this repository's
     /// GitHub Actions workflow (`engines/`). Each release is tagged `engine-<CrossOver
     /// version>-<build>` and holds `schnitzel-engine-<CrossOver version>-<build>.tar.xz`.
-    /// Not the default until a release with GStreamer (M7) has been tested on Apple Silicon.
+    /// The default since 26.3.0-7, the first release Anston tested with GStreamer (M7) in it.
     public static let schnitzelEngines = ComponentSource(
         id: "schnitzel-engines", kind: .engine, displayName: "Schnitzel engines",
-        summary: "Schnitzel's own engine: Wine built in the open from CodeWeavers' Wine source, with MSync, D3DMetal support and its own runtime libraries. Early test builds.",
+        summary: "Schnitzel's own engine: Wine built in the open from CodeWeavers' Wine source, with MSync, D3DMetal support and its own runtime libraries.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-engine-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-engine",
         tagPrefix: "engine-", includesPrereleases: true)
@@ -96,10 +96,11 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         versionPrefix: "dxvk-macos")
 
     /// CodeWeavers' DXVK 1.10.3, built by the same workflow and released next to the engine
-    /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`.
+    /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`. The default
+    /// since 26.3.0-7: the same DXVK CrossOver ships.
     public static let schnitzelDXVK = ComponentSource(
         id: "schnitzel-dxvk", kind: .dxvk, displayName: "Schnitzel DXVK",
-        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source. Early test builds.",
+        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source, the version CrossOver uses.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-dxvk-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-dxvk",
         tagPrefix: "engine-", includesPrereleases: true)
@@ -111,27 +112,34 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         // DXMT only works as builtin DLLs inside the engine.
         assetPattern: #"^dxmt-(.+)-builtin\.tar\.gz$"#, versionPrefix: "dxmt")
 
+    /// A fork of DXMT that adds Direct3D 12. Installed in DXMT's place: same layout, same
+    /// builtin DLLs. The archive holds `v<version>/x86_64-windows` and so on.
+    public static let mullion = ComponentSource(
+        id: "mullion", kind: .dxmt, displayName: "Mullion",
+        summary: "DirectX 10, 11 and 12 through Metal: a fork of DXMT by dttdrv and others. Early releases; choose DXMT as the Pfanne's graphics to use it.",
+        repository: "dttdrv/mullion",
+        assetPattern: #"^mullion-(v.+)\.tar\.gz$"#, versionPrefix: "mullion", includesPrereleases: true)
+
     public static let sikarugirTemplateLibraries = ComponentSource(
         id: "sikarugir-template-libraries", kind: .libraries, displayName: "Libraries from Sikarugir's Template",
-        summary: "Temporary reference until Schnitzel builds its own. Only the open-source libraries Wine loads (FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and what they need) are kept; everything else in the download is discarded.",
+        summary: "Only needed for engines that don't bring their own libraries (Schnitzel's engine does). Only the open-source libraries Wine loads (FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and what they need) are kept; everything else in the download is discarded.",
         repository: "Sikarugir-App/Template",
         assetPattern: #"^Template-(1\.0\.\d+)\.tar\.xz$"#, versionPrefix: "sikarugir-template",
         supportedListURL: URL(string: "https://raw.githubusercontent.com/Sikarugir-App/Template/main/NewestVersion.txt"),
         isTemporaryReference: true)
 
     public static let all: [ComponentSource] = [
-        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .sikarugirTemplateLibraries
+        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .mullion, .sikarugirTemplateLibraries
     ]
 
     /// The one setting that decides which source is the default for each kind: its
     /// recommended version gets the "Recommended" label and is what new Pfannen use.
-    /// Change `.engine` to `schnitzelEngines` only once M7 (GStreamer) is done and that
-    /// release has been tested on Apple Silicon (see SCHNITZEL_PLAN.md).
+    /// Runtime libraries have no default: Schnitzel's engine brings its own, and only the
+    /// older engines from other sources need the component (see SCHNITZEL_PLAN.md).
     public static let defaultSourceIDs: [ComponentKind: String] = [
-        .engine: sikarugirEngines.id,
-        .dxvk: dxvk.id,
-        .dxmt: dxmt.id,
-        .libraries: sikarugirTemplateLibraries.id
+        .engine: schnitzelEngines.id,
+        .dxvk: schnitzelDXVK.id,
+        .dxmt: dxmt.id
     ]
 
     public static func defaultSource(for kind: ComponentKind) -> ComponentSource? {

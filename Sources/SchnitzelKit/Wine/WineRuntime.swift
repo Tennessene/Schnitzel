@@ -149,8 +149,8 @@ public struct WineRuntime: Sendable {
     public var appliedFingerprint: String {
         let settings = pfanne.settings
         let parts = [
-            // Raise this when PfanneRegistry.plan writes something new for the same settings.
-            "registry=3",
+            // Raise this when applying the same settings does something new.
+            "registry=4",
             "engine=\(engine.version)",
             "windows=\(settings.wine.windowsVersion.rawValue)",
             "highres=\(settings.wine.highResolutionMode)",

@@ -441,7 +441,7 @@ final class AppModel {
         }
         // Output goes to the run's log file. Many games exit with a non-zero status
         // normally, so the exit status is only recorded there, not shown as an error.
-        for await _ in try Wine.runProgram(at: file, arguments: arguments, runtime: runtime).events {}
+        for await _ in try await Wine.runProgram(at: file, arguments: arguments, runtime: runtime).events {}
     }
 
     private func endStarting(in pfanne: Pfanne) {

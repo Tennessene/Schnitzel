@@ -61,6 +61,10 @@ import Testing
         #expect(ComponentSource.wineHQEngines.version(fromAssetName: "wine-staging-11.21-osx64.tar.xz")
                 == "winehq-staging-11.21")
         #expect(ComponentSource.dxmt.version(fromAssetName: "dxmt-v0.80-builtin.tar.gz") == "dxmt-v0.80")
+        #expect(ComponentSource.mullion.version(fromAssetName: "mullion-v0.5.1.tar.gz") == "mullion-v0.5.1")
+        #expect(ComponentSource.mullion.version(fromAssetName: "mullion-v0.5-alpha.4.tar.gz") == "mullion-v0.5-alpha.4")
+        #expect(!ComponentSource.mullion.matches(assetName: "dxmt-v0.80-builtin.tar.gz"))
+        #expect(!ComponentSource.dxmt.matches(assetName: "mullion-v0.5.1.tar.gz"))
         #expect(ComponentSource.sikarugirTemplateLibraries.version(fromAssetName: "Template-1.0.27.tar.xz")
                 == "sikarugir-template-1.0.27")
         #expect(!ComponentSource.sikarugirTemplateLibraries.matches(assetName: "Template-1.0.tar.xz"))
@@ -104,10 +108,15 @@ import Testing
         #expect(try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk).allSatisfy { !$0.isPrerelease })
     }
 
-    @Test func schnitzelEnginesAreOfferedButNotTheDefault() {
-        // SCHNITZEL_PLAN.md: not Recommended until M7 (GStreamer) is done and tested.
+    @Test func schnitzelEnginesAreTheDefault() {
+        // SCHNITZEL_PLAN.md: the default since 26.3.0-7 (M7 done, tested by Anston).
         #expect(ComponentSource.sources(for: .engine).contains(.schnitzelEngines))
-        #expect(!ComponentSource.schnitzelEngines.isDefault)
+        #expect(ComponentSource.schnitzelEngines.isDefault)
+        #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
+        #expect(!ComponentSource.sikarugirEngines.isDefault)
+        // Schnitzel's engine brings its own libraries, so none are recommended.
+        #expect(ComponentSource.defaultSource(for: .libraries) == nil)
+        #expect(!ComponentSource.sikarugirTemplateLibraries.isDefault)
         #expect(!ComponentSource.schnitzelEngines.isTemporaryReference)
         #expect(ComponentSource.schnitzelEngines.version(fromAssetName: "schnitzel-engine-26.3.0-1.tar.xz")
                 == "schnitzel-engine-26.3.0-1")
@@ -117,7 +126,7 @@ import Testing
     }
 
     /// Every engine release also carries Schnitzel's DXVK. Each source finds only its own file.
-    @Test func schnitzelDXVKComesFromTheEngineReleasesAndIsNotTheDefault() {
+    @Test func schnitzelDXVKComesFromTheEngineReleasesAndIsTheDefault() {
         let engine = "schnitzel-engine-26.3.0-4.tar.xz", dxvk = "schnitzel-dxvk-26.3.0-4.tar.xz"
         #expect(ComponentSource.schnitzelDXVK.version(fromAssetName: dxvk) == "schnitzel-dxvk-26.3.0-4")
         #expect(ComponentSource.schnitzelDXVK.matches(tag: "engine-26.3.0-4"))
@@ -125,7 +134,8 @@ import Testing
         #expect(!ComponentSource.schnitzelEngines.matches(assetName: dxvk))
         #expect(!ComponentSource.dxvk.matches(assetName: dxvk))
         #expect(ComponentSource.sources(for: .dxvk).contains(.schnitzelDXVK))
-        #expect(ComponentSource.defaultSource(for: .dxvk) == .dxvk)
+        #expect(ComponentSource.defaultSource(for: .dxvk) == .schnitzelDXVK)
+        #expect(!ComponentSource.dxvk.isDefault)
     }
 
     @Test func versionNamesCannotClashBetweenSources() {
@@ -142,8 +152,8 @@ import Testing
     }
 
     @Test func oneDefaultSourcePerKind() {
-        #expect(ComponentSource.defaultSource(for: .engine) == .sikarugirEngines)
-        #expect(ComponentSource.defaultSource(for: .libraries) == .sikarugirTemplateLibraries)
+        #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
+        #expect(ComponentSource.defaultSource(for: .libraries) == nil) // Schnitzel's engine brings its own.
         #expect(ComponentSource.defaultSource(for: .d3dMetal) == nil) // Imported, never downloaded.
         #expect(!ComponentSource.wineHQEngines.isDefault)
         for kind in ComponentKind.allCases {
