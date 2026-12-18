@@ -74,6 +74,12 @@ print(f"        {checked} Windows files checked for the marker")
 sys.exit(1 if unmarked or not checked else 0)
 PY
 then ok "every Windows file carries Wine's builtin marker"; else fail "Windows files without Wine's builtin marker (above)"; fi
+# Winetricks unpacks Microsoft's downloads with it (Schnitzel finds it in bin/).
+for path in bin/cabextract LICENSES/cabextract-COPYING; do
+    [[ -e "$engine/$path" ]] && ok "$path" || fail "$path is missing"
+done
+"$engine/bin/cabextract" --version > /dev/null 2>&1 && ok "cabextract runs" || fail "bin/cabextract doesn't run"
+
 for path in lib/wine/x86_64-unix/winegstreamer.so lib/libglib-2.0.0.dylib lib/libgobject-2.0.0.dylib \
     lib/libgstreamer-1.0.0.dylib lib/libffi.8.dylib lib/libintl.8.dylib lib/libpcre2-8.0.dylib; do
     [[ -e "$engine/$path" ]] && ok "$path" || fail "$path is missing"

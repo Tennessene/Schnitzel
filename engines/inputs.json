@@ -10,7 +10,7 @@
       "url": "https://media.codeweavers.com/pub/crossover/source/crossover-sources-26.3.0.tar.gz",
       "sha256": "ac99c8ca4b3848f3e81784135f023df266b61c2345726ea55a50b3e030dd6872",
       "size": 149054023,
-      "license": "Per component: Wine, GnuTLS and vkd3d LGPL-2.1-or-later; DXVK zlib; MoltenVK Apache-2.0",
+      "license": "Per component: Wine, GnuTLS and vkd3d LGPL-2.1-or-later; DXVK zlib; MoltenVK Apache-2.0; cabextract GPL-3.0-or-later",
       "checksumSource": "computed by Schnitzel on first download (CodeWeavers publishes no checksum); two separate downloads matched",
       "milestone": "M2",
       "provides": [
@@ -55,6 +55,13 @@
           "path": "sources/gstreamer",
           "upstreamVersion": "1.24.4",
           "modifiedByCodeWeavers": false
+        },
+        {
+          "component": "cabextract",
+          "path": "sources/cabextract",
+          "upstreamVersion": "1.9.1",
+          "modifiedByCodeWeavers": false,
+          "note": "compared with cabextract.org.uk's 1.9.1 on December 18, 2026: the program's source is the same; only build files differ (maintainer mode, an install-image target)"
         }
       ]
     },
