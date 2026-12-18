@@ -68,10 +68,22 @@ final class AppModel {
     /// An archive without a SHA256SUMS file next to it, waiting for the user to confirm its SHA-256.
     var pendingUnverified: LocalArchive?
 
+    /// The presets bundled with the app (`recipes/` in the repository).
+    let recipes: RecipeBook = {
+        guard let folder = Bundle.main.resourceURL?.appending(path: "recipes") else { return RecipeBook(recipes: []) }
+        let (book, skipped) = RecipeBook.load(from: folder)
+        for problem in skipped { NSLog("Schnitzel skipped a preset: %@", problem) }
+        return book
+    }()
+
     /// Pfannen being created or updated, with a short status.
     private(set) var busy: [Pfanne.ID: String] = [:]
     /// Programs running per Pfanne.
     private(set) var running: [Pfanne.ID: [String]] = [:]
+    /// Pfannen a preset is being installed into, with what it is doing now. Separate from
+    /// `busy`, which only covers the moments settings are written: programs may start while
+    /// a preset installs (a launcher it started, for example).
+    private(set) var presetProgress: [Pfanne.ID: String] = [:]
 
     /// Asks whether programs may be stopped. The main window shows it.
     private(set) var stopQuestion: StopQuestion?
@@ -256,7 +268,7 @@ final class AppModel {
     /// Creates a Pfanne with the given engine and the newest graphics components, then
     /// creates its Wine prefix. If Wine can't create a complete prefix, the new Pfanne is
     /// removed again and the reason is shown, so no broken Pfanne is left behind.
-    func createPfanne(name: String, engine: String) async -> Pfanne? {
+    func createPfanne(name: String, engine: String, preset: Recipe? = nil) async -> Pfanne? {
         var created: Pfanne?
         do {
             var pfanne = try pfanneStore.create(name: name, engine: engine)
@@ -264,6 +276,10 @@ final class AppModel {
             // The same choice `schnitzel-cli create` makes (PfanneDefaults).
             pfanne.settings.pins = PfanneDefaults.pins(engine: engine) { installed($0) }
             pfanne.settings.wine.highResolutionMode = PfanneDefaults.highResolutionMode
+            if let preset {
+                preset.apply(to: &pfanne.settings)
+                pfanne.settings.preset = preset.id
+            }
             try pfanne.save()
             reload()
             selection = .pfanne(pfanne.id)
@@ -361,6 +377,47 @@ final class AppModel {
         }
         do {
             try await start(file, in: pfanne)
+        } catch is CancellationError {
+        } catch {
+            show(error)
+        }
+        await refreshPrograms()
+    }
+
+    // MARK: Presets
+
+    /// Makes a Pfanne with the preset's settings, then downloads and runs its launchers'
+    /// installers in order, each silently, and starts the launchers that ask for it.
+    /// The user does the rest (signing in, installing the game), as the preset's steps say.
+    func install(_ preset: Recipe, name: String, engine: String) async {
+        if preset.needsD3DMetal && installed(.d3dMetal).isEmpty {
+            show(PresetInstallError.needsD3DMetal)
+            return
+        }
+        guard let pfanne = await createPfanne(name: name, engine: engine, preset: preset) else { return }
+        presetProgress[pfanne.id] = "Getting ready…"
+        defer { presetProgress[pfanne.id] = nil }
+        do {
+            for (launcher, installer) in recipes.installers(for: preset) {
+                presetProgress[pfanne.id] = "Downloading \(launcher.name)…"
+                let file = try await PresetInstall.download(installer) { fraction in
+                    Task { @MainActor [weak self] in
+                        guard self?.presetProgress[pfanne.id]?.hasPrefix("Downloading") == true else { return }
+                        self?.presetProgress[pfanne.id] = "Downloading \(launcher.name)… \(Int(fraction * 100))%"
+                    }
+                }
+                presetProgress[pfanne.id] = "Installing \(launcher.name)…"
+                // Returns when the installer's first process exits; some go on in others.
+                try await start(file, arguments: installer.arguments, in: pfanne)
+                try await PresetInstall.waitUntilDone(installer, in: pfanne)
+                if installer.startAfterInstall, let program = WindowsPath.url(for: installer.installs, in: pfanne) {
+                    presetProgress[pfanne.id] = "Starting \(launcher.name)…"
+                    Task { try? await start(program, in: pfanne) }
+                    // Lets that start write its settings before the next installer runs.
+                    try await Task.sleep(for: .seconds(1))
+                    while busy[pfanne.id] != nil { try await Task.sleep(for: .milliseconds(200)) }
+                }
+            }
         } catch is CancellationError {
         } catch {
             show(error)

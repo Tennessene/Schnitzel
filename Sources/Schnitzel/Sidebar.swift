@@ -322,7 +322,7 @@ private struct PfanneHeading: View {
             Icon(.pan, size: 18, stroke: 2.1).foregroundStyle(Palette.accentText)
             Text(pfanne.name).font(.system(size: 14, weight: .bold))
             Spacer(minLength: 0)
-            if let busy = model.busy[pfanne.id] {
+            if let busy = model.busy[pfanne.id] ?? model.presetProgress[pfanne.id] {
                 Spinner().foregroundStyle(Palette.accentText).accessibilityElement().accessibilityLabel(busy)
             } else if showsActivity, isBusyWithPrograms {
                 Circle().fill(Palette.green).frame(width: 8, height: 8).accessibilityLabel("Running")

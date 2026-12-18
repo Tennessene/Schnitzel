@@ -36,6 +36,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Schnitzel" "$app/Contents/MacOS/Schnitzel"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp LICENSE "$app/Contents/Resources/LICENSE"
+# Presets (Install page): only the JSON files, which the app reads at start.
+mkdir -p "$app/Contents/Resources/recipes"
+cp recipes/*.json "$app/Contents/Resources/recipes/"
 sed -e "s/@VERSION@/$version/" -e "s/@BUILD@/$build_number/" \
     Resources/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" > /dev/null

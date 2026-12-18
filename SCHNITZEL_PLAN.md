@@ -323,6 +323,14 @@ Required check before any engine release is published:
   - **Halo: The Master Chief Collection (Steam):** Windows 10 64-bit; graphics D3DMetal (fallback DXVK); choose "Play with anti-cheat disabled" at launch (campaign and offline only).
   - **Steam** and **Rockstar Games Launcher** as standalone launcher recipes.
 
+**Status (December 18, 2026), branch `phase-5-presets`:** Anston chose JSON, Winetricks after the first presets, and High Resolution Mode on for GTA V. Built:
+- `recipes/*.json` with the format in `recipes/README.md`; `RecipeBook` (SchnitzelKit) reads them, skips bad files (named in the log) and the games whose launcher was skipped, and refuses DXMT with the Rockstar Games Launcher. The tests check every file in the repository. The app carries them in `Contents/Resources/recipes`.
+- **Install page:** the presets on the left (games first, then launchers) with search and rating, the chosen one on the right (what Schnitzel sets up, the user's steps, notes, what it was tested with), "Install something not listed" below. A preset always makes a new Pfanne; a D3DMetal preset can't be installed until D3DMetal is imported.
+- **Installing:** a Pfanne with the preset's settings (it remembers the preset in `preset`, and its page shows the steps and notes), then for each launcher: download from its maker (fresh each time, into `Caches/Installers`), run with its silent arguments, wait until its program exists and no process of the install is left (`waitWhileRunning`, for the Rockstar installer that hands over and exits), and start it if the preset says so.
+- **Tested in the app** (a copy with its own data folder): the Steam preset made a Pfanne, installed Steam silently and started it. Not tested yet: GTA V and Halo (need D3DMetal and, for GTA V, the 300 MB launcher download).
+- **Different from CrossOver on purpose:** installers run silently, so nobody clicks through wizards; the launchers' own update and sign-in still show.
+- Setting `HOME` for the app doesn't change where Wine links the Windows user folders, so a test copy still links the real Documents; replace the links by hand as before.
+
 The CrossOver observations, the Steam and Rockstar Games Launcher investigations, the toolchain, what didn't work, `ROSETTA_ADVERTISE_AVX` and the program settings the recipes build on are under "Findings and reference".
 
 ## Phase 6: Per-game graphics auto-detection

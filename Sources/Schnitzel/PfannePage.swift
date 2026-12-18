@@ -62,7 +62,27 @@ struct PfannePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if state != .ready, busy == nil { repairSection(state) }
+                    if let progress = model.presetProgress[pfanne.id] {
+                        PageSection {
+                            HStack(spacing: 10) {
+                                Spinner().foregroundStyle(Palette.accentText)
+                                Text(progress).font(.system(size: 13)).foregroundStyle(Palette.text)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: 42)
+                        }
+                    }
                     programsSection(canRun: canRun, busy: busy)
+                    if let id = pfanne.settings.preset, let recipe = model.recipes.recipe(id) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text("Preset: \(recipe.name)").font(.system(size: 17, weight: .bold)).foregroundStyle(Palette.text)
+                                RatingLabel(rating: recipe.rating)
+                            }
+                            PresetText(recipe: recipe, book: model.recipes)
+                        }
+                    }
                     settingsSection
                 }
                 .padding(.horizontal, 28)
