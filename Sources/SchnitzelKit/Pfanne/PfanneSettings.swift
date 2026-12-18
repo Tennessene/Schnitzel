@@ -166,6 +166,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// The preset this Pfanne was made from (its `id`), so its page can show the preset's
     /// steps and notes. Nil for a Pfanne made without one.
     public var preset: String?
+    /// The preset's steps and notes are folded away on the Pfanne's page (the user's choice).
+    public var presetCollapsed = false
 
     /// The per-program settings in effect: built-in defaults plus this Pfanne's own.
     public var effectivePrograms: [String: ProgramSettings] {
@@ -191,6 +193,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
         self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
         self.preset = try container.decodeIfPresent(String.self, forKey: .preset)
+        self.presetCollapsed = try container.decodeIfPresent(Bool.self, forKey: .presetCollapsed) ?? false
 
         // Migrations; the file is written back in the current version on the next save.
         if fileVersion < 2 {

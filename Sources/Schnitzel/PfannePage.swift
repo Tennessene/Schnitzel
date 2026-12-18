@@ -75,13 +75,7 @@ struct PfannePage: View {
                     }
                     programsSection(canRun: canRun, busy: busy)
                     if let id = pfanne.settings.preset, let recipe = model.recipes.recipe(id) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                Text("Preset: \(recipe.name)").font(.system(size: 17, weight: .bold)).foregroundStyle(Palette.text)
-                                RatingLabel(rating: recipe.rating)
-                            }
-                            PresetText(recipe: recipe, book: model.recipes)
-                        }
+                        presetSection(recipe)
                     }
                     settingsSection
                 }
@@ -186,6 +180,36 @@ struct PfannePage: View {
             message: "Choose a Windows program to show in the list. It isn't started or moved.",
             prompt: "Add", startIn: pfanne.driveC)
         if let url { model.addToList(url, in: pfanne) }
+    }
+
+    // MARK: Preset
+
+    /// The preset's steps and notes, folded into one line once the user doesn't need them.
+    private func presetSection(_ recipe: Recipe) -> some View {
+        let collapsed = pfanne.settings.presetCollapsed
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                model.update(pfanne) { $0.presetCollapsed.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Icon(collapsed ? .chevronRight : .chevronDown, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                    Text("Preset: \(recipe.name)").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text)
+                    RatingLabel(rating: recipe.rating)
+                    Spacer(minLength: 0)
+                    if collapsed {
+                        Text("Steps and notes").font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 2)
+            .help(collapsed ? "Show the preset's steps and notes" : "Hide the preset's steps and notes")
+            .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+            if !collapsed {
+                PresetText(recipe: recipe, book: model.recipes)
+            }
+        }
     }
 
     // MARK: Settings
