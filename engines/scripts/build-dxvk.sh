@@ -20,9 +20,9 @@
 # the shaders built into the DLLs come out the same. Never DXVK 2.x (it needs Vulkan features
 # MoltenVK lacks).
 #
-# CrossOver ships d3d9, d3d10, d3d10_1, d3d10core and d3d11. dxgi is built and shipped too:
-# CrossOver picks one graphics layer per bottle, but Schnitzel can give a game DXVK inside a
-# D3DMetal Pfanne (per-game graphics), where DXVK's d3d11 would otherwise meet D3DMetal's dxgi.
+# CrossOver ships d3d9, d3d10, d3d10_1, d3d10core and d3d11. DXVK's build also makes dxgi,
+# which package-dxvk.sh leaves out: Schnitzel uses Wine's own dxgi with DXVK, as CrossOver does
+# (SCHNITZEL_PLAN.md, "DXVK with Wine's own dxgi").
 
 source "$(dirname "$0")/common.sh"
 source "$(dirname "$0")/meson-tools.sh"
