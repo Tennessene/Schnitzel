@@ -28,7 +28,7 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
     public var installs: [String]
     /// The launcher's own installer; only for launcher presets.
     public var installer: Installer?
-    /// Winetricks verbs. Read but not used yet: Winetricks comes later in Phase 5.
+    /// Winetricks verbs, installed before the launchers, in order.
     public var dependencies: [String]
     /// What the user does after Schnitzel is done, in order.
     public var steps: [String]

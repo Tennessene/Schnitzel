@@ -20,7 +20,7 @@ One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`
 | `settings` | yes | The Pfanne settings to use; leave out what should stay as in a new Pfanne. See below. |
 | `installs` | yes | `id`s of launcher presets to install first, in order. `[]` for none. |
 | `installer` | launchers only | How to install the launcher. See below. Games are installed through their launcher. |
-| `dependencies` | yes | Winetricks verbs. `[]` for now: Winetricks support comes later. |
+| `dependencies` | yes | Winetricks verbs installed first, in order (for example `["vcrun2022", "corefonts"]`). `[]` for none. Needs an engine with `cabextract` (26.3.0-9 or later). |
 | `steps` | yes | What the user does after Schnitzel is done, in order. |
 | `notes` | yes | Limits and workarounds worth knowing. |
 | `tested` | yes | `date` (`YYYY-MM-DD`), `engine`, `graphics` and `mac` it was tested with. `{}` if untested. |

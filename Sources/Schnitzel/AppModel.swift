@@ -98,6 +98,8 @@ final class AppModel {
             errorLog = error.log
         case PfanneError.prefixNotCreated(_, _, _, let log):
             errorLog = log
+        case WinetricksError.failed(_, let log):
+            errorLog = log
         default:
             errorLog = nil
         }
@@ -384,6 +386,62 @@ final class AppModel {
         await refreshPrograms()
     }
 
+    // MARK: Winetricks
+
+    /// The pinned Winetricks script inside the app.
+    var winetricksScript: URL? { Self.winetricksScript }
+
+    private static var winetricksScript: URL? {
+        Bundle.main.resourceURL.map { $0.appending(path: "winetricks/winetricks") }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
+    /// What Winetricks can install, read once from the script.
+    @ObservationIgnored let winetricksVerbs: [Winetricks.Verb] = {
+        guard let script = AppModel.winetricksScript, let text = try? String(contentsOf: script, encoding: .utf8) else { return [] }
+        return Winetricks.verbs(inScript: text)
+    }()
+
+    /// Whether this Pfanne's engine brings the cabextract Winetricks needs.
+    func canUseWinetricks(_ pfanne: Pfanne) -> Bool {
+        guard winetricksScript != nil, let runtime = try? WineRuntime.prepare(for: pfanne, store: componentStore) else { return false }
+        return Winetricks.engineHasCabextract(runtime)
+    }
+
+    /// Installs Winetricks verbs into a Pfanne, after applying its settings (asking to stop
+    /// what runs, as a launch does). Throws if Winetricks fails.
+    func runWinetricks(_ verbs: [String], in pfanne: Pfanne) async throws {
+        guard let script = winetricksScript else { return }
+        guard busy[pfanne.id] == nil else { throw CancellationError() }
+        busy[pfanne.id] = "Applying settings…"
+        let runtime: WineRuntime
+        do {
+            defer { busy[pfanne.id] = nil }
+            try await makeRoomForChanges(in: pfanne)
+            busy[pfanne.id] = "Applying settings…"
+            runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: self.pfanne(pfanne.id) ?? pfanne)
+        }
+        presetProgress[pfanne.id] = "Installing \(verbs.joined(separator: ", ")) with Winetricks…"
+        defer { presetProgress[pfanne.id] = nil }
+        let run = try Winetricks.run(verbs, script: script, runtime: runtime)
+        var status: Int32 = -1
+        for await event in run.events {
+            if case .terminated(let code) = event { status = code }
+        }
+        guard status == 0 else { throw WinetricksError.failed(verbs.joined(separator: ", "), run.log) }
+    }
+
+    /// Runs Winetricks from the Pfanne page, showing what went wrong with its log.
+    func installWithWinetricks(_ verbs: [String], in pfanne: Pfanne) async {
+        do {
+            try await runWinetricks(verbs, in: pfanne)
+        } catch is CancellationError {
+        } catch {
+            show(error)
+        }
+        await refreshPrograms()
+    }
+
     // MARK: Presets
 
     /// Makes a Pfanne with the preset's settings, then downloads and runs its launchers'
@@ -398,6 +456,10 @@ final class AppModel {
         presetProgress[pfanne.id] = "Getting ready…"
         defer { presetProgress[pfanne.id] = nil }
         do {
+            // Extras first: launchers and games may need them (Visual C++ runtimes, fonts).
+            if !preset.dependencies.isEmpty {
+                try await runWinetricks(preset.dependencies, in: pfanne)
+            }
             for (launcher, installer) in recipes.installers(for: preset) {
                 presetProgress[pfanne.id] = "Downloading \(launcher.name)…"
                 let file = try await PresetInstall.download(installer) { fraction in

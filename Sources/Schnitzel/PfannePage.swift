@@ -25,6 +25,7 @@ struct PfannePage: View {
     let pfanne: Pfanne
     @State private var confirmingTrash = false
     @State private var choosingProgram = false
+    @State private var choosingExtras = false
     @State private var showingHidden = false
     @State private var showingVersions = false
 
@@ -54,6 +55,10 @@ struct PfannePage: View {
                     Divider()
                     Button("Run Program…") { runProgram() }.disabled(!canRun)
                     Button("Add Program to List…") { addProgram() }.disabled(state != .ready)
+                    Button(model.canUseWinetricks(pfanne) ? "Install Extras with Winetricks…" : "Install Extras with Winetricks (needs engine 26.3.0-9 or later)") {
+                        choosingExtras = true
+                    }
+                    .disabled(!canRun || !model.canUseWinetricks(pfanne))
                     if preset != nil, pfanne.settings.presetHidden {
                         Button("Show Preset Steps") { model.update(pfanne) { $0.presetHidden = false; $0.presetCollapsed = false } }
                     }
@@ -88,6 +93,7 @@ struct PfannePage: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background { Color.clear.sheet(isPresented: $choosingProgram) { RunProgramSheet(pfanne: pfanne) } }
+        .background { Color.clear.sheet(isPresented: $choosingExtras) { WinetricksSheet(pfanne: pfanne) } }
         .designDialog(isPresented: $confirmingTrash, title: "Move “\(pfanne.name)” to the Trash?",
                       message: "Everything installed in it goes with it. You can get it back from the Trash until you empty it.") {
             Button("Cancel") { confirmingTrash = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)

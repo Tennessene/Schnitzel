@@ -80,6 +80,7 @@ enum Glyph: String {
     case search = #"<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>"#
     case note = #"<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/>"#
     case wait = #"<path d="M12 3a9 9 0 1 0 9 9"/>"#
+    case check = #"<path d="M6 12.5l4 4 8-9"/>"#
 }
 
 /// A line icon in the current foreground color.
