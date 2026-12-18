@@ -111,6 +111,14 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         // DXMT only works as builtin DLLs inside the engine.
         assetPattern: #"^dxmt-(.+)-builtin\.tar\.gz$"#, versionPrefix: "dxmt")
 
+    /// A fork of DXMT that adds Direct3D 12. Installed in DXMT's place: same layout, same
+    /// builtin DLLs. The archive holds `v<version>/x86_64-windows` and so on.
+    public static let mullion = ComponentSource(
+        id: "mullion", kind: .dxmt, displayName: "Mullion",
+        summary: "DirectX 10, 11 and 12 through Metal: a fork of DXMT by dttdrv and others. Early releases; choose DXMT as the Pfanne's graphics to use it.",
+        repository: "dttdrv/mullion",
+        assetPattern: #"^mullion-(v.+)\.tar\.gz$"#, versionPrefix: "mullion", includesPrereleases: true)
+
     public static let sikarugirTemplateLibraries = ComponentSource(
         id: "sikarugir-template-libraries", kind: .libraries, displayName: "Libraries from Sikarugir's Template",
         summary: "Temporary reference until Schnitzel builds its own. Only the open-source libraries Wine loads (FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and what they need) are kept; everything else in the download is discarded.",
@@ -120,7 +128,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         isTemporaryReference: true)
 
     public static let all: [ComponentSource] = [
-        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .sikarugirTemplateLibraries
+        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .mullion, .sikarugirTemplateLibraries
     ]
 
     /// The one setting that decides which source is the default for each kind: its

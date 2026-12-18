@@ -129,6 +129,9 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
     public var metalHud: Bool = false
     public var dxrEnabled: Bool = false
     public var dlssEnabled: Bool = false
+    /// Frames stay in step with the display even when a game asks for none (Wine patch 0006):
+    /// smooth, at most the display's refresh rate, a little more delay.
+    public var smoothFrames: Bool = true
 
     public init() {}
 
@@ -137,6 +140,7 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
         self.metalHud = try container.decodeIfPresent(Bool.self, forKey: .metalHud) ?? false
         self.dxrEnabled = try container.decodeIfPresent(Bool.self, forKey: .dxrEnabled) ?? false
         self.dlssEnabled = try container.decodeIfPresent(Bool.self, forKey: .dlssEnabled) ?? false
+        self.smoothFrames = try container.decodeIfPresent(Bool.self, forKey: .smoothFrames) ?? true
     }
 }
 
@@ -239,6 +243,10 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
             wineEnv["MTL_HUD_ENABLED"] = "1"
             // Also writes every frame's times to the run log, one "metal-HUD:" line a second.
             wineEnv["MTL_HUD_LOG_ENABLED"] = "1"
+        }
+        if !metal.smoothFrames {
+            // Read by Wine patch 0006; engines without it ignore it.
+            wineEnv["SCHNITZEL_DISPLAY_SYNC"] = "0"
         }
         if wine.avxEnabled {
             wineEnv["ROSETTA_ADVERTISE_AVX"] = "1"

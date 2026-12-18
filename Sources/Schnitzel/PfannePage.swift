@@ -188,6 +188,8 @@ struct PfannePage: View {
                 toggle("High Resolution Mode", \.wine.highResolutionMode)
                 toggle("DLSS", \.metal.dlssEnabled, note: pfanne.settings.pins.d3dMetal == nil ? "Needs D3DMetal." : nil)
                     .disabled(pfanne.settings.pins.d3dMetal == nil)
+                toggle("Smooth Frames", \.metal.smoothFrames,
+                       note: "Keeps every frame in step with the display. Off: games can run above its refresh rate, with slightly less delay but uneven frames.")
                 toggle("Metal HUD", \.metal.metalHud, note: "Shows frame rate over the game and saves frame times to the log.")
                 ForEach(missingComponents, id: \.self) { missing in
                     WarningRow("\(missing) isn't installed. Choose another version under Versions, or install it in Components.")
