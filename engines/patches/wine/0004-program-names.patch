@@ -22,11 +22,62 @@ written as ':', and ':' as U+A789, which looks the same. The menu bar takes it f
 Info.plist: '&' and '<' are escaped there, and the padding that CodeWeavers' code already looks
 for makes room for names longer than the built-in one.
 
+Each name is a file of its own, a clone (or copy) of the preloader, not a hard link as in
+CodeWeavers' code: a hard link is one file under many names, and macOS may report any of them
+for a process that runs it (proc_pidpath goes by the file), so Steam showed up in the Dock as
+"Rockstar Games Launcher" (seen December 18, 2026). A copy has no alias arrow either.
+
 Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
-@@ -662,7 +662,7 @@
+@@ -57,6 +57,9 @@
+ #include <limits.h>
+ #ifdef HAVE_SYS_SYSCTL_H
+ # include <sys/sysctl.h>
++#endif
++#ifdef __APPLE__
++# include <sys/clonefile.h>  /* Schnitzel: copies of the loader for program names */
+ #endif
+ #ifdef __APPLE__
+ # include <CoreFoundation/CoreFoundation.h>
+@@ -658,11 +661,43 @@
+     free(tempdir);
+     return NULL;
+ }
++
++
++/* Schnitzel: copies the loader to path, all or nothing: into a temporary name first, then
++ * renamed, so a program starting at the same moment never runs half a file. A clone where the
++ * file system supports it, otherwise a plain copy. Returns 0 on success. */
++static int schnitzel_copy_loader(const char *loader_path, const char *path, const struct stat *loader_st)
++{
++    char *tmp, buffer[65536];
++    int in = -1, out = -1, ret = -1;
++    ssize_t n;
++
++    if (asprintf(&tmp, "%s.%d.tmp", path, (int)getpid()) < 0)
++        return -1;
++    unlink(tmp);
++    if (clonefile(loader_path, tmp, CLONE_NOFOLLOW))
++    {
++        if ((in = open(loader_path, O_RDONLY)) < 0) goto done;
++        if ((out = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0755)) < 0) goto done;
++        while ((n = read(in, buffer, sizeof(buffer))) > 0)
++            if (write(out, buffer, n) != n) goto done;
++        if (n < 0 || close(out)) { out = -1; goto done; }
++        out = -1;
++    }
++    if (chmod(tmp, loader_st->st_mode & 07777) || rename(tmp, path)) goto done;
++    ret = 0;
+ 
++done:
++    if (in >= 0) close(in);
++    if (out >= 0) close(out);
++    if (ret) unlink(tmp);
++    free(tmp);
++    return ret;
++}
  
  static char *create_preloader_link(const char *wineloader_path, const char *exe_name)
  {
@@ -35,25 +86,41 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
      char *linkpath = create_tempdir(wineloader_path);
  
      if (!linkpath)
-@@ -671,9 +671,15 @@
+@@ -671,13 +706,28 @@
      if (strlcat(linkpath, exe_name, MAX_PATH) >= MAX_PATH)
          goto fail;
  
 -    /* If the link already exists, use it (if it's in this dir, it points to the right place). */
-+    /* If the link already exists, use it (if it's in this dir, it points to the right place).
-+     * Schnitzel: unless it's something else, such as the ntdll.so link or "..", which would
-+     * keep the program from starting. */
-     if (!stat(linkpath, &st))
--        return linkpath;
+-    if (!stat(linkpath, &st))
++    /* Schnitzel: each name is a file of its own, a copy of the loader, instead of a hard link.
++     * Hard links are one file with many names, and macOS may report any of those names for a
++     * process that runs it (proc_pidpath goes by the file, not by the name it was started
++     * with), so the Dock showed one program under another's name. A copy also has no "alias"
++     * arrow, the reason CodeWeavers chose hard links. On APFS it is a clone and takes no space.
++     *
++     * If the name already exists, use it if it's a regular file of the loader's size (an
++     * earlier copy, or a hard link that an older engine made in this folder), but not something
++     * else, such as the ntdll.so link or "..", which would keep the program from starting. */
++    if (stat(wineloader_path, &loader_st))
++        goto fail;
++    if (!lstat(linkpath, &st))
 +    {
-+        if (!stat(wineloader_path, &loader_st) && st.st_dev == loader_st.st_dev && st.st_ino == loader_st.st_ino)
++        if (S_ISREG(st.st_mode) && st.st_size == loader_st.st_size)
 +            return linkpath;
 +        goto fail;
 +    }
++
++    if (!schnitzel_copy_loader(wineloader_path, linkpath, &loader_st))
+         return linkpath;
  
-     /* Try a hard link first, to avoid the little "alias" arrow that the Dock puts on the icon.
-      * But if that fails, fall back to a symlink.
-@@ -686,9 +692,102 @@
+-    /* Try a hard link first, to avoid the little "alias" arrow that the Dock puts on the icon.
+-     * But if that fails, fall back to a symlink.
+-     */
++    /* Fall back to CodeWeavers' way: a hard link, then a symlink. */
+     if (!link(wineloader_path, linkpath) || !symlink(wineloader_path, linkpath))
+         return linkpath;
+ 
+@@ -686,9 +736,102 @@
      return NULL;
  }
  
