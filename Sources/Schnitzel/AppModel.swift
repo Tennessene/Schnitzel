@@ -243,6 +243,38 @@ final class AppModel {
         reload()
     }
 
+    /// Apple's D3DMetal inside this copy of the app, if it has one and this Mac can use it.
+    let bundledD3DMetal: BundledD3DMetal? = ProcessInfo.processInfo.isOperatingSystemAtLeast(BundledD3DMetal.minimumMacOS)
+        ? BundledD3DMetal.find(inResources: Bundle.main.resourceURL) : nil
+
+    /// The bundled D3DMetal while it isn't installed: Components offers it.
+    var d3dMetalToInstall: BundledD3DMetal? {
+        guard let bundledD3DMetal, !installed(.d3dMetal).contains(where: { $0.version == bundledD3DMetal.componentVersion }) else { return nil }
+        return bundledD3DMetal
+    }
+
+    /// Whether to show Apple's license now: once, and not to someone who already has a D3DMetal.
+    private(set) var asksAboutD3DMetal = false
+
+    func askAboutD3DMetalIfNeeded() {
+        guard let bundled = d3dMetalToInstall, installed(.d3dMetal).isEmpty else { return }
+        asksAboutD3DMetal = bundled.choice() == nil
+    }
+
+    /// The answer to Apple's license. Accepting installs the bundled D3DMetal; new Pfannen then
+    /// use it. Without it Auto graphics are WineD3D, and Components still offers it.
+    func answerD3DMetal(accepted: Bool) async {
+        asksAboutD3DMetal = false
+        guard let bundledD3DMetal else { return }
+        do {
+            if accepted { _ = try await bundledD3DMetal.install(in: componentStore) }
+            try bundledD3DMetal.saveChoice(accepted)
+        } catch {
+            show(error)
+        }
+        reload()
+    }
+
     func importD3DMetal(from folder: URL) async {
         do {
             _ = try await D3DMetalImport.importD3DMetal(from: folder, store: componentStore)

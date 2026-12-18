@@ -209,8 +209,8 @@ private struct PresetDetail: View {
                     }
                 } else if recipe.needsD3DMetal && model.installed(.d3dMetal).isEmpty {
                     PageSection {
-                        WarningRow("This preset uses D3DMetal, which you import yourself from Apple's Game Porting Toolkit.")
-                        SettingRow(title: "Import D3DMetal in Components first.") {
+                        WarningRow("This preset uses Apple's D3DMetal, which isn't installed.")
+                        SettingRow(title: "Install D3DMetal in Components first.") {
                             Button("Open Components") { model.selection = .components }.buttonStyle(.pill)
                         }
                     }
@@ -311,7 +311,7 @@ private struct PresetInstallSheet: View {
                 }
                 if nameInUse { WarningRow("A \(SchnitzelInfo.pfanneSingular) with this name already exists.") }
                 if hasBadCharacters { WarningRow("A name can't contain / : or \\.") }
-                if needsD3DMetal { WarningRow("Import D3DMetal in Components first: this preset uses it.") }
+                if needsD3DMetal { WarningRow("Install D3DMetal in Components first: this preset uses it.") }
             }
             let launchers = model.recipes.installers(for: recipe).map(\.recipe.name)
             Text(launchers.isEmpty

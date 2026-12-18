@@ -20,9 +20,9 @@ import Foundation
 
 /// Imports D3DMetal from the user's own copy of Apple's Game Porting Toolkit.
 ///
-/// Schnitzel never downloads or ships D3DMetal. The user downloads the Game Porting Toolkit
-/// disk image from Apple (free Apple ID required), opens it, and Schnitzel copies its
-/// `redist/lib` folder into the component store on the same Mac.
+/// For versions the app doesn't include (`BundledD3DMetal`), such as betas. The user downloads
+/// the Game Porting Toolkit disk image from Apple (free Apple ID required), opens it, and
+/// Schnitzel copies its `redist/lib` folder into the component store on the same Mac.
 public enum D3DMetalImport {
     /// Apple's download page for the Game Porting Toolkit.
     public static let downloadPage = URL(string: "https://developer.apple.com/games/game-porting-toolkit/")!
@@ -30,6 +30,8 @@ public enum D3DMetalImport {
     public static let sourceID = "game-porting-toolkit"
     /// Installed version names are `gptk-<version>`, like downloads are `<source prefix>-<version>`.
     static let versionPrefix = "gptk"
+    /// The version new Pfannen use when several are installed: GTA V works with it.
+    static let testedVersion = "gptk-3.0"
 
     /// Mounted disk images that contain D3DMetal, for example
     /// `/Volumes/Evaluation environment for Windows games 3.0`.
@@ -45,7 +47,8 @@ public enum D3DMetalImport {
     /// Imports D3DMetal from `folder` (a mounted disk image, its `redist` folder or
     /// `redist/lib`). Returns the installed component, or the existing one if this version
     /// is already imported.
-    public static func importD3DMetal(from folder: URL, store: ComponentStore) async throws -> InstalledComponent {
+    public static func importD3DMetal(from folder: URL, store: ComponentStore,
+                                      description: String? = nil) async throws -> InstalledComponent {
         guard let lib = ComponentInspector.d3dMetalLibFolder(in: folder) else {
             throw ComponentError.unrecognizedContents(
                 .d3dMetal, "choose the opened Game Porting Toolkit disk image, or its redist folder")
@@ -56,7 +59,7 @@ public enum D3DMetalImport {
         }
         return try await store.importFolder(
             .d3dMetal, version: version, from: lib,
-            sourceDescription: "Imported from \(folder.path)", sourceID: sourceID)
+            sourceDescription: description ?? "Imported from \(folder.path)", sourceID: sourceID)
     }
 
     /// "Evaluation environment for Windows games 3.0" → "3.0"; anything else → a dated name.

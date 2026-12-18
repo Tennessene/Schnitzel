@@ -102,7 +102,7 @@ public enum PresetInstallError: Error, LocalizedError, Equatable {
         case .notInstalled(let path):
             return "The installer finished, but \(path) isn't there. Show the log for details, or try again."
         case .needsD3DMetal:
-            return "This preset uses D3DMetal. Import it in Components first."
+            return "This preset uses D3DMetal. Install it in Components first."
         }
     }
 }

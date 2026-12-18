@@ -54,9 +54,30 @@ Schnitzel's Wine engine and DXVK are built by GitHub Actions from CodeWeavers' s
 
 The app icon is an original illustration drawn in code. After changing [scripts/make-icon.swift](scripts/make-icon.swift), run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
 
+## Graphics backends
+
+| Setting | What it's for |
+|---|---|
+| **Auto** | D3DMetal if it's installed, otherwise WineD3D. The default. |
+| **D3DMetal** | Apple's DirectX 11 and 12. |
+| **DXMT** | DirectX 10 and 11 through Metal, open source. |
+| **DXVK** | DirectX 9, 10 and 11 through Vulkan and MoltenVK, open source. |
+| **WineD3D** | Wine's own. Works with the most old programs, slowest for games. |
+
 ## D3DMetal
 
-Schnitzel does **not** include Apple's D3DMetal. Its license doesn't allow redistribution. Download Apple's Game Porting Toolkit yourself (free Apple ID required), open its disk image, and import D3DMetal under Components. With D3DMetal imported, a Pfanne's Auto graphics use it.
+The app comes with D3DMetal 3.0 from Apple's [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/), unchanged. Schnitzel asks once whether you accept Apple's license; you can also use Schnitzel without it. It needs macOS 15 or later. Other versions, such as betas, can be imported under Components.
+
+**License:** D3DMetal is Apple's proprietary software, not covered by Schnitzel's GPL. Apple allows passing it on for **non-commercial purposes only**. So Schnitzel is and stays free, and anyone who uses it commercially must leave D3DMetal out. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+It isn't in this repository. To build an app that includes it, download the toolkit from Apple (free Apple ID required) and run:
+
+```
+scripts/fetch-d3dmetal.sh ~/Downloads/Game_Porting_Toolkit_3.0.dmg
+scripts/build-app.sh
+```
+
+`scripts/package-app.sh` makes a zip for download.
 
 ## Credits
 
@@ -75,4 +96,4 @@ Schnitzel is not affiliated with or endorsed by any of these projects.
 
 Schnitzel is free software under the [GNU General Public License v3.0](LICENSE), or (at your option) any later version.
 
-Third-party components keep their own licenses. Wine is LGPL-2.1, and DXVK, MoltenVK and DXMT use their own open-source licenses. D3DMetal is Apple's and is never distributed with Schnitzel.
+Third-party components keep their own licenses. Wine is LGPL-2.1, and DXVK, MoltenVK and DXMT use their own open-source licenses. D3DMetal is Apple's, under Apple's own license; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

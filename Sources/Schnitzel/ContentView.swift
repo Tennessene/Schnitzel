@@ -54,10 +54,18 @@ struct ContentView: View {
         .background(Palette.window)
         .background(WindowButtonPlacement())
         .ignoresSafeArea()
-        .task { model.startMonitoring() }
+        .task {
+            model.startMonitoring()
+            model.askAboutD3DMetalIfNeeded()
+        }
         .navigationTitle(SchnitzelInfo.appName)
         .focusedSceneValue(\.showingNewPfanne, $showingNewPfanne)
         .background { Color.clear.sheet(isPresented: $showingNewPfanne) { NewPfanneSheet() } }
+        .background {
+            Color.clear.sheet(isPresented: Binding(get: { model.asksAboutD3DMetal }, set: { _ in })) {
+                D3DMetalLicenseSheet().interactiveDismissDisabled()
+            }
+        }
         .errorDialog(model)
         // On a view of its own: one view shows only one sheet at a time.
         .background {
@@ -102,7 +110,7 @@ private struct WelcomeView: View {
             title: "Welcome to \(SchnitzelInfo.appName)",
             text: "\(SchnitzelInfo.tagline) " + (model.canCreatePfanne
                 ? "Create a \(SchnitzelInfo.pfanneSingular) to install a game or launcher."
-                : "Start by downloading a Wine engine and the runtime libraries in Components.")
+                : "Start by downloading a Wine engine in Components.")
         ) {
             if model.canCreatePfanne {
                 Button("Install a Program…") { model.selection = .install }.buttonStyle(.pill)

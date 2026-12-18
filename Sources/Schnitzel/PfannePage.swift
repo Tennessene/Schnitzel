@@ -239,7 +239,7 @@ struct PfannePage: View {
                 SettingRow(title: "Graphics", note: graphicsNote) {
                     if let inUse = pfanne.graphicsInUse { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                     PopUp(title: "Graphics", selection: binding(\.graphics.layer), options: GraphicsLayer.allCases.map { ($0, $0.pretty()) })
-                        .help("Auto uses D3DMetal if it's imported, otherwise WineD3D.")
+                        .help("Auto uses D3DMetal if it's installed, otherwise WineD3D.")
                 }
                 SettingRow(title: "Sync") {
                     Segments(title: "Sync", selection: binding(\.wine.enhancedSync), options: [.msync, .esync, .none].map { ($0, $0.pretty()) })

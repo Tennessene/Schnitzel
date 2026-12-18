@@ -78,8 +78,17 @@ enum AboutPanel {
         }
         text.append(NSAttributedString(
             string: "\nFree software under the GNU General Public License v3.0.\n"
-                + "D3DMetal is not included; it comes from Apple's Game Porting Toolkit.",
+                + "Apple's D3DMetal is not covered by it: it is Apple's proprietary software, "
+                + "passed on for non-commercial use under Apple's own license.\n",
             attributes: secondary))
+        let licenses = [("Third-party notices", Bundle.main.resourceURL?.appending(path: "THIRD-PARTY-NOTICES.md")),
+                        ("Apple's D3DMetal license", BundledD3DMetal.find(inResources: Bundle.main.resourceURL)?.license)]
+        for (name, url) in licenses {
+            guard let url, FileManager.default.fileExists(atPath: url.path) else { continue }
+            var link = plain
+            link[.link] = url
+            text.append(NSAttributedString(string: name + "\n", attributes: link))
+        }
         return text
     }
 }

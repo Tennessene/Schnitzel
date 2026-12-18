@@ -17,7 +17,9 @@ needs before reading it; the reasons live in the plan. Don't copy plan content i
   the repository.
 
 ## Hard rules (the plan section explains why)
-- Never bundle Apple's D3DMetal. (Ground rules)
+- D3DMetal may ship inside the app, but only unchanged from Apple's own download, with Apple's
+  license, and only while Schnitzel is non-commercial. Never in git, never in an engine release,
+  never from CrossOver or Sikarugir. (Ground rules)
 - Never open, decompile, copy or ship CrossOver's closed files. Reimplementing behavior from
   observation and CodeWeavers' open source is fine (Ground rules); symlinking CrossOver's files
   into a scratch prefix for a one-off comparison is fine, never into the repo or a release

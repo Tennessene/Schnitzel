@@ -30,7 +30,7 @@ One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`
 | Field | Values |
 |---|---|
 | `windowsVersion` | `winxp64`, `win7`, `win8`, `win81`, `win10`, `win11` |
-| `graphics` | `auto`, `d3dMetal`, `dxmt`, `dxvk`, `wineD3D`. `d3dMetal` needs D3DMetal imported first. Never `dxmt` with the Rockstar Games Launcher. |
+| `graphics` | `auto`, `d3dMetal`, `dxmt`, `dxvk`, `wineD3D`. `d3dMetal` needs D3DMetal installed (it comes with the app). Never `dxmt` with the Rockstar Games Launcher. |
 | `sync` | `msync`, `esync`, `none` |
 | `highResolutionMode`, `dlss`, `forceVSync`, `metalHud` | `true` or `false` |
 

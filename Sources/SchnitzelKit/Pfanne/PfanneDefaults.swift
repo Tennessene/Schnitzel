@@ -33,6 +33,9 @@ public enum PfanneDefaults {
     /// list for `kind`, newest first.
     public static func preferred(_ kind: ComponentKind, among installed: [InstalledComponent]) -> InstalledComponent? {
         let usable = installed.filter { knownProblem(of: $0) == nil }
+        if kind == .d3dMetal {
+            return usable.first { $0.version == D3DMetalImport.testedVersion } ?? usable.first
+        }
         let source = ComponentSource.defaultSource(for: kind)
         let fromDefault = usable.filter { $0.manifest.sourceID == source?.id }
         return fromDefault.first { $0.version == source?.testedVersion } ?? fromDefault.first ?? usable.first
