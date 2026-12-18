@@ -108,10 +108,15 @@ import Testing
         #expect(try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk).allSatisfy { !$0.isPrerelease })
     }
 
-    @Test func schnitzelEnginesAreOfferedButNotTheDefault() {
-        // SCHNITZEL_PLAN.md: not Recommended until M7 (GStreamer) is done and tested.
+    @Test func schnitzelEnginesAreTheDefault() {
+        // SCHNITZEL_PLAN.md: the default since 26.3.0-7 (M7 done, tested by Anston).
         #expect(ComponentSource.sources(for: .engine).contains(.schnitzelEngines))
-        #expect(!ComponentSource.schnitzelEngines.isDefault)
+        #expect(ComponentSource.schnitzelEngines.isDefault)
+        #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
+        #expect(!ComponentSource.sikarugirEngines.isDefault)
+        // Schnitzel's engine brings its own libraries, so none are recommended.
+        #expect(ComponentSource.defaultSource(for: .libraries) == nil)
+        #expect(!ComponentSource.sikarugirTemplateLibraries.isDefault)
         #expect(!ComponentSource.schnitzelEngines.isTemporaryReference)
         #expect(ComponentSource.schnitzelEngines.version(fromAssetName: "schnitzel-engine-26.3.0-1.tar.xz")
                 == "schnitzel-engine-26.3.0-1")
@@ -146,8 +151,8 @@ import Testing
     }
 
     @Test func oneDefaultSourcePerKind() {
-        #expect(ComponentSource.defaultSource(for: .engine) == .sikarugirEngines)
-        #expect(ComponentSource.defaultSource(for: .libraries) == .sikarugirTemplateLibraries)
+        #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
+        #expect(ComponentSource.defaultSource(for: .libraries) == nil) // Schnitzel's engine brings its own.
         #expect(ComponentSource.defaultSource(for: .d3dMetal) == nil) // Imported, never downloaded.
         #expect(!ComponentSource.wineHQEngines.isDefault)
         for kind in ComponentKind.allCases {

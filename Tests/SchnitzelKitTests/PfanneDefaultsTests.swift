@@ -19,10 +19,13 @@ import Testing
     @Test func prefersTheDefaultSourceAndSkipsKnownProblems() {
         let broken = component(.engine, "sikarugir-engine-WS12WineSikarugir11.0_1", source: .sikarugirEngines)
         let working = component(.engine, "sikarugir-engine-WS12WineSikarugir10.0_8", source: .sikarugirEngines)
+        let own = component(.engine, "schnitzel-engine-26.3.0-7", source: .schnitzelEngines)
         let other = component(.engine, "wine-11.0", source: .wineHQEngines)
         // Newest first, as the store lists them.
-        #expect(PfanneDefaults.preferred(.engine, among: [other, broken, working])?.version == working.version)
-        #expect(PfanneDefaults.preferred(.engine, among: [other, broken])?.version == other.version)
+        #expect(PfanneDefaults.preferred(.engine, among: [other, broken, own, working])?.version == own.version)
+        // Without the default source's engine: the newest one without a known problem.
+        #expect(PfanneDefaults.preferred(.engine, among: [broken, other, working])?.version == other.version)
+        #expect(PfanneDefaults.preferred(.engine, among: [broken, working])?.version == working.version)
         #expect(PfanneDefaults.preferred(.engine, among: [broken]) == nil)
     }
 
