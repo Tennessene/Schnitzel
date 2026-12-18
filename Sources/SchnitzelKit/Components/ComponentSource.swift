@@ -96,10 +96,11 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         versionPrefix: "dxvk-macos")
 
     /// CodeWeavers' DXVK 1.10.3, built by the same workflow and released next to the engine
-    /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`.
+    /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`. The default
+    /// since 26.3.0-7: the same DXVK CrossOver ships.
     public static let schnitzelDXVK = ComponentSource(
         id: "schnitzel-dxvk", kind: .dxvk, displayName: "Schnitzel DXVK",
-        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source. Early test builds.",
+        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source, the version CrossOver uses.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-dxvk-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-dxvk",
         tagPrefix: "engine-", includesPrereleases: true)
@@ -137,7 +138,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// older engines from other sources need the component (see SCHNITZEL_PLAN.md).
     public static let defaultSourceIDs: [ComponentKind: String] = [
         .engine: schnitzelEngines.id,
-        .dxvk: dxvk.id,
+        .dxvk: schnitzelDXVK.id,
         .dxmt: dxmt.id
     ]
 

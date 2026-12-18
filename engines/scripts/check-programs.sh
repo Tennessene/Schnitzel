@@ -8,7 +8,8 @@
 #
 # Usage: engines/scripts/check-programs.sh SCHNITZEL_CLI ENGINE_ARCHIVE WORK_DIR [rockstar] [steam]
 #   SCHNITZEL_CLI   the built schnitzel-cli (swift build --product schnitzel-cli)
-#   ENGINE_ARCHIVE  schnitzel-engine-<version>.tar.xz, with SHA256SUMS or <archive>.sha256 next to it
+#   ENGINE_ARCHIVE  schnitzel-engine-<version>.tar.xz, with SHA256SUMS or <archive>.sha256 next to it,
+#                   and the same release's schnitzel-dxvk-<version>.tar.xz (the default DXVK)
 #   Without program names, both are checked, in the order users are told to install them:
 #   the Rockstar Games Launcher first, then Steam.
 #   D3DMETAL=<Game Porting Toolkit folder> imports D3DMetal first (as Components does), so the
@@ -49,7 +50,6 @@ programs=("$@")
 # The graphics components a user downloads in Components. Pinned here so a new upstream
 # release can't change a check's result without a commit.
 dxmt_version="dxmt-v0.80"
-dxvk_version="dxvk-macos-v1.10.3-20230507-repack"
 rockstar_url="https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
 steam_url="https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
 # The installer matches short flags anywhere in its command line: /s (silent) and /f (force).
@@ -92,16 +92,24 @@ trap cleanup EXIT
 echo "== Components, installed as the app does"
 cp "$archive" "$work/inbox/"
 name="$(basename "$archive")"
+# Schnitzel's DXVK is the default DXVK and comes with the same release as the engine.
+dxvk_archive="$(dirname "$archive")/${name/schnitzel-engine-/schnitzel-dxvk-}"
+dxvk_name="$(basename "$dxvk_archive")"
+[[ -f "$dxvk_archive" ]] || { echo "error: $dxvk_name not found next to $name" >&2; exit 1; }
+cp "$dxvk_archive" "$work/inbox/"
 if [[ -f "$(dirname "$archive")/SHA256SUMS" ]]; then
     cp "$(dirname "$archive")/SHA256SUMS" "$work/inbox/"
 else
-    # The workflow's artifact carries <archive>.sha256 instead; Install from File reads SHA256SUMS.
-    awk -v n="$name" '{print $1 "  " n}' "$archive.sha256" > "$work/inbox/SHA256SUMS"
+    # The workflow's artifacts carry <archive>.sha256 instead; Install from File reads SHA256SUMS.
+    for file in "$archive" "$dxvk_archive"; do
+        awk -v n="$(basename "$file")" '{print $1 "  " n}' "$file.sha256"
+    done > "$work/inbox/SHA256SUMS"
 fi
 engine="$("$cli" install engine "$work/inbox/$name" | awk '/^installed/{print $2}')"
 echo "ok      $engine installed from file"
+dxvk="$("$cli" install dxvk "$work/inbox/$dxvk_name" | awk '/^installed/{print $2}')"
+echo "ok      $dxvk installed from file"
 "$cli" download dxmt "$dxmt_version"
-"$cli" download dxvk "$dxvk_version"
 if [[ -n "${D3DMETAL:-}" ]]; then
     "$cli" import-d3dmetal "$D3DMETAL"
 fi

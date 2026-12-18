@@ -126,7 +126,7 @@ import Testing
     }
 
     /// Every engine release also carries Schnitzel's DXVK. Each source finds only its own file.
-    @Test func schnitzelDXVKComesFromTheEngineReleasesAndIsNotTheDefault() {
+    @Test func schnitzelDXVKComesFromTheEngineReleasesAndIsTheDefault() {
         let engine = "schnitzel-engine-26.3.0-4.tar.xz", dxvk = "schnitzel-dxvk-26.3.0-4.tar.xz"
         #expect(ComponentSource.schnitzelDXVK.version(fromAssetName: dxvk) == "schnitzel-dxvk-26.3.0-4")
         #expect(ComponentSource.schnitzelDXVK.matches(tag: "engine-26.3.0-4"))
@@ -134,7 +134,8 @@ import Testing
         #expect(!ComponentSource.schnitzelEngines.matches(assetName: dxvk))
         #expect(!ComponentSource.dxvk.matches(assetName: dxvk))
         #expect(ComponentSource.sources(for: .dxvk).contains(.schnitzelDXVK))
-        #expect(ComponentSource.defaultSource(for: .dxvk) == .dxvk)
+        #expect(ComponentSource.defaultSource(for: .dxvk) == .schnitzelDXVK)
+        #expect(!ComponentSource.dxvk.isDefault)
     }
 
     @Test func versionNamesCannotClashBetweenSources() {
