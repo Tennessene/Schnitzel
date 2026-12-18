@@ -25,6 +25,14 @@ stage="$output/work-dxvk-package"
 rm -rf "$stage"
 mkdir -p "$stage/$name" "$output/dist"
 cp -R "$built/x64" "$built/x32" "$built/LICENSE" "$built/BUILDINFO.txt" "$stage/$name/"
+# Without DXVK's dxgi, as CrossOver ships it: Schnitzel always uses Wine's own dxgi, which hands
+# the swap chain to DXVK's d3d10/11 by itself (SCHNITZEL_PLAN.md, "DXVK with Wine's own dxgi").
+rm -f "$stage/$name"/x64/dxgi.dll "$stage/$name"/x32/dxgi.dll
+for arch in x64 x32; do
+    found="$(cd "$stage/$name/$arch" && ls *.dll | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+    expected="d3d10.dll d3d10_1.dll d3d10core.dll d3d11.dll d3d9.dll"
+    [[ "$found" == "$expected" ]] || { echo "error: $arch has '$found', expected '$expected'" >&2; exit 1; }
+done
 cp -R "$toolchain" "$stage/$name/toolchain-licenses"
 # Packed like the engine (package-engine.sh): owner root, no macOS metadata files.
 (cd "$stage" && COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname root --gname wheel -cf - "$name" | xz -T0 -9) \
