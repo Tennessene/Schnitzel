@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "rockstar-games-launcher",
+  "name": "Rockstar Games Launcher",
+  "kind": "launcher",
+  "rating": "works",
+  "summary": "Rockstar's launcher, with Social Club. Rockstar's games need it, also when you bought them on Steam.",
+  "settings": {
+    "windowsVersion": "win10",
+    "sync": "msync"
+  },
+  "installs": [],
+  "installer": {
+    "url": "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe",
+    "arguments": ["/silent", "/forceinstall"],
+    "installs": "C:\\Program Files\\Rockstar Games\\Launcher\\Launcher.exe",
+    "waitWhileRunning": ["vc_redist"],
+    "startAfterInstall": true
+  },
+  "dependencies": [],
+  "steps": [
+    "The launcher downloads its own update and Social Club the first time it starts (about 300 MB). Then sign in with your Rockstar account."
+  ],
+  "notes": [
+    "The launcher always uses Wine's own graphics, whatever the Pfanne is set to. Schnitzel does this by itself.",
+    "Don't use DXMT in a Pfanne with this launcher: it stops at its first window."
+  ],
+  "tested": {
+    "date": "2026-12-18",
+    "engine": "schnitzel-engine-26.3.0-7",
+    "graphics": "Auto (WineD3D)",
+    "mac": "MacBook Air (M5)"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "formatVersion": 1,
+  "id": "steam",
+  "name": "Steam",
+  "kind": "launcher",
+  "rating": "works",
+  "summary": "Valve's store and launcher. Sign in, then install your Windows games from your library.",
+  "settings": {
+    "windowsVersion": "win10",
+    "sync": "msync"
+  },
+  "installs": [],
+  "installer": {
+    "url": "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
+    "arguments": ["/S"],
+    "installs": "C:\\Program Files (x86)\\Steam\\steam.exe",
+    "waitWhileRunning": [],
+    "startAfterInstall": true
+  },
+  "dependencies": [],
+  "steps": [
+    "Steam updates itself the first time it starts, which takes a few minutes. Then sign in."
+  ],
+  "notes": [
+    "Steam's window draws its interface without the graphics chip, which it needs on Wine for macOS to show anything. Schnitzel sets this up by itself."
+  ],
+  "tested": {
+    "date": "2026-12-18",
+    "engine": "schnitzel-engine-26.3.0-7",
+    "graphics": "Auto (WineD3D)",
+    "mac": "MacBook Air (M5)"
+  }
+}

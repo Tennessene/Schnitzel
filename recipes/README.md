@@ -1,0 +1,49 @@
+# Presets
+
+Each file here is a preset: the settings that were tested for one game or launcher, and what
+Schnitzel installs for it. They appear on the Install page. Add one by pull request.
+
+One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`).
+`scripts/test.sh` checks every file here.
+
+## Fields
+
+| Field | Required | What it is |
+|---|---|---|
+| `formatVersion` | yes | `1`. Schnitzel skips files with a newer format. |
+| `id` | yes | Lowercase letters, digits and dashes; the file name without `.json`. |
+| `name` | yes | The game's or launcher's name. |
+| `kind` | yes | `game` or `launcher`. |
+| `store` | no | Where a game comes from, for example `Steam`. |
+| `rating` | yes | `works`, `worksWithExtraSteps`, `doesntWork` or `notTested`. Anything but `notTested` needs `tested.date`. |
+| `summary` | yes | One or two sentences for the list. |
+| `settings` | yes | The Pfanne settings to use; leave out what should stay as in a new Pfanne. See below. |
+| `installs` | yes | `id`s of launcher presets to install first, in order. `[]` for none. |
+| `installer` | launchers only | How to install the launcher. See below. Games are installed through their launcher. |
+| `dependencies` | yes | Winetricks verbs. `[]` for now: Winetricks support comes later. |
+| `steps` | yes | What the user does after Schnitzel is done, in order. |
+| `notes` | yes | Limits and workarounds worth knowing. |
+| `tested` | yes | `date` (`YYYY-MM-DD`), `engine`, `graphics` and `mac` it was tested with. `{}` if untested. |
+
+### `settings`
+
+| Field | Values |
+|---|---|
+| `windowsVersion` | `winxp64`, `win7`, `win8`, `win81`, `win10`, `win11` |
+| `graphics` | `auto`, `d3dMetal`, `dxmt`, `dxvk`, `wineD3D`. `d3dMetal` needs D3DMetal imported first. Never `dxmt` with the Rockstar Games Launcher. |
+| `sync` | `msync`, `esync`, `none` |
+| `highResolutionMode`, `dlss`, `forceVSync`, `metalHud` | `true` or `false` |
+
+### `installer`
+
+| Field | What it is |
+|---|---|
+| `url` | The maker's own download (https). Downloaded fresh each time. |
+| `arguments` | Arguments for a silent install. |
+| `installs` | The program the install leaves behind, as `C:\...`. |
+| `waitWhileRunning` | Parts of process names that still belong to the install (some installers hand over to others and exit). |
+| `startAfterInstall` | Start the installed program when the install is done. |
+
+## Example
+
+See [gta-v-legacy-steam.json](gta-v-legacy-steam.json) for a game and [steam.json](steam.json) for a launcher.

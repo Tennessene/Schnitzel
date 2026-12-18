@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "id": "halo-mcc-steam",
+  "name": "Halo: The Master Chief Collection",
+  "kind": "game",
+  "store": "Steam",
+  "rating": "notTested",
+  "summary": "Campaign and offline play, without anti-cheat. Not tested in Schnitzel yet.",
+  "settings": {
+    "windowsVersion": "win10",
+    "graphics": "d3dMetal",
+    "sync": "msync"
+  },
+  "installs": ["steam"],
+  "dependencies": [],
+  "steps": [
+    "Sign in to Steam and install Halo: The Master Chief Collection.",
+    "Start it from Steam or the sidebar. When Steam asks how to play, choose to play with anti-cheat disabled."
+  ],
+  "notes": [
+    "Without anti-cheat only the campaign and offline modes work.",
+    "If it doesn't start, set the Pfanne's graphics to DXVK."
+  ],
+  "tested": {}
+}
