@@ -9,7 +9,15 @@
 Schnitzel is a free, open-source Mac app for running Windows games with Wine. Each game setup lives in a **Pfanne** (plural **Pfannen**): a self-contained Windows environment with its own settings, Wine engine version and graphics layer.
 
 > [!NOTE]
-> Schnitzel is in early development. It can download Wine engines, DXVK and DXMT, import your own D3DMetal, create Pfannen and run Windows programs in them, through a basic interface. The real interface comes next. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for the roadmap.
+> Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. One-click game presets come next. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for the roadmap.
+
+## Using Schnitzel
+
+- **Sidebar:** your Pfannen, each with its installed games and programs under it. Components and Install are at the bottom.
+- **Install:** install a program from its installer into a new or an existing Pfanne. Game presets will be listed here.
+- **Components:** download Wine engines, DXVK and DXMT, and import D3DMetal. New Pfannen use the versions marked Recommended: Schnitzel's own engine and DXVK.
+- **A Pfanne's page:** launch its programs and change its settings: graphics (Auto, D3DMetal, DXMT, DXVK or WineD3D), sync method, Windows version, High Resolution Mode, Force VSync, DLSS, the Metal HUD and component versions (with Roll Back). The toolbar opens its C: drive and its log, and stops what runs in it.
+- **A program's page:** a big Launch button and that program's settings. Steam games show Steam's own artwork.
 
 ## Requirements
 
@@ -28,6 +36,8 @@ scripts/build-app.sh
 open build/Schnitzel.app
 ```
 
+`scripts/build-app.sh debug` makes a debug build. The app is signed ad hoc, so macOS asks again for permissions (such as the microphone) after each build.
+
 Run the tests with:
 
 ```
@@ -40,11 +50,13 @@ To also check that every download source still lists versions on GitHub (needs i
 SCHNITZEL_NETWORK_TESTS=1 scripts/test.sh
 ```
 
+Schnitzel's Wine engine and DXVK are built by GitHub Actions from CodeWeavers' source and published as `engine-*` releases of this repository; how is in [engines/](engines/) and in the plan's "Own engine builds".
+
 The app icon is an original illustration drawn in code. After changing [scripts/make-icon.swift](scripts/make-icon.swift), run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
 
 ## D3DMetal
 
-Schnitzel does **not** include Apple's D3DMetal. Its license doesn't allow redistribution. Schnitzel will detect a D3DMetal you installed yourself from Apple's Game Porting Toolkit (free Apple ID required).
+Schnitzel does **not** include Apple's D3DMetal. Its license doesn't allow redistribution. Download Apple's Game Porting Toolkit yourself (free Apple ID required), open its disk image, and import D3DMetal under Components. With D3DMetal imported, a Pfanne's Auto graphics use it.
 
 ## Credits
 
