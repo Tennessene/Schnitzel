@@ -94,18 +94,18 @@ import Testing
         #expect(env["MTL_HUD_ENABLED"] == "1" && env["MTL_HUD_LOG_ENABLED"] == "1")
     }
 
-    @Test func smoothFramesAreOnUnlessTurnedOff() throws {
+    @Test func forceVSyncIsOnUnlessTurnedOff() throws {
         var settings = PfanneSettings(name: "Test")
-        #expect(settings.metal.smoothFrames)
+        #expect(settings.metal.forceVSync)
         var env: [String: String] = [:]
         settings.environmentVariables(wineEnv: &env)
         #expect(env["SCHNITZEL_DISPLAY_SYNC"] == nil)
-        settings.metal.smoothFrames = false
+        settings.metal.forceVSync = false
         settings.environmentVariables(wineEnv: &env)
         #expect(env["SCHNITZEL_DISPLAY_SYNC"] == "0")
         // Older files don't have the setting.
         let old = try PropertyListDecoder().decode(PfanneMetalConfig.self, from: PropertyListEncoder().encode(["metalHud": true]))
-        #expect(old.smoothFrames && old.metalHud)
+        #expect(old.forceVSync && old.metalHud)
     }
 
     @Test func msyncAlsoSetsESyncForD3DMetal() {
