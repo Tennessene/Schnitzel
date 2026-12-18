@@ -46,7 +46,7 @@ import Testing
         #expect(settings.wine.highResolutionMode)
         #expect(!settings.metal.dlssEnabled)
         // Not in the preset: stays as in a new Pfanne.
-        #expect(settings.metal.forceVSync)
+        #expect(!settings.metal.forceVSync)
         // Games first, then launchers.
         #expect(book.sorted.first?.kind == .game && book.sorted.last?.kind == .launcher)
     }
@@ -96,5 +96,27 @@ import Testing
         #expect(skipped.count == 5)
         #expect(skipped.contains { $0.hasPrefix("future.json") && $0.contains("format 2") })
         #expect(skipped.contains { $0.hasPrefix("needs-broken.json") })
+    }
+}
+
+@Suite struct PresetInstallTests {
+    @Test func doneWhenTheProgramExistsAndTheInstallerHasExited() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "preset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pfanne = Pfanne(url: root, settings: PfanneSettings(name: "Test"))
+        let installer = Recipe.Installer(
+            url: URL(string: "https://example.com/installer/Rockstar-Games-Launcher.exe")!, arguments: [],
+            installs: "C:\\Program Files\\Rockstar Games\\Launcher\\Launcher.exe",
+            waitWhileRunning: ["vc_redist"], startAfterInstall: true)
+        #expect(PresetInstall.fileName(of: installer) == "Rockstar-Games-Launcher.exe")
+        #expect(!PresetInstall.isDone(installer, in: pfanne, processes: [])) // nothing installed yet
+
+        let launcher = pfanne.driveC.appending(path: "Program Files/Rockstar Games/Launcher/Launcher.exe")
+        try FileManager.default.createDirectory(at: launcher.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: launcher)
+        #expect(!PresetInstall.isDone(installer, in: pfanne, processes: ["Z:\\Users\\me\\Library\\Caches\\Schnitzel\\Installers\\Rockstar-Games-Launcher.exe"]))
+        #expect(!PresetInstall.isDone(installer, in: pfanne, processes: ["C:\\users\\me\\Temp\\VC_redist.x64.exe"]))
+        // The installed launcher itself may already run.
+        #expect(PresetInstall.isDone(installer, in: pfanne, processes: ["C:\\Program Files\\Rockstar Games\\Launcher\\Launcher.exe", "C:\\windows\\system32\\services.exe"]))
     }
 }
