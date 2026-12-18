@@ -493,6 +493,8 @@ Read-only observation of Anston's CrossOver 26.3.0 bottle "GTA V" (template `win
 - **Draft made December 16, 2026** (run 49931472554, commit `df68a6e`, all CI jobs green, engine SHA-256 `97c5a8c8…7ee8`): the downloaded files match their checksums, and the package check passes locally with the new names in all 32-bit and 64-bit files. Waits for Anston's test (GTA V with the new identifier).
 - **Program check passed December 17, 2026** on Anston's Mac, untouched, with D3DMetal 3.0 and the merged app, so with programs started through `start /wait /unix`: silent install 11 s, Social Club 56 s, launcher window 76 s, Steam connected after 40 s.
 
+**Draft 26.3.0-7 (December 17, 2026, run 50136770709, commit `32265d1`):** patches 0001-0006, all CI jobs green, the downloaded files match `SHA256SUMS` and `check-engine.sh` passes (names, patch 0002 and 0004 strings, compiler). **Program check not passed yet:** the Rockstar Games Launcher started a 281 MB self-update (build 1332, "Launcher has no default branch!" first) that stalled on Anston's slow connection, with 26.3.0-7 and with the 26.3.0-4 test engine alike, so it says nothing about the engine. Run it again on a better connection. 26.3.0-6 (patches 0001-0005) was built too and is superseded.
+
 **For the next engine draft, 26.3.0-6 (collected December 17, 2026):**
 - **Freeze fix (Wine patch 0005):** see "GTA V Legacy freezes now and then on its first screen".
 - **Proper names in the Dock and the menu bar (Wine patch 0004; Anston asked for them).** This differs from CrossOver, which shows file names such as "steam.exe". Schnitzel passes the names in `SCHNITZEL_PROGRAM_NAMES`:
