@@ -130,8 +130,9 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
     public var dxrEnabled: Bool = false
     public var dlssEnabled: Bool = false
     /// Frames stay in step with the display even when a game asks for none (Wine patch 0006):
-    /// smooth, at most the display's refresh rate, a little more delay.
-    public var forceVSync: Bool = true
+    /// smooth, at most the display's refresh rate, a little more delay. Off by default
+    /// (Anston, December 18, 2026): the game's own VSync setting decides, as in CrossOver.
+    public var forceVSync: Bool = false
 
     public init() {}
 
@@ -140,7 +141,7 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
         self.metalHud = try container.decodeIfPresent(Bool.self, forKey: .metalHud) ?? false
         self.dxrEnabled = try container.decodeIfPresent(Bool.self, forKey: .dxrEnabled) ?? false
         self.dlssEnabled = try container.decodeIfPresent(Bool.self, forKey: .dlssEnabled) ?? false
-        self.forceVSync = try container.decodeIfPresent(Bool.self, forKey: .forceVSync) ?? true
+        self.forceVSync = try container.decodeIfPresent(Bool.self, forKey: .forceVSync) ?? false
     }
 }
 
@@ -162,6 +163,9 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     public var programs: [String: ProgramSettings] = [:]
     /// The user's changes to the list of installed programs (hidden, added by hand, …).
     public var programList = ProgramListSettings()
+    /// The preset this Pfanne was made from (its `id`), so its page can show the preset's
+    /// steps and notes. Nil for a Pfanne made without one.
+    public var preset: String?
 
     /// The per-program settings in effect: built-in defaults plus this Pfanne's own.
     public var effectivePrograms: [String: ProgramSettings] {
@@ -186,6 +190,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.previousPins = try container.decodeIfPresent(ComponentPins.self, forKey: .previousPins)
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
         self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
+        self.preset = try container.decodeIfPresent(String.self, forKey: .preset)
 
         // Migrations; the file is written back in the current version on the next save.
         if fileVersion < 2 {
