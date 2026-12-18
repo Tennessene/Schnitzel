@@ -54,6 +54,9 @@ struct PfannePage: View {
                     Divider()
                     Button("Run Program…") { runProgram() }.disabled(!canRun)
                     Button("Add Program to List…") { addProgram() }.disabled(state != .ready)
+                    if preset != nil, pfanne.settings.presetHidden {
+                        Button("Show Preset Steps") { model.update(pfanne) { $0.presetHidden = false; $0.presetCollapsed = false } }
+                    }
                     Divider()
                     Button("Move to Trash…", role: .destructive) { confirmingTrash = true }.disabled(busy != nil)
                 }
@@ -74,7 +77,7 @@ struct PfannePage: View {
                         }
                     }
                     programsSection(canRun: canRun, busy: busy)
-                    if let id = pfanne.settings.preset, let recipe = model.recipes.recipe(id) {
+                    if let recipe = preset, !pfanne.settings.presetHidden {
                         presetSection(recipe)
                     }
                     settingsSection
@@ -184,28 +187,38 @@ struct PfannePage: View {
 
     // MARK: Preset
 
+    /// The preset this Pfanne was made from, if this copy of Schnitzel still has it.
+    private var preset: Recipe? {
+        pfanne.settings.preset.flatMap(model.recipes.recipe)
+    }
+
     /// The preset's steps and notes, folded into one line once the user doesn't need them.
     private func presetSection(_ recipe: Recipe) -> some View {
         let collapsed = pfanne.settings.presetCollapsed
         return VStack(alignment: .leading, spacing: 8) {
-            Button {
-                model.update(pfanne) { $0.presetCollapsed.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Icon(collapsed ? .chevronRight : .chevronDown, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
-                    Text("Preset: \(recipe.name)").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text)
-                    RatingLabel(rating: recipe.rating)
-                    Spacer(minLength: 0)
-                    if collapsed {
-                        Text("Steps and notes").font(.system(size: 12)).foregroundStyle(Palette.secondary)
+            HStack(spacing: 12) {
+                Button {
+                    model.update(pfanne) { $0.presetCollapsed.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Icon(collapsed ? .chevronRight : .chevronDown, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                        Text("Preset: \(recipe.name)").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text)
+                        RatingLabel(rating: recipe.rating)
+                        Spacer(minLength: 0)
+                        if collapsed {
+                            Text("Steps and notes").font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                        }
                     }
+                    .contentShape(.rect)
                 }
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .help(collapsed ? "Show the preset's steps and notes" : "Fold the preset's steps and notes into one line")
+                .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+                Button("Hide") { model.update(pfanne) { $0.presetHidden = true } }
+                    .buttonStyle(.pill)
+                    .help("Remove the preset's steps and notes from this page. More > Show Preset Steps brings them back.")
             }
-            .buttonStyle(.plain)
             .padding(.horizontal, 2)
-            .help(collapsed ? "Show the preset's steps and notes" : "Hide the preset's steps and notes")
-            .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
             if !collapsed {
                 PresetText(recipe: recipe, book: model.recipes)
             }
