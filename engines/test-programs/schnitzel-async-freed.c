@@ -19,6 +19,8 @@
 /* Not 0 or 1, so a crash or an early exit can't pass. */
 #define SCHNITZEL_EXIT_CODE 42
 #define ROUNDS 20
+/* What the reader returns at its own end. A thread that Wine ends after a fault has code 0. */
+#define READER_DONE 7
 
 struct round
 {
@@ -38,14 +40,14 @@ static DWORD WINAPI reader(void *arg)
     InterlockedExchange(&round->started, 1);
     /* No system calls here: only a thread that runs its own code is interrupted by a signal. */
     while (!round->stop) YieldProcessor();
-    return 0;
+    return READER_DONE;
 }
 
 static BOOL run(int number, BOOL free_it)
 {
     struct round round = {0};
     HANDLE client, thread;
-    DWORD written, waited = 0;
+    DWORD written, code = 0, waited = 0;
     char name[64];
     BOOL ok = TRUE;
 
@@ -89,9 +91,9 @@ static BOOL run(int number, BOOL free_it)
         printf("round %d: the thread doesn't end\n", number);
         return FALSE;
     }
-    if (GetExitCodeThread(thread, &written) && written != 0)
+    if (!GetExitCodeThread(thread, &code) || code != READER_DONE)
     {
-        printf("round %d: the thread was ended, code %#lx\n", number, written);
+        printf("round %d: the thread was ended, code %#lx\n", number, code);
         ok = FALSE;
     }
     CloseHandle(thread);
