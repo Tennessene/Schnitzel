@@ -7,7 +7,8 @@
 #
 # Usage: engines/scripts/check-prefix.sh ENGINE_ARCHIVE TEST_PROGRAMS_DIR WORK_DIR
 #   ENGINE_ARCHIVE     schnitzel-engine-<version>.tar.xz
-#   TEST_PROGRAMS_DIR  schnitzel-test and schnitzel-load-test, each for i686 and x86_64
+#   TEST_PROGRAMS_DIR  schnitzel-test, schnitzel-load-test and schnitzel-async-freed, each for
+#                      i686 and x86_64
 #                      (check-toolchain.sh)
 #   WORK_DIR           scratch folder; the engine is unpacked and the prefix created here
 #
@@ -151,6 +152,14 @@ for arch in x86_64 i686; do
     run_wine 180 "load-test-$arch" -- "$engine/bin/wine" "$programs/schnitzel-load-test-$arch.exe"
     show_log "load-test-$arch"
     [[ $status == 42 ]] && ok "$arch: every DLL loads and GStreamer starts" || fail "$arch: load test exited $status, not 42"
+done
+
+echo "== A freed status block (Wine patch 0007)"
+for arch in x86_64 i686; do
+    run_wine 180 "async-freed-$arch" -- "$engine/bin/wine" "$programs/schnitzel-async-freed-$arch.exe"
+    show_log "async-freed-$arch"
+    [[ $status == 42 ]] && ok "$arch: results arrive, and freed memory is left alone" \
+        || fail "$arch: async-freed exited $status, not 42"
 done
 
 run_wine 120 wineserver-kill -- "$engine/bin/wineserver" -k

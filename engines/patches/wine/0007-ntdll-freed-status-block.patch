@@ -1,0 +1,81 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll: a program that frees a pending operation's status block mustn't crash.
+
+When an asynchronous operation ends, wineserver has the thread that started it write the result into
+the program's IO_STATUS_BLOCK (OVERLAPPED). If that thread is running the program's own code, the
+server interrupts it with SIGUSR1, and the write happens on the signal stack. If the program has
+freed that memory by then, for example right after closing the handle, which ends its pending
+operations, the write faults, and a fault on the signal stack can't be handled: "nested exception on
+signal stack", and the thread or the whole process ends. Steam died this way when it restarted
+after its first update (December 21, 2026, in SCHNITZEL_PLAN.md). It's a race, so it came and went.
+
+On the signal stack, the memory is now checked first (virtual_uninterrupted_write_memory), and the
+result is dropped if the memory is gone, as on Windows. Everywhere else nothing changes: there Wine
+already recovers from the fault.
+
+Tested by engines/test-programs/schnitzel-async-freed.c.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/server.c
++++ b/dlls/ntdll/unix/server.c
+@@ -391,6 +391,49 @@
+ 
+ 
+ /***********************************************************************
++ *              schnitzel_set_async_iosb
++ *
++ * Schnitzel: set_async_iosb() for invoke_system_apc(). When wineserver interrupts a thread that is
++ * running the program's code (SIGUSR1), this runs on the signal stack, where a fault can't be
++ * handled and ends the thread or the whole process ("nested exception on signal stack"). The
++ * program may already have freed its status block, for example after closing the handle, so check
++ * the memory there, and skip the write if it's gone. Windows ignores such a failed write, too.
++ */
++static void schnitzel_set_async_iosb( client_ptr_t iosb, NTSTATUS status, ULONG_PTR info )
++{
++    void *info_ptr, *status_ptr;
++    ULONG info32 = info;
++    BOOL wow64 = in_wow64_call();
++
++    if (!iosb) return;
++    if (!is_inside_signal_stack( &info32 ))
++    {
++        set_async_iosb( iosb, status, info );
++        return;
++    }
++
++    if (wow64)
++    {
++        IO_STATUS_BLOCK32 *io = wine_server_get_ptr( iosb );
++        info_ptr = &io->Information;
++        status_ptr = &io->Status;
++    }
++    else
++    {
++        IO_STATUS_BLOCK *io = wine_server_get_ptr( iosb );
++        info_ptr = &io->Information;
++        status_ptr = &io->Status;
++    }
++
++    /* The status goes last, as in set_async_iosb(); the lock inside orders the two writes. */
++    if (virtual_uninterrupted_write_memory( info_ptr, wow64 ? (void *)&info32 : (void *)&info,
++                                            wow64 ? sizeof(info32) : sizeof(info) ) ||
++        virtual_uninterrupted_write_memory( status_ptr, &status, sizeof(status) ))
++        WARN( "status block %p is gone, status %#x not written\n", status_ptr, (int)status );
++}
++
++
++/***********************************************************************
+  *              invoke_system_apc
+  */
+ static void invoke_system_apc( const union apc_call *call, union apc_result *result, BOOL self )
+@@ -417,7 +460,7 @@
+             result->async_io.status = status;
+             result->async_io.total = info;
+             /* the server will pass us NULL if a call failed synchronously */
+-            set_async_iosb( call->async_io.sb, result->async_io.status, info );
++            schnitzel_set_async_iosb( call->async_io.sb, result->async_io.status, info );
+         }
+         else result->async_io.status = STATUS_PENDING; /* restart it */
+         break;
