@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "id": "gta-v-legacy-steam",
+  "name": "Grand Theft Auto V Legacy",
+  "kind": "game",
+  "store": "Steam",
+  "rating": "worksWithExtraSteps",
+  "summary": "Story mode at an even 60 frames per second with D3DMetal. GTA Online doesn't work.",
+  "settings": {
+    "windowsVersion": "win10",
+    "graphics": "d3dMetal",
+    "sync": "msync",
+    "highResolutionMode": true,
+    "dlss": false
+  },
+  "installs": ["rockstar-games-launcher", "steam"],
+  "dependencies": [],
+  "steps": [
+    "Sign in to the Rockstar Games Launcher and to Steam.",
+    "In Steam, install Grand Theft Auto V Legacy, not Enhanced.",
+    "In the Rockstar Games Launcher, open Settings, choose Grand Theft Auto V and turn off BattlEye.",
+    "Start the game from Steam or from its entry in the sidebar."
+  ],
+  "notes": [
+    "Enhanced needs a Direct3D 12 feature D3DMetal doesn't have yet.",
+    "With BattlEye off only story mode works; GTA Online needs it.",
+    "The game pauses when its window isn't in front. That's its own setting, Pause Game On Focus Loss."
+  ],
+  "tested": {
+    "date": "2026-12-17",
+    "engine": "schnitzel-engine-26.3.0-7",
+    "graphics": "D3DMetal 3.0",
+    "mac": "MacBook Air (M5)"
+  }
+}

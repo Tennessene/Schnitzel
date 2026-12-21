@@ -51,6 +51,9 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// Installed version names known not to work in Schnitzel, with the reason. They are
     /// never recommended and are labelled in Components.
     public var knownProblems: [String: String] = [:]
+    /// The installed version name to recommend instead of the newest one, for a source whose
+    /// newer releases haven't been tested in Schnitzel yet. Newer ones can still be chosen.
+    public var testedVersion: String? = nil
 
     // MARK: Sources
 
@@ -109,8 +112,11 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         id: "dxmt", kind: .dxmt, displayName: "DXMT",
         summary: "DirectX 10 and 11 through Metal, by 3Shain for CodeWeavers.",
         repository: "3Shain/dxmt",
-        // DXMT only works as builtin DLLs inside the engine.
-        assetPattern: #"^dxmt-(.+)-builtin\.tar\.gz$"#, versionPrefix: "dxmt")
+        // DXMT only works as builtin DLLs inside the engine. Up to 0.80 the file name says so;
+        // from 0.81 on there is only that build, with ARM files next to the Intel ones
+        // (`ComponentStore.engineRoot` uses the Intel ones).
+        assetPattern: #"^dxmt-(v[0-9.]+[0-9])(?:-builtin)?\.tar\.gz$"#, versionPrefix: "dxmt",
+        testedVersion: "dxmt-v0.80")
 
     /// A fork of DXMT that adds Direct3D 12. Installed in DXMT's place: same layout, same
     /// builtin DLLs. The archive holds `v<version>/x86_64-windows` and so on.
@@ -295,14 +301,15 @@ public struct ReleaseCatalog: Sendable {
             component.knownProblem = source.knownProblems[component.version]
             return component
         }
-        return Self.order(marked, supported: supported, isDefaultSource: source.isDefault)
+        return Self.order(marked, supported: supported, isDefaultSource: source.isDefault,
+                          testedVersion: source.testedVersion)
     }
 
     /// Puts supported versions first, in the maintainers' order, then the rest newest first.
-    /// Marks the first one without a known problem as recommended, if the source is the
-    /// default for its kind.
+    /// Marks one as recommended, if the source is the default for its kind: `testedVersion`
+    /// if it's there, otherwise the first one without a known problem.
     static func order(_ available: [AvailableComponent], supported: [String]?,
-                      isDefaultSource: Bool) -> [AvailableComponent] {
+                      isDefaultSource: Bool, testedVersion: String? = nil) -> [AvailableComponent] {
         var result: [AvailableComponent]
         if let supported {
             let listed = supported.compactMap { name in available.first { $0.assetStem == name } }
@@ -315,7 +322,8 @@ public struct ReleaseCatalog: Sendable {
         } else {
             result = available
         }
-        if isDefaultSource, let index = result.firstIndex(where: { $0.knownProblem == nil }) {
+        if isDefaultSource, let index = result.firstIndex(where: { $0.version == testedVersion })
+            ?? result.firstIndex(where: { $0.knownProblem == nil }) {
             result[index].isRecommended = true
         }
         return result

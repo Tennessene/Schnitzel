@@ -10,7 +10,8 @@
 #   Writes OUTPUT_DIR/dist/schnitzel-engine-VERSION.tar.xz and its .sha256 file.
 #
 # Layout of the archive (one top folder, named like the archive):
-#   bin/              wine, wineserver and Wine's own programs (no developer tools)
+#   bin/              wine, wineserver and Wine's own programs (no developer tools), and
+#                     cabextract for Winetricks, as CrossOver ships it
 #   lib/              FreeType, GnuTLS, GMP, SDL2, libinotify and MoltenVK
 #   lib/wine/         Wine's unix and Windows-side modules (no import libraries)
 #   share/wine/       wine.inf, NLS files and fonts
@@ -58,6 +59,8 @@ for tool in function_grep.pl widl winebuild winecpp winedump wineg++ winegcc win
     rm -f "$stage/bin/$tool"
 done
 find "$stage/lib/wine" -name '*.a' -delete
+
+cp -a "$deps/bin/cabextract" "$stage/bin/cabextract"
 
 step "Copy the libraries"
 # Only the shared libraries; headers, static archives and pkg-config files stay behind.

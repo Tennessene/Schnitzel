@@ -61,6 +61,9 @@ import Testing
         #expect(ComponentSource.wineHQEngines.version(fromAssetName: "wine-staging-11.21-osx64.tar.xz")
                 == "winehq-staging-11.21")
         #expect(ComponentSource.dxmt.version(fromAssetName: "dxmt-v0.80-builtin.tar.gz") == "dxmt-v0.80")
+        // Renamed from 0.81 on.
+        #expect(ComponentSource.dxmt.version(fromAssetName: "dxmt-v0.81.tar.gz") == "dxmt-v0.81")
+        #expect(!ComponentSource.dxmt.matches(assetName: "dxmt-v0.81-debug.tar.gz"))
         #expect(ComponentSource.mullion.version(fromAssetName: "mullion-v0.5.1.tar.gz") == "mullion-v0.5.1")
         #expect(ComponentSource.mullion.version(fromAssetName: "mullion-v0.5-alpha.4.tar.gz") == "mullion-v0.5-alpha.4")
         #expect(!ComponentSource.mullion.matches(assetName: "dxmt-v0.80-builtin.tar.gz"))
@@ -189,6 +192,18 @@ import Testing
         // Only the default source of a kind gets a "Recommended" version.
         let notDefault = ReleaseCatalog.order(available, supported: nil, isDefaultSource: false)
         #expect(notDefault.allSatisfy { !$0.isRecommended })
+    }
+
+    @Test func aTestedVersionIsRecommendedOverANewerOne() throws {
+        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk)
+        let ordered = ReleaseCatalog.order(available, supported: nil, isDefaultSource: true,
+                                           testedVersion: "dxvk-macos-v1.10.3-20230402")
+        // Still newest first, and exactly one is recommended.
+        #expect(ordered[0].version == "dxvk-macos-v1.10.3-20230507-repack")
+        #expect(ordered.filter(\.isRecommended).map(\.version) == ["dxvk-macos-v1.10.3-20230402"])
+        // Not listed any more: the newest one, as usual.
+        let gone = ReleaseCatalog.order(available, supported: nil, isDefaultSource: true, testedVersion: "gone")
+        #expect(gone[0].isRecommended)
     }
 
     @Test func rejectsMalformedDigests() {

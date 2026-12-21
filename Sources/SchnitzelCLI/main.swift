@@ -35,6 +35,7 @@ let usage = """
                                          the same with WINEDEBUG or other variables changed (for diagnosis only;
                                          KEY= sets it empty, which Wine treats like unset for its own variables)
       set NAME graphics LAYER            change the graphics layer as the app's setting does (auto, d3dMetal, dxmt, dxvk, wineD3D)
+      winetricks SCRIPT NAME VERB...     install Winetricks verbs as the app does (SCRIPT: Resources/winetricks/winetricks)
       programs NAME                      list the programs the app shows for NAME (reads files only)
       env NAME                           print the environment programs in NAME get
       stop NAME                          stop every Wine process in NAME
@@ -125,6 +126,17 @@ func run(_ arguments: [String]) async throws -> Int32 {
         let run = try await Wine.runProgram(
             at: file, arguments: Array(rest.dropFirst(2)), runtime: runtime,
             logName: debug.isEmpty ? nil : file.deletingPathExtension().lastPathComponent + " (debug)", environment: debug)
+        print("log: \(run.log.path)")
+        var status: Int32 = -1
+        for await event in run.events {
+            if case .terminated(let code) = event { status = code }
+        }
+        print("exited with status \(status)")
+        return status
+
+    case ("winetricks", 3...):
+        let runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: try pfanne(named: rest[1]))
+        let run = try Winetricks.run(Array(rest.dropFirst(2)), script: URL(filePath: rest[0]), runtime: runtime)
         print("log: \(run.log.path)")
         var status: Int32 = -1
         for await event in run.events {

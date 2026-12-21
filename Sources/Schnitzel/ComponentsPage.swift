@@ -253,8 +253,16 @@ private struct D3DMetalImportSection: View {
     @State private var mounted: [URL] = []
 
     var body: some View {
-        PageSection(title: "Import D3DMetal") {
-            Text("D3DMetal is part of Apple's Game Porting Toolkit. Schnitzel can't include it, so you download it from Apple yourself (free Apple ID needed), open the disk image, then import it here.")
+        if let bundled = model.d3dMetalToInstall {
+            PageSection(title: "Included with Schnitzel") {
+                SettingRow(title: "D3DMetal \(bundled.version)", note: "Apple's, under Apple's license. Installing it means you agree to it.") {
+                    Button("View License") { NSWorkspace.shared.open(bundled.license) }.buttonStyle(.pill)
+                    Button("Install") { Task { await model.answerD3DMetal(accepted: true) } }.buttonStyle(.primaryPill)
+                }
+            }
+        }
+        PageSection(title: "Import Another Version") {
+            Text("D3DMetal is part of Apple's Game Porting Toolkit. To use another version, such as a beta, download it from Apple (free Apple ID needed), open the disk image, then import it here.")
                 .font(.system(size: 13))
                 .lineSpacing(2)
                 .foregroundStyle(Palette.secondary)

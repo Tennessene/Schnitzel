@@ -9,7 +9,9 @@
 #
 # Matches what CrossOver 26.3.0 ships in lib64: GnuTLS (CodeWeavers' copy) with Nettle linked
 # in and GMP as its only library dependency, FreeType without extra codecs, SDL2 and
-# libinotify-kqueue. GLib and GStreamer follow in M7.
+# libinotify-kqueue. GLib and GStreamer follow in M7. Also cabextract, the one program besides
+# Wine's own that CrossOver ships next to Wine: Winetricks needs it to unpack Microsoft's
+# downloads. It goes into OUTPUT_DIR/deps/bin.
 
 source "$(dirname "$0")/common.sh"
 
@@ -20,7 +22,7 @@ output="$(cd "$output" && pwd)"
 prefix="$output/deps"
 work="$output/work-unix"
 rm -rf "$prefix" "$work"
-mkdir -p "$prefix/lib" "$prefix/include" "$prefix/licenses" "$work"
+mkdir -p "$prefix/lib" "$prefix/include" "$prefix/licenses" "$prefix/bin" "$work"
 
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 export CPPFLAGS="-I$prefix/include"
@@ -103,6 +105,14 @@ unpack "$(input_archive "$inputs" libinotify-kqueue)" "$work/libinotify"
     ac_cv_func_fdclosedir=no \
     && make -j"$JOBS" && make install)
 cp "$work/libinotify/LICENSE" "$prefix/licenses/libinotify-kqueue-LICENSE"
+
+step "cabextract (CodeWeavers' copy from CrossOver $(input_field crossover-sources version))"
+unpack_crossover "$inputs" cabextract "$work/cabextract"
+# Its own copy of libmspack, linked in; nothing but the system's libraries.
+(cd "$work/cabextract" && ./configure "${configure_common[@]}" --bindir="$prefix/bin" \
+    && make -j"$JOBS" && make install)
+cp "$work/cabextract/COPYING" "$prefix/licenses/cabextract-COPYING"
+"$prefix/bin/cabextract" --version
 
 step "Install names"
 for library in libgmp.10.dylib libgnutls.30.dylib libfreetype.6.dylib libSDL2-2.0.0.dylib libinotify.0.dylib; do

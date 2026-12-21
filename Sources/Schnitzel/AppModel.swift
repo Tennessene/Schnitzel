@@ -68,10 +68,22 @@ final class AppModel {
     /// An archive without a SHA256SUMS file next to it, waiting for the user to confirm its SHA-256.
     var pendingUnverified: LocalArchive?
 
+    /// The presets bundled with the app (`recipes/` in the repository).
+    let recipes: RecipeBook = {
+        guard let folder = Bundle.main.resourceURL?.appending(path: "recipes") else { return RecipeBook(recipes: []) }
+        let (book, skipped) = RecipeBook.load(from: folder)
+        for problem in skipped { NSLog("Schnitzel skipped a preset: %@", problem) }
+        return book
+    }()
+
     /// Pfannen being created or updated, with a short status.
     private(set) var busy: [Pfanne.ID: String] = [:]
     /// Programs running per Pfanne.
     private(set) var running: [Pfanne.ID: [String]] = [:]
+    /// Pfannen a preset is being installed into, with what it is doing now. Separate from
+    /// `busy`, which only covers the moments settings are written: programs may start while
+    /// a preset installs (a launcher it started, for example).
+    private(set) var presetProgress: [Pfanne.ID: String] = [:]
 
     /// Asks whether programs may be stopped. The main window shows it.
     private(set) var stopQuestion: StopQuestion?
@@ -85,6 +97,8 @@ final class AppModel {
         case let error as WineError:
             errorLog = error.log
         case PfanneError.prefixNotCreated(_, _, _, let log):
+            errorLog = log
+        case WinetricksError.failed(_, let log):
             errorLog = log
         default:
             errorLog = nil
@@ -229,6 +243,38 @@ final class AppModel {
         reload()
     }
 
+    /// Apple's D3DMetal inside this copy of the app, if it has one and this Mac can use it.
+    let bundledD3DMetal: BundledD3DMetal? = ProcessInfo.processInfo.isOperatingSystemAtLeast(BundledD3DMetal.minimumMacOS)
+        ? BundledD3DMetal.find(inResources: Bundle.main.resourceURL) : nil
+
+    /// The bundled D3DMetal while it isn't installed: Components offers it.
+    var d3dMetalToInstall: BundledD3DMetal? {
+        guard let bundledD3DMetal, !installed(.d3dMetal).contains(where: { $0.version == bundledD3DMetal.componentVersion }) else { return nil }
+        return bundledD3DMetal
+    }
+
+    /// Whether to show Apple's license now: once, and not to someone who already has a D3DMetal.
+    private(set) var asksAboutD3DMetal = false
+
+    func askAboutD3DMetalIfNeeded() {
+        guard let bundled = d3dMetalToInstall, installed(.d3dMetal).isEmpty else { return }
+        asksAboutD3DMetal = bundled.choice() == nil
+    }
+
+    /// The answer to Apple's license. Accepting installs the bundled D3DMetal; new Pfannen then
+    /// use it. Without it Auto graphics are WineD3D, and Components still offers it.
+    func answerD3DMetal(accepted: Bool) async {
+        asksAboutD3DMetal = false
+        guard let bundledD3DMetal else { return }
+        do {
+            if accepted { _ = try await bundledD3DMetal.install(in: componentStore) }
+            try bundledD3DMetal.saveChoice(accepted)
+        } catch {
+            show(error)
+        }
+        reload()
+    }
+
     func importD3DMetal(from folder: URL) async {
         do {
             _ = try await D3DMetalImport.importD3DMetal(from: folder, store: componentStore)
@@ -256,7 +302,7 @@ final class AppModel {
     /// Creates a Pfanne with the given engine and the newest graphics components, then
     /// creates its Wine prefix. If Wine can't create a complete prefix, the new Pfanne is
     /// removed again and the reason is shown, so no broken Pfanne is left behind.
-    func createPfanne(name: String, engine: String) async -> Pfanne? {
+    func createPfanne(name: String, engine: String, preset: Recipe? = nil) async -> Pfanne? {
         var created: Pfanne?
         do {
             var pfanne = try pfanneStore.create(name: name, engine: engine)
@@ -264,6 +310,10 @@ final class AppModel {
             // The same choice `schnitzel-cli create` makes (PfanneDefaults).
             pfanne.settings.pins = PfanneDefaults.pins(engine: engine) { installed($0) }
             pfanne.settings.wine.highResolutionMode = PfanneDefaults.highResolutionMode
+            if let preset {
+                preset.apply(to: &pfanne.settings)
+                pfanne.settings.preset = preset.id
+            }
             try pfanne.save()
             reload()
             selection = .pfanne(pfanne.id)
@@ -361,6 +411,107 @@ final class AppModel {
         }
         do {
             try await start(file, in: pfanne)
+        } catch is CancellationError {
+        } catch {
+            show(error)
+        }
+        await refreshPrograms()
+    }
+
+    // MARK: Winetricks
+
+    /// The pinned Winetricks script inside the app.
+    var winetricksScript: URL? { Self.winetricksScript }
+
+    private static var winetricksScript: URL? {
+        Bundle.main.resourceURL.map { $0.appending(path: "winetricks/winetricks") }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
+    /// What Winetricks can install, read once from the script.
+    @ObservationIgnored let winetricksVerbs: [Winetricks.Verb] = {
+        guard let script = AppModel.winetricksScript, let text = try? String(contentsOf: script, encoding: .utf8) else { return [] }
+        return Winetricks.verbs(inScript: text)
+    }()
+
+    /// Whether this Pfanne's engine brings the cabextract Winetricks needs.
+    func canUseWinetricks(_ pfanne: Pfanne) -> Bool {
+        guard winetricksScript != nil, let runtime = try? WineRuntime.prepare(for: pfanne, store: componentStore) else { return false }
+        return Winetricks.engineHasCabextract(runtime)
+    }
+
+    /// Installs Winetricks verbs into a Pfanne, after applying its settings (asking to stop
+    /// what runs, as a launch does). Throws if Winetricks fails.
+    func runWinetricks(_ verbs: [String], in pfanne: Pfanne) async throws {
+        guard let script = winetricksScript else { return }
+        guard busy[pfanne.id] == nil else { throw CancellationError() }
+        busy[pfanne.id] = "Applying settings…"
+        let runtime: WineRuntime
+        do {
+            defer { busy[pfanne.id] = nil }
+            try await makeRoomForChanges(in: pfanne)
+            busy[pfanne.id] = "Applying settings…"
+            runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: self.pfanne(pfanne.id) ?? pfanne)
+        }
+        presetProgress[pfanne.id] = "Installing \(verbs.joined(separator: ", ")) with Winetricks…"
+        defer { presetProgress[pfanne.id] = nil }
+        let run = try Winetricks.run(verbs, script: script, runtime: runtime)
+        var status: Int32 = -1
+        for await event in run.events {
+            if case .terminated(let code) = event { status = code }
+        }
+        guard status == 0 else { throw WinetricksError.failed(verbs.joined(separator: ", "), run.log) }
+    }
+
+    /// Runs Winetricks from the Pfanne page, showing what went wrong with its log.
+    func installWithWinetricks(_ verbs: [String], in pfanne: Pfanne) async {
+        do {
+            try await runWinetricks(verbs, in: pfanne)
+        } catch is CancellationError {
+        } catch {
+            show(error)
+        }
+        await refreshPrograms()
+    }
+
+    // MARK: Presets
+
+    /// Makes a Pfanne with the preset's settings, then downloads and runs its launchers'
+    /// installers in order, each silently, and starts the launchers that ask for it.
+    /// The user does the rest (signing in, installing the game), as the preset's steps say.
+    func install(_ preset: Recipe, name: String, engine: String) async {
+        if preset.needsD3DMetal && installed(.d3dMetal).isEmpty {
+            show(PresetInstallError.needsD3DMetal)
+            return
+        }
+        guard let pfanne = await createPfanne(name: name, engine: engine, preset: preset) else { return }
+        presetProgress[pfanne.id] = "Getting ready…"
+        defer { presetProgress[pfanne.id] = nil }
+        do {
+            // Extras first: launchers and games may need them (Visual C++ runtimes, fonts).
+            if !preset.dependencies.isEmpty {
+                try await runWinetricks(preset.dependencies, in: pfanne)
+            }
+            for (launcher, installer) in recipes.installers(for: preset) {
+                presetProgress[pfanne.id] = "Downloading \(launcher.name)…"
+                let file = try await PresetInstall.download(installer) { fraction in
+                    Task { @MainActor [weak self] in
+                        guard self?.presetProgress[pfanne.id]?.hasPrefix("Downloading") == true else { return }
+                        self?.presetProgress[pfanne.id] = "Downloading \(launcher.name)… \(Int(fraction * 100))%"
+                    }
+                }
+                presetProgress[pfanne.id] = "Installing \(launcher.name)…"
+                // Returns when the installer's first process exits; some go on in others.
+                try await start(file, arguments: installer.arguments, in: pfanne)
+                try await PresetInstall.waitUntilDone(installer, in: pfanne)
+                if installer.startAfterInstall, let program = WindowsPath.url(for: installer.installs, in: pfanne) {
+                    presetProgress[pfanne.id] = "Starting \(launcher.name)…"
+                    Task { try? await start(program, in: pfanne) }
+                    // Lets that start write its settings before the next installer runs.
+                    try await Task.sleep(for: .seconds(1))
+                    while busy[pfanne.id] != nil { try await Task.sleep(for: .milliseconds(200)) }
+                }
+            }
         } catch is CancellationError {
         } catch {
             show(error)

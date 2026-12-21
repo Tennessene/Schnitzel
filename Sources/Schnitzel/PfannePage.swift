@@ -25,6 +25,7 @@ struct PfannePage: View {
     let pfanne: Pfanne
     @State private var confirmingTrash = false
     @State private var choosingProgram = false
+    @State private var choosingExtras = false
     @State private var showingHidden = false
     @State private var showingVersions = false
 
@@ -54,6 +55,13 @@ struct PfannePage: View {
                     Divider()
                     Button("Run Program…") { runProgram() }.disabled(!canRun)
                     Button("Add Program to List…") { addProgram() }.disabled(state != .ready)
+                    Button(model.canUseWinetricks(pfanne) ? "Install Extras with Winetricks…" : "Install Extras with Winetricks (needs engine 26.3.0-9 or later)") {
+                        choosingExtras = true
+                    }
+                    .disabled(!canRun || !model.canUseWinetricks(pfanne))
+                    if preset != nil, pfanne.settings.presetHidden {
+                        Button("Show Preset Steps") { model.update(pfanne) { $0.presetHidden = false; $0.presetCollapsed = false } }
+                    }
                     Divider()
                     Button("Move to Trash…", role: .destructive) { confirmingTrash = true }.disabled(busy != nil)
                 }
@@ -62,7 +70,21 @@ struct PfannePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if state != .ready, busy == nil { repairSection(state) }
+                    if let progress = model.presetProgress[pfanne.id] {
+                        PageSection {
+                            HStack(spacing: 10) {
+                                Spinner().foregroundStyle(Palette.accentText)
+                                Text(progress).font(.system(size: 13)).foregroundStyle(Palette.text)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 15)
+                            .frame(minHeight: 42)
+                        }
+                    }
                     programsSection(canRun: canRun, busy: busy)
+                    if let recipe = preset, !pfanne.settings.presetHidden {
+                        presetSection(recipe)
+                    }
                     settingsSection
                 }
                 .padding(.horizontal, 28)
@@ -71,6 +93,7 @@ struct PfannePage: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background { Color.clear.sheet(isPresented: $choosingProgram) { RunProgramSheet(pfanne: pfanne) } }
+        .background { Color.clear.sheet(isPresented: $choosingExtras) { WinetricksSheet(pfanne: pfanne) } }
         .designDialog(isPresented: $confirmingTrash, title: "Move “\(pfanne.name)” to the Trash?",
                       message: "Everything installed in it goes with it. You can get it back from the Trash until you empty it.") {
             Button("Cancel") { confirmingTrash = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
@@ -168,6 +191,46 @@ struct PfannePage: View {
         if let url { model.addToList(url, in: pfanne) }
     }
 
+    // MARK: Preset
+
+    /// The preset this Pfanne was made from, if this copy of Schnitzel still has it.
+    private var preset: Recipe? {
+        pfanne.settings.preset.flatMap(model.recipes.recipe)
+    }
+
+    /// The preset's steps and notes, folded into one line once the user doesn't need them.
+    private func presetSection(_ recipe: Recipe) -> some View {
+        let collapsed = pfanne.settings.presetCollapsed
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    model.update(pfanne) { $0.presetCollapsed.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Icon(collapsed ? .chevronRight : .chevronDown, size: 13, stroke: 2.4).foregroundStyle(Palette.secondary)
+                        Text("Preset: \(recipe.name)").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text)
+                        RatingLabel(rating: recipe.rating)
+                        Spacer(minLength: 0)
+                        if collapsed {
+                            Text("Steps and notes").font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help(collapsed ? "Show the preset's steps and notes" : "Fold the preset's steps and notes into one line")
+                .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+                Button("Hide") { model.update(pfanne) { $0.presetHidden = true } }
+                    .buttonStyle(.pill)
+                    .help("Remove the preset's steps and notes from this page. More > Show Preset Steps brings them back.")
+            }
+            .padding(.horizontal, 2)
+            if !collapsed {
+                PresetText(recipe: recipe, book: model.recipes)
+            }
+        }
+    }
+
     // MARK: Settings
 
     private var settingsSection: some View {
@@ -176,7 +239,7 @@ struct PfannePage: View {
                 SettingRow(title: "Graphics", note: graphicsNote) {
                     if let inUse = pfanne.graphicsInUse { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                     PopUp(title: "Graphics", selection: binding(\.graphics.layer), options: GraphicsLayer.allCases.map { ($0, $0.pretty()) })
-                        .help("Auto uses D3DMetal if it's imported, otherwise WineD3D.")
+                        .help("Auto uses D3DMetal if it's installed, otherwise WineD3D.")
                 }
                 SettingRow(title: "Sync") {
                     Segments(title: "Sync", selection: binding(\.wine.enhancedSync), options: [.msync, .esync, .none].map { ($0, $0.pretty()) })

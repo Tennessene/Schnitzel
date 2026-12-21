@@ -13,6 +13,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sdk.sh
 
 configuration="${1:-release}"
 if [[ "$configuration" != "release" && "$configuration" != "debug" ]]; then
@@ -36,6 +37,25 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Schnitzel" "$app/Contents/MacOS/Schnitzel"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp LICENSE "$app/Contents/Resources/LICENSE"
+# Presets (Install page): only the JSON files, which the app reads at start.
+mkdir -p "$app/Contents/Resources/recipes"
+cp recipes/*.json "$app/Contents/Resources/recipes/"
+# Licenses of components the app downloads, with links to their source.
+cp -R LICENSES "$app/Contents/Resources/LICENSES"
+# Winetricks (LGPL-2.1), pinned; see Resources/winetricks/README.md.
+mkdir -p "$app/Contents/Resources/winetricks"
+cp Resources/winetricks/winetricks Resources/winetricks/COPYING "$app/Contents/Resources/winetricks/"
+cp THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
+# Apple's D3DMetal, unchanged, for non-commercial use only (THIRD-PARTY-NOTICES.md). The app
+# also works without it.
+d3dmetal="Vendor/D3DMetal/3.0"
+[[ -z "${WITHOUT_D3DMETAL:-}" ]] || d3dmetal="/nonexistent"
+if [[ -d "$d3dmetal" ]]; then
+    mkdir -p "$app/Contents/Resources/D3DMetal"
+    ditto --clone "$d3dmetal" "$app/Contents/Resources/D3DMetal/3.0"
+else
+    echo "note: building without D3DMetal; scripts/fetch-d3dmetal.sh adds it" >&2
+fi
 sed -e "s/@VERSION@/$version/" -e "s/@BUILD@/$build_number/" \
     Resources/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" > /dev/null
@@ -43,5 +63,11 @@ plutil -lint "$app/Contents/Info.plist" > /dev/null
 echo "==> Signing (ad hoc)"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
+if [[ -d "$d3dmetal" ]]; then
+    # Signing the app must not have touched Apple's files.
+    known="$PWD/scripts/d3dmetal/3.0.sha256"
+    (cd "$app/Contents/Resources/D3DMetal/3.0" && shasum -a 256 --check --quiet "$known")
+    echo "==> D3DMetal 3.0 included, unchanged"
+fi
 
 echo "==> Done: $(pwd)/$app"

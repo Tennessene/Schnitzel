@@ -10,3 +10,6 @@ engines/build/
 
 # Local note for switching Claude Code sessions on Anston's Mac; never committed (see SCHNITZEL_PLAN.md).
 docs/HANDOFF.md
+
+# Apple's D3DMetal, copied from Apple's own download by scripts/fetch-d3dmetal.sh; never committed.
+Vendor/

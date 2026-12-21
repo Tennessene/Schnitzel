@@ -27,13 +27,18 @@ public enum PfanneDefaults {
         component.componentSource?.knownProblems[component.version]
     }
 
-    /// The version new Pfannen use: the newest one installed from the kind's default
-    /// source, otherwise the newest one installed from anywhere. `installed` is the store's
+    /// The version new Pfannen use: the default source's tested version if it names one and
+    /// it's installed, otherwise the newest one installed from the kind's default source,
+    /// otherwise the newest one installed from anywhere. `installed` is the store's
     /// list for `kind`, newest first.
     public static func preferred(_ kind: ComponentKind, among installed: [InstalledComponent]) -> InstalledComponent? {
         let usable = installed.filter { knownProblem(of: $0) == nil }
-        let defaultID = ComponentSource.defaultSource(for: kind)?.id
-        return usable.first { $0.manifest.sourceID == defaultID } ?? usable.first
+        if kind == .d3dMetal {
+            return usable.first { $0.version == D3DMetalImport.testedVersion } ?? usable.first
+        }
+        let source = ComponentSource.defaultSource(for: kind)
+        let fromDefault = usable.filter { $0.manifest.sourceID == source?.id }
+        return fromDefault.first { $0.version == source?.testedVersion } ?? fromDefault.first ?? usable.first
     }
 
     /// Whether a Pfanne with this engine needs the runtime-libraries component: only

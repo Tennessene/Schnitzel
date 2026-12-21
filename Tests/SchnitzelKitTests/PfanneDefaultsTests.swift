@@ -29,6 +29,13 @@ import Testing
         #expect(PfanneDefaults.preferred(.engine, among: [broken]) == nil)
     }
 
+    @Test func newPfannenKeepTheTestedDXMT() {
+        let tested = component(.dxmt, "dxmt-v0.80", source: .dxmt), newer = component(.dxmt, "dxmt-v0.81", source: .dxmt)
+        let mullion = component(.dxmt, "mullion-v0.5.1", source: .mullion)
+        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer, tested])?.version == "dxmt-v0.80")
+        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer])?.version == "dxmt-v0.81")
+    }
+
     @Test func highResolutionOnlyOnRetinaDisplays() {
         #expect(PfanneDefaults.highResolutionMode(pixelWidth: 2940, width: 1470))
         #expect(!PfanneDefaults.highResolutionMode(pixelWidth: 1920, width: 1920))
