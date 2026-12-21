@@ -325,7 +325,7 @@ Required check before any engine release is published:
 - **Versions side by side:** 3.0 is the default for new Pfannen even if a newer one is installed (`D3DMetalImport.testedVersion`). 4.0 betas can be imported; bundle 4.0 when it is final and tested.
 - **Not built, on purpose:** greying it out on Intel Macs (the app only runs on Apple Silicon), and vkd3d as a graphics choice (it's part of Wine's own Direct3D 12).
 - **Download (Anston: people should get a ready-made app):** `scripts/package-app.sh` makes `build/dist/Schnitzel-<version>.zip` (25 MB) with `SHA256SUMS`, unpacks it again and checks both signatures and Apple's files. `WITHOUT_D3DMETAL=1` makes one without it (3 MB). **Unsigned for now** (Anston, December 21, 2026: no developer account yet). It's signed ad hoc, so macOS blocks a downloaded copy until the user allows it in System Settings > Privacy & Security; avoiding that takes a paid Apple Developer account (signing and notarization), and whether notarization accepts Apple's ad-hoc signed files unchanged has to be tested. Nothing is published yet: Anston decides.
-- **Not tested:** GTA V started from a completely new Pfanne with the bundled copy.
+- **GTA V in a completely new Pfanne: runs** (Anston, December 21, 2026): made with the GTA V preset, engine 26.3.0-9, D3DMetal 3.0 (his imported copy, byte-identical to the bundled one), game files cloned from his CrossOver bottle, signed in to both launchers. How well it plays: his report is open.
 
 ## Phase 5: Game presets (done)
 
