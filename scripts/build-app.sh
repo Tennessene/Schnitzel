@@ -13,6 +13,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sdk.sh
 
 configuration="${1:-release}"
 if [[ "$configuration" != "release" && "$configuration" != "debug" ]]; then

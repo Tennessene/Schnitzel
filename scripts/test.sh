@@ -9,6 +9,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/sdk.sh
 
 developer_dir="$(xcode-select -p)"
 extra=()
