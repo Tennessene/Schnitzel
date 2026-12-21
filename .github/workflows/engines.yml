@@ -503,7 +503,9 @@ jobs:
           fail-on-cache-miss: true
       # ccache keeps compiled files between runs, so changing one Wine patch recompiles only
       # what it touches instead of all of Wine (about 1 h 45 min with GCC). Its cache is per
-      # runner and toolchain; each run saves a new one and deletes the older ones.
+      # runner and toolchain; each run saves a new one and deletes its own branch's older ones.
+      # Never another branch's: a run can only read its own branch's caches and main's, so
+      # deleting main's leaves every other branch, and main, without one (December 18, 2026).
       - name: Restore the ccache
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -541,7 +543,7 @@ jobs:
           PREFIX: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-
           KEEP: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ github.run_id }}
         run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key "$PREFIX" --limit 100 --json id,key \
+          gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 --json id,key \
             --jq ".[] | select(.key != \"$KEEP\") | .id" | while read -r id; do
             gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
           done
@@ -844,7 +846,7 @@ jobs:
           path: engines/build/dxvk
           key: ${{ needs.config.outputs.dxvk-key }}
           lookup-only: true
-      - name: Touch the ccache (the newest one; there is at most one per runner and toolchain)
+      - name: Touch the ccache (the newest one; at most one per branch, runner and toolchain)
         id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
