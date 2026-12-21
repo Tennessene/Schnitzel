@@ -37,6 +37,7 @@ let usage = """
       set NAME graphics LAYER            change the graphics layer as the app's setting does (auto, d3dMetal, dxmt, dxvk, wineD3D)
       winetricks SCRIPT NAME VERB...     install Winetricks verbs as the app does (SCRIPT: Resources/winetricks/winetricks)
       programs NAME                      list the programs the app shows for NAME (reads files only)
+      graphics FILE...                   what DirectX versions programs use, from their files (reads only)
       env NAME                           print the environment programs in NAME get
       stop NAME                          stop every Wine process in NAME
       wait NAME [SECONDS]                wait until every Wine process in NAME has exited
@@ -158,6 +159,13 @@ func run(_ arguments: [String]) async throws -> Int32 {
             let icon = ProgramIcon.load(for: program).map { "\(Int($0.size.width)) px icon" } ?? "no icon"
             print("\(program.name)\(program.isLauncher ? " [launcher]" : "")\(program.isHidden ? " [hidden]" : "") (\(icon))")
             print("    \(program.id)  \(program.executable?.lastPathComponent ?? "-")")
+        }
+
+    case ("graphics", 1...):
+        for path in rest {
+            let found = GameGraphics.detect(executable: URL(filePath: path))
+            func list(_ apis: Set<GameGraphics.API>) -> String { apis.isEmpty ? "-" : apis.map(\.rawValue).sorted().joined(separator: ", ") }
+            print("\(URL(filePath: path).lastPathComponent): imported \(list(found.imported)); mentioned \(list(found.mentioned))")
         }
 
     case ("env", 1):
