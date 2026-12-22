@@ -192,7 +192,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
 }
 
 /// A version that can be downloaded.
-public struct AvailableComponent: Sendable, Identifiable, Equatable, Hashable {
+public struct AvailableComponent: Sendable, Codable, Identifiable, Equatable, Hashable {
     public var id: String { "\(source.id)/\(version)" }
     public let source: ComponentSourceID
     public let kind: ComponentKind
@@ -224,7 +224,7 @@ public struct AvailableComponent: Sendable, Identifiable, Equatable, Hashable {
 }
 
 /// Identifies a source in `AvailableComponent` without carrying the whole definition.
-public struct ComponentSourceID: Sendable, Hashable, Equatable {
+public struct ComponentSourceID: Sendable, Codable, Hashable, Equatable {
     public let id: String
 }
 
@@ -307,7 +307,8 @@ public struct ReleaseCatalog: Sendable {
 
     /// Puts supported versions first, in the maintainers' order, then the rest newest first.
     /// Marks one as recommended, if the source is the default for its kind: `testedVersion`
-    /// if it's there, otherwise the first one without a known problem.
+    /// if it's there, otherwise the first one without a known problem, a finished release
+    /// rather than a test build.
     static func order(_ available: [AvailableComponent], supported: [String]?,
                       isDefaultSource: Bool, testedVersion: String? = nil) -> [AvailableComponent] {
         var result: [AvailableComponent]
@@ -323,6 +324,7 @@ public struct ReleaseCatalog: Sendable {
             result = available
         }
         if isDefaultSource, let index = result.firstIndex(where: { $0.version == testedVersion })
+            ?? result.firstIndex(where: { $0.knownProblem == nil && !$0.isPrerelease })
             ?? result.firstIndex(where: { $0.knownProblem == nil }) {
             result[index].isRecommended = true
         }
