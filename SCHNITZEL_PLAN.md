@@ -596,6 +596,9 @@ Per-program settings live in SchnitzelKit's `ProgramSettings`, keyed by the prog
 - Compatibility reports: one click to export a recipe from a working Pfanne.
 - Import existing Sikarugir wrappers and CrossOver bottles as Pfannen.
 
+- GTA V's "VSync Half" with D3DMetal: parked (Anston, December 2026).
+- Waiting for Anston: a self-signed certificate, so macOS stops asking for the microphone and Documents after every build; reporting the deadlock of Wine patch 0005 to CodeWeavers, and now the crash of patch 0007 too.
+
 ## Building with the Command Line Tools 27 (December 21, 2026)
 
 macOS updated them to 27.3 on December 18, and the app stopped compiling: in the 27 SDK SwiftUI's `@State` is a macro, and its plugin only comes with full Xcode. `scripts/sdk.sh` makes `test.sh` and `build-app.sh` use the macOS 26.5 SDK that the tools still bring, the one the app was built with before, so its look stays the same. Plain `swift build` needs `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. When Apple drops that SDK, building needs Xcode selected, and the app's look has to be checked with the new one.
