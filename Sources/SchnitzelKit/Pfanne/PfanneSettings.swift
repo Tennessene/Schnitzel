@@ -72,14 +72,16 @@ public struct ComponentPins: Codable, Equatable, Hashable, Sendable {
     public var dxmt: String?
     public var d3dMetal: String?
     public var libraries: String?
+    public var legacyMetal: String?
 
     public init(engine: String? = nil, dxvk: String? = nil, dxmt: String? = nil, d3dMetal: String? = nil,
-                libraries: String? = nil) {
+                libraries: String? = nil, legacyMetal: String? = nil) {
         self.engine = engine
         self.dxvk = dxvk
         self.dxmt = dxmt
         self.d3dMetal = d3dMetal
         self.libraries = libraries
+        self.legacyMetal = legacyMetal
     }
 
     public func version(of kind: ComponentKind) -> String? {
@@ -89,6 +91,7 @@ public struct ComponentPins: Codable, Equatable, Hashable, Sendable {
         case .dxmt: return dxmt
         case .d3dMetal: return d3dMetal
         case .libraries: return libraries
+        case .legacyMetal: return legacyMetal
         }
     }
 
@@ -99,6 +102,7 @@ public struct ComponentPins: Codable, Equatable, Hashable, Sendable {
         case .dxmt: dxmt = version
         case .d3dMetal: d3dMetal = version
         case .libraries: libraries = version
+        case .legacyMetal: legacyMetal = version
         }
     }
 }

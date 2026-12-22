@@ -27,7 +27,7 @@ struct ComponentsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Components") {
-                Segments(title: "Kind of component", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal].map {
+                Segments(title: "Kind of component", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal, .legacyMetal].map {
                     ($0, $0 == .engine ? "Wine Engines" : $0 == .libraries ? "Libraries" : $0.displayName)
                 })
             }
@@ -151,7 +151,7 @@ private struct ComponentKindView: View {
             PageSection(title: "Installed") {
                 if installed.isEmpty { SettingRow(title: "Nothing installed yet.") {} }
                 ForEach(installed) { InstalledRow(component: $0) }
-                if kind != .d3dMetal {
+                if kind != .d3dMetal, kind != .legacyMetal {
                     HStack(spacing: 8) {
                         Text("Have an archive you downloaded yourself?").font(.system(size: 13)).foregroundStyle(Palette.secondary)
                         Spacer(minLength: 0)
@@ -170,6 +170,8 @@ private struct ComponentKindView: View {
             }
             if kind == .d3dMetal {
                 D3DMetalImportSection()
+            } else if kind == .legacyMetal {
+                LegacyMetalImportSection()
             } else {
                 ForEach(ComponentSource.sources(for: kind)) { AvailableSection(source: $0) }
             }
@@ -310,6 +312,39 @@ private struct TemporaryBadge: View {
             .padding(.vertical, 2)
             .background(Palette.chip, in: .capsule(style: .circular))
             .help("A stand-in until Schnitzel's own builds are ready.")
+    }
+}
+
+private struct LegacyMetalImportSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        PageSection(title: "Import a Build") {
+            Text("LegacyMetal draws old DirectX games straight with Metal. It's early: only DirectDraw so far, and there are no downloads yet. Build it with “make component”, then choose its folder. Every build stays a version of its own. Use it on a game's page, under Graphics.")
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 12)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button("Choose Folder…") { chooseFolder() }.buttonStyle(.pill)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 9)
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Import"
+        panel.message = "Choose LegacyMetal's folder after building it, or its build/component folder."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.importLegacyMetal(from: url) }
     }
 }
 

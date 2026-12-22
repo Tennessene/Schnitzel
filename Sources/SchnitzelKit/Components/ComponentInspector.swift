@@ -39,6 +39,7 @@ public enum ComponentInspector {
         case .dxmt: return try inspectDXMT(at: folder)
         case .d3dMetal: return try inspectD3DMetal(at: folder)
         case .libraries: return try inspectLibraries(at: folder)
+        case .legacyMetal: return try inspectLegacyMetal(at: folder)
         }
     }
 
@@ -144,6 +145,34 @@ public enum ComponentInspector {
             notes.append("No 32-bit DLLs: 32-bit games can't use DXMT")
         }
         return Findings(rootPath: relativePath(of: root, in: folder), wineBinary: nil, dlls: nil, notes: notes)
+    }
+
+    // MARK: LegacyMetal
+
+    static func inspectLegacyMetal(at folder: URL) throws -> Findings {
+        guard let unix = directories(in: folder, named: "x86_64-unix", maxDepth: 3)
+            .first(where: { !LegacyMetalImport.dlls(in: $0.deletingLastPathComponent()).isEmpty }) else {
+            throw ComponentError.unrecognizedContents(.legacyMetal, "no DLLs with their Mac half in x86_64-unix inside")
+        }
+        let root = unix.deletingLastPathComponent(), dlls = LegacyMetalImport.dlls(in: root)
+        // Without Wine's mark its loader skips them, and the program would quietly get Wine's own.
+        for arch in ["i386-windows", "x86_64-windows"] {
+            for name in dlls.map({ "\($0).dll" }) where isFile(root.appending(path: "\(arch)/\(name)")) {
+                guard isWineBuiltin(root.appending(path: "\(arch)/\(name)")) else {
+                    throw ComponentError.unrecognizedContents(.legacyMetal, "\(arch)/\(name) isn't marked as a Wine builtin DLL")
+                }
+            }
+        }
+        var notes = ["Replaces \(dlls.map { "\($0).dll" }.joined(separator: ", ")) for the games you choose it for"]
+        if !isDirectory(root.appending(path: "i386-windows")) { notes.append("No 32-bit DLLs: 32-bit games can't use it") }
+        return Findings(rootPath: relativePath(of: root, in: folder), wineBinary: nil, dlls: dlls, notes: notes)
+    }
+
+    /// Whether a DLL carries the text winebuild puts after the DOS header of Wine's own DLLs.
+    static func isWineBuiltin(_ file: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 0x50))?.dropFirst(0x40).elementsEqual(Data("Wine builtin DLL".utf8)) == true
     }
 
     // MARK: D3DMetal

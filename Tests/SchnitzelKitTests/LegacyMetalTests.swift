@@ -1,0 +1,139 @@
+//
+//  LegacyMetalTests.swift
+//  SchnitzelKitTests
+//
+//  This file is part of Schnitzel, licensed under the GNU General Public License v3.0 or later.
+//
+
+import Foundation
+import Testing
+@testable import SchnitzelKit
+
+@Suite struct LegacyMetalTests {
+    static let builtin = String(repeating: "x", count: 0x40) + "Wine builtin DLL" + String(repeating: "y", count: 64)
+    static let build = ["i386-windows/ddraw.dll": builtin, "x86_64-windows/ddraw.dll": builtin, "x86_64-unix/ddraw.so": "mac"]
+
+    func repository(_ scratch: Scratch, _ name: String, _ files: [String: String] = build) throws -> URL {
+        try scratch.tree(name, Dictionary(uniqueKeysWithValues: files.map { ("build/component/\($0.key)", $0.value) }))
+    }
+
+    @Test func importsABuildOnceAndANewOneBesideIt() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        let first = try repository(scratch, "one")
+        let imported = try await LegacyMetalImport.importLegacyMetal(from: first, store: store)
+        #expect(imported.version.hasPrefix("legacymetal-") && imported.manifest.dlls == ["ddraw"])
+        #expect(ComponentInspector.isFile(imported.root.appending(path: "x86_64-unix/ddraw.so")))
+        // The same build again, this time by its inner folder.
+        let again = try await LegacyMetalImport.importLegacyMetal(from: first.appending(path: "build/component"), store: store)
+        #expect(again.version == imported.version && store.installed(.legacyMetal).count == 1)
+
+        var changed = Self.build
+        changed["x86_64-unix/ddraw.so"] = "mac 2"
+        let second = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "two", changed), store: store)
+        #expect(second.version != imported.version && store.installed(.legacyMetal).count == 2)
+    }
+
+    @Test func refusesWhatWineWouldNotLoad() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        var unmarked = Self.build, half = Self.build
+        unmarked["i386-windows/ddraw.dll"] = String(repeating: "x", count: 200)
+        half["x86_64-unix/ddraw.so"] = nil
+        for (name, files) in [("unmarked", unmarked), ("half", half), ("none", ["readme.txt": "x"])] {
+            let folder = try repository(scratch, name, files)
+            await #expect(throws: ComponentError.self) { try await LegacyMetalImport.importLegacyMetal(from: folder, store: store) }
+        }
+        #expect(store.installed(.legacyMetal).isEmpty)
+    }
+
+    @Test func aChoiceReplacesTheOneBefore() throws {
+        var settings = PfanneSettings(name: "P")
+        settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m", legacyMetal: "l")
+        settings.detectedDXVK = ["old.exe": true]
+        #expect(settings.drawsWithDXVK("old.exe") == true)
+        settings.setGraphicsChoice(.legacyMetal, for: "Old.exe")
+        #expect(settings.graphicsChoice(for: "OLD.EXE") == .legacyMetal && settings.drawsWithLegacyMetal("old.exe"))
+        #expect(settings.drawsWithDXVK("old.exe") == false)
+        let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
+        #expect(copy == settings)
+        settings.pins.legacyMetal = nil
+        #expect(!settings.drawsWithLegacyMetal("old.exe"))
+        settings.setGraphicsChoice(.dxvk, for: "old.exe")
+        #expect(settings.graphicsChoice(for: "old.exe") == .dxvk && settings.programs["old.exe"]?.usesLegacyMetal == nil)
+        settings.setGraphicsChoice(nil, for: "old.exe")
+        #expect(settings.programs.isEmpty && settings.drawsWithDXVK("old.exe") == true)
+    }
+
+    @Test func recognizesDirectDrawGames() {
+        let old = GameGraphics(imported: [.directDraw], is32Bit: true)
+        #expect(old.builtin(for: .d3dMetal) == .wineD3D && old.builtin(for: .dxmt) == .wineD3D)
+        #expect(!old.prefersDXVK && old.couldUse(["ddraw"]) && !old.couldUse(["d3d9"]))
+        #expect(!GameGraphics(imported: [.d3d11]).couldUse(["ddraw"]))
+        #expect(GameGraphics().couldUse(["ddraw"]))
+        // A new game that also names DirectDraw stays with the Pfanne's graphics.
+        #expect(GameGraphics(imported: [.d3d11], mentioned: [.directDraw]).builtin(for: .d3dMetal) == .d3dMetal)
+    }
+
+    @Test func wineGetsTheFolderForTheChosenProgramsOnly() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        for version in ["schnitzel-engine-26.3.0-11", "schnitzel-engine-26.3.0-12"] {
+            let files = Dictionary(uniqueKeysWithValues: ComponentStoreTests.sikarugirStyleEngine.map { ($0.key, $0.value) })
+            _ = try await store.install(.engine, version: version,
+                                        archive: try await scratch.archive(try scratch.tree(version, files), name: "\(version).tar.gz"), source: "test")
+        }
+        let build = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "lm"), store: store)
+        var pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "P", engine: "schnitzel-engine-26.3.0-12")
+        pfanne.settings.graphics.layer = .wineD3D
+        pfanne.settings.pins.legacyMetal = build.version
+        #expect(try WineRuntime.prepare(for: pfanne, store: store).legacyMetal == nil)
+        pfanne.settings.setGraphicsChoice(.legacyMetal, for: "StarCraft.exe")
+
+        // From -12 on it has variables of its own.
+        var env = try WineRuntime.prepare(for: pfanne, store: store).environment()
+        #expect(env["SCHNITZEL_DLLPATH_1"] == build.root.path && env["SCHNITZEL_DLLPATH_1_PROGRAMS"] == "starcraft.exe")
+        #expect(env["SCHNITZEL_WINE_GRAPHICS_DLLPATH"] == nil)
+        // Before, it borrows patch 0002's, which are free in a WineD3D Pfanne.
+        pfanne.settings.pins.engine = "schnitzel-engine-26.3.0-11"
+        env = try WineRuntime.prepare(for: pfanne, store: store).environment()
+        #expect(env["SCHNITZEL_DLLPATH_1"] == nil && env["SCHNITZEL_WINE_GRAPHICS_DLLPATH"] == build.root.path)
+        #expect(env["SCHNITZEL_WINE_GRAPHICS_PROGRAMS"] == "starcraft.exe" && pfanne.settings.legacyMetalReachesSteamGames)
+
+        // A version that's gone is an error, not a quiet change of graphics.
+        pfanne.settings.pins.legacyMetal = "legacymetal-gone"
+        #expect(throws: PfanneError.self) { try WineRuntime.prepare(for: pfanne, store: store) }
+    }
+
+    @Test func onOlderEnginesOnlyTheStartedGameCanTakeTheFolder() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        let engine = "schnitzel-engine-26.3.0-11"
+        _ = try await store.install(.engine, version: engine, archive: try await scratch.archive(
+            try scratch.tree("e", ComponentStoreTests.sikarugirStyleEngine), name: "e.tar.gz"), source: "test")
+        let d3d = try scratch.tree("d3d", ["lib/external/D3DMetal.framework/Versions/A/D3DMetal": "a",
+                                           "lib/wine/x86_64-windows/d3d11.dll": "apple"])
+        _ = try await store.importFolder(.d3dMetal, version: "m", from: d3d.appending(path: "lib"), sourceDescription: "test")
+        let build = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "lm"), store: store)
+        var pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "P", engine: engine)
+        pfanne.settings.graphics.layer = .d3dMetal
+        pfanne.settings.pins.d3dMetal = "m"
+        pfanne.settings.pins.legacyMetal = build.version
+        pfanne.settings.setGraphicsChoice(.legacyMetal, for: "starcraft.exe")
+        let runtime = try WineRuntime.prepare(for: pfanne, store: store)
+        try #require(!runtime.wineGraphicsEnvironment.isEmpty)
+        // The Rockstar launcher keeps Wine's own graphics DLLs.
+        #expect(runtime.environment()["SCHNITZEL_WINE_GRAPHICS_PROGRAMS"] == #"Rockstar Games\Launcher\Launcher.exe"#)
+        #expect(runtime.legacyMetalEnvironment(launched: "steam.exe").isEmpty && !pfanne.settings.legacyMetalReachesSteamGames)
+        #expect(runtime.legacyMetalEnvironment(launched: "StarCraft.exe")
+            == ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": build.root.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": "starcraft.exe"])
+    }
+
+    @Test func enginesFromTwelveOnReadTheirOwnVariables() {
+        for (engine, reads) in [("schnitzel-engine-26.3.0-11", false), ("schnitzel-engine-26.3.0-11-soundtest", false),
+                                ("schnitzel-engine-26.3.0-12", true), ("schnitzel-engine-26.4.0-1", true),
+                                ("sikarugir-engine-WS12WineSikarugir10.0_8", false)] {
+            #expect(WineRuntime.readsDLLPaths(engine: engine) == reads, "\(engine)")
+        }
+    }
+}

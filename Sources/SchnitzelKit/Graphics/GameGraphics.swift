@@ -10,7 +10,7 @@ import Foundation
 /// Which graphics interfaces a game uses, found by reading its files (Phase 6). Nothing is run.
 public struct GameGraphics: Equatable, Sendable {
     public enum API: String, CaseIterable, Sendable {
-        case d3d12, d3d11, d3d10, d3d9, openGL, vulkan
+        case d3d12, d3d11, d3d10, d3d9, directDraw, openGL, vulkan
 
         /// The DLL names that stand for it.
         var libraries: [String] {
@@ -19,6 +19,7 @@ public struct GameGraphics: Equatable, Sendable {
             case .d3d11: return ["d3d11.dll"]
             case .d3d10: return ["d3d10.dll", "d3d10_1.dll", "d3d10core.dll"]
             case .d3d9: return ["d3d9.dll"]
+            case .directDraw: return ["ddraw.dll"]
             case .openGL: return ["opengl32.dll"]
             case .vulkan: return ["vulkan-1.dll"]
             }
@@ -41,11 +42,11 @@ public struct GameGraphics: Equatable, Sendable {
     }
 
     /// What the game draws with where `provider` fills the builtin slot and it doesn't get DXVK.
-    /// D3DMetal and DXMT have no DirectX 9, and D3DMetal nothing for 32-bit programs; Wine's own
-    /// WineD3D does those.
+    /// D3DMetal and DXMT have no DirectX 9 or DirectDraw, and D3DMetal nothing for 32-bit programs;
+    /// Wine's own WineD3D does those.
     public func builtin(for provider: BuiltinProvider) -> BuiltinProvider {
-        let direct3D = imported.union(mentioned).intersection([.d3d9, .d3d10, .d3d11, .d3d12])
-        if direct3D == [.d3d9] { return .wineD3D }
+        let directX = imported.union(mentioned).intersection([.directDraw, .d3d9, .d3d10, .d3d11, .d3d12])
+        if !directX.isEmpty, directX.isSubset(of: [.directDraw, .d3d9]) { return .wineD3D }
         return provider == .d3dMetal && is32Bit ? .wineD3D : provider
     }
 
@@ -59,6 +60,13 @@ public struct GameGraphics: Equatable, Sendable {
     public var prefersDXVK: Bool {
         let found = imported.union(mentioned)
         return found.contains(.d3d10) && found.isDisjoint(with: [.d3d11, .d3d12])
+    }
+
+    /// Whether one of `dlls` (base names, such as LegacyMetal's "ddraw") is for a game like this.
+    /// Yes if the files show nothing at all: old games often hide what they use.
+    public func couldUse(_ dlls: [String]) -> Bool {
+        let found = imported.union(mentioned)
+        return found.isEmpty || found.contains { $0.libraries.contains { dlls.contains(String($0.dropLast(4))) } }
     }
 
     /// Reads `executable` and the DLLs next to it that it needs, directly or through each other.

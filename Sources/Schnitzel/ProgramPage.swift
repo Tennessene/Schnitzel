@@ -69,34 +69,45 @@ struct ProgramPage: View {
 
     /// Which graphics this program uses: automatic, or the user's choice for it alone.
     private func graphicsRow(_ file: String) -> some View {
-        let settings = pfanne.settings, choice = settings.dxvkChoice(for: file)
+        let settings = pfanne.settings, choice = settings.graphicsChoice(for: file)
         let inUse = model.graphics(of: program, in: pfanne)
         // Everything in such a Pfanne already draws with DXVK.
         let isAllDXVK = settings.graphics.layer == .dxvk
         let hasDXVK = settings.pins.dxvk != nil
         let kind = program.isSteamGame ? "game" : "program"
         let note: String? = if inUse == nil { "A component is missing. Open the \(SchnitzelInfo.pfanneSingular)'s settings." }
+            else if choice == .legacyMetal, settings.pins.legacyMetal == nil {
+                "LegacyMetal isn't chosen in this \(SchnitzelInfo.pfanneSingular). Pick a version under Versions."
+            }
+            else if choice == .legacyMetal, program.isSteamGame, !settings.legacyMetalReachesSteamGames {
+                "Steam starts this game, and LegacyMetal then needs a newer engine (26.3.0-12)."
+            }
+            else if choice == .legacyMetal { "For old games with DirectDraw. Early: if something looks wrong, go back to Auto." }
             else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
-            else if choice == true, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
+            else if choice == .dxvk, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
             else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10, so it gets DXVK." }
             else { nil }
         return SettingRow(title: "Graphics", note: note) {
             // With a choice made, the menu itself says it.
-            if let inUse, choice == nil || isAllDXVK || note != nil { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
-            if !isAllDXVK {
+            if let inUse, choice == nil || (isAllDXVK && choice != .legacyMetal) || (note != nil && choice != .legacyMetal) { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
+            let offersLegacyMetal = choice == .legacyMetal || model.offersLegacyMetal(for: program, in: pfanne)
+            if !isAllDXVK || offersLegacyMetal {
                 if choice != nil {
                     Button("Reset to Auto") { setChoice(nil, for: file) }.buttonStyle(.pill)
                 }
                 PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
-                      options: [(nil, "Auto"), (false, model.ownGraphics(of: program, in: pfanne) ?? "\(SchnitzelInfo.pfanneSingular)'s own")]
-                          + (hasDXVK || choice == true ? [(true, "DXVK")] : []))
+                      options: [(nil, "Auto")]
+                          + (isAllDXVK ? [] : [(.own, model.ownGraphics(of: program, in: pfanne) ?? "\(SchnitzelInfo.pfanneSingular)'s own")])
+                          + (!isAllDXVK && hasDXVK || choice == .dxvk ? [(.dxvk, "DXVK")] : [])
+                          + (isAllDXVK && choice == .own ? [(.own, "\(SchnitzelInfo.pfanneSingular)'s own")] : [])
+                          + (offersLegacyMetal ? [(.legacyMetal, "LegacyMetal")] : []))
                     .help("Auto uses DXVK for a \(kind) that needs DirectX 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
             }
         }
     }
 
-    private func setChoice(_ choice: Bool?, for file: String) {
-        model.update(pfanne) { $0.setDXVKChoice(choice, for: file) }
+    private func setChoice(_ choice: ProgramGraphics?, for file: String) {
+        model.setGraphicsChoice(choice, for: file, in: pfanne)
     }
 
     private var settingsSummary: String {

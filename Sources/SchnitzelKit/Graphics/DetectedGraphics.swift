@@ -75,23 +75,46 @@ public enum DetectedGraphics {
     }
 }
 
+/// The graphics chosen for one program, by hand or by a preset.
+public enum ProgramGraphics: String, Codable, Sendable {
+    /// The Pfanne's own, also where automatic would be DXVK.
+    case own
+    case dxvk
+    case legacyMetal
+}
+
 extension PfanneSettings {
-    /// The graphics chosen for one program by hand or by a preset: true for DXVK, false for the
-    /// Pfanne's own, nil for automatic. `program` is a file name.
-    public func dxvkChoice(for program: String) -> Bool? {
+    /// The choice for one program; nil is automatic. `program` is a file name.
+    public func graphicsChoice(for program: String) -> ProgramGraphics? {
         let key = ProgramSettings.key(for: program)
-        return programs.first { ProgramSettings.key(for: $0.key) == key }?.value.usesDXVK
+        guard let settings = programs.first(where: { ProgramSettings.key(for: $0.key) == key })?.value else { return nil }
+        if settings.usesLegacyMetal == true { return .legacyMetal }
+        return settings.usesDXVK.map { $0 ? .dxvk : .own }
     }
 
     /// Sets that choice; nil goes back to automatic.
-    public mutating func setDXVKChoice(_ choice: Bool?, for program: String) {
+    public mutating func setGraphicsChoice(_ choice: ProgramGraphics?, for program: String) {
         let key = ProgramSettings.key(for: program)
         let name = programs.keys.first { ProgramSettings.key(for: $0) == key } ?? key
         var settings = programs[name] ?? ProgramSettings()
-        settings.usesDXVK = choice
+        // With LegacyMetal the rest is Wine's own, not DXVK.
+        settings.usesDXVK = choice.map { $0 == .dxvk }
+        settings.usesLegacyMetal = choice == .legacyMetal ? true : nil
         programs[name] = settings == ProgramSettings() ? nil : settings
         // Without any entry, the registry would keep what the old choice wrote.
         if choice == nil, detectedDXVK[key] == nil { detectedDXVK[key] = false }
+    }
+
+    /// Whether the program draws with LegacyMetal: it was chosen, and the Pfanne has a version of it.
+    public func drawsWithLegacyMetal(_ program: String) -> Bool {
+        graphicsChoice(for: program) == .legacyMetal && pins.legacyMetal != nil
+    }
+
+    /// Whether LegacyMetal also works for games that Steam or another launcher starts: with engines
+    /// that have Wine patch 0009, or where nothing else needs patch 0002's one folder.
+    public var legacyMetalReachesSteamGames: Bool {
+        if let engine = pins.engine, WineRuntime.readsDLLPaths(engine: engine) { return true }
+        return (try? ResolvedGraphics.resolve(layer: graphics.layer, pins: pins))?.provider == .wineD3D
     }
 
     /// Whether the program draws with DXVK, chosen for it or for the whole Pfanne. Nil if the

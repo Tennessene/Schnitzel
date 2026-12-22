@@ -1,0 +1,74 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll: several DLL folders, each for its own programs.
+
+Patch 0002 gives the programs on one list one folder that is searched first for builtin DLLs, and
+Schnitzel fills it with Wine's own graphics DLLs. LegacyMetal (DirectDraw straight with Metal) is
+such a folder too, for other programs in the same Pfanne; DXMT for single games would be a third
+(SCHNITZEL_PLAN.md, "Later ideas").
+
+So any number of them can be set now: SCHNITZEL_DLLPATH_1 with SCHNITZEL_DLLPATH_1_PROGRAMS, then
+_2 and so on. The lists work as in patch 0002, whose variables stay.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -423,10 +423,8 @@
+     return path[path_len - entry_len - 1] == '\\' || path[path_len - entry_len - 1] == '/';
+ }
+ 
+-static void schnitzel_wine_graphics( const WCHAR *app_path )
++static void schnitzel_program_dll_path( const WCHAR *app_path, const char *dir, const char *programs )
+ {
+-    const char *dir = getenv( "SCHNITZEL_WINE_GRAPHICS_DLLPATH" );
+-    const char *programs = getenv( "SCHNITZEL_WINE_GRAPHICS_PROGRAMS" );
+     char *list, *entry, *next;
+ 
+     if (!app_path || !dir || !*dir || !programs || !*programs) return;
+@@ -435,11 +433,36 @@
+     {
+         if ((next = strchr( entry, ';' ))) *next++ = 0;
+         if (!schnitzel_program_matches( app_path, entry )) continue;
+-        TRACE( "%s uses Wine's own graphics DLLs from %s\n", debugstr_w(app_path), debugstr_a(dir) );
++        TRACE( "%s searches %s first\n", debugstr_w(app_path), debugstr_a(dir) );
+         prepend_dll_path( strdup( dir ) );
+         break;
+     }
+     free( list );
++}
++
++static void schnitzel_wine_graphics( const WCHAR *app_path )
++{
++    schnitzel_program_dll_path( app_path, getenv( "SCHNITZEL_WINE_GRAPHICS_DLLPATH" ),
++                                getenv( "SCHNITZEL_WINE_GRAPHICS_PROGRAMS" ));
++}
++
++/* Schnitzel: more such folders, each with its own programs: SCHNITZEL_DLLPATH_1 and
++ * SCHNITZEL_DLLPATH_1_PROGRAMS, then _2 and so on up to the first number that isn't set. A program
++ * can be on several lists; a folder with a higher number is searched before the lower ones, and all
++ * of them before SCHNITZEL_WINE_GRAPHICS_DLLPATH. */
++static void schnitzel_dll_paths( const WCHAR *app_path )
++{
++    char name[40];
++    const char *dir;
++    int i;
++
++    for (i = 1; i < 100; i++)
++    {
++        snprintf( name, sizeof(name), "SCHNITZEL_DLLPATH_%d", i );
++        if (!(dir = getenv( name ))) break;
++        snprintf( name, sizeof(name), "SCHNITZEL_DLLPATH_%d_PROGRAMS", i );
++        schnitzel_program_dll_path( app_path, dir, getenv( name ));
++    }
+ }
+ 
+ static void set_dll_path(void)
+@@ -2430,6 +2453,7 @@
+     *(ULONG_PTR *)&peb->CloudFileFlags = get_image_address();
+     set_load_order_app_name( main_wargv[0] );
+     schnitzel_wine_graphics( main_wargv[0] );  /* Schnitzel */
++    schnitzel_dll_paths( main_wargv[0] );      /* Schnitzel */
+     init_thread_stack( teb, 0, 0, 0 );
+     NtCreateKeyedEvent( &keyed_event, GENERIC_READ | GENERIC_WRITE, NULL, 0 );
+     load_ntdll();

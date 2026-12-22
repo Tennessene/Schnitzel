@@ -347,11 +347,14 @@ struct PfannePage: View {
         componentPicker(.d3dMetal, title: "D3DMetal", allowNone: true)
         componentPicker(.dxmt, title: "DXMT", allowNone: true)
         componentPicker(.dxvk, title: "DXVK", allowNone: true)
+        if !model.installed(.legacyMetal).isEmpty || pfanne.settings.pins.legacyMetal != nil {
+            componentPicker(.legacyMetal, title: "LegacyMetal", allowNone: true)
+        }
     }
 
     /// Pinned versions that aren't there any more.
     private var missingComponents: [String] {
-        [ComponentKind.engine, .libraries, .d3dMetal, .dxmt, .dxvk].compactMap { kind in
+        [ComponentKind.engine, .libraries, .d3dMetal, .dxmt, .dxvk, .legacyMetal].compactMap { kind in
             guard let version = pfanne.settings.pins.version(of: kind),
                   !model.installed(kind).contains(where: { $0.version == version }) else { return nil }
             return "\(kind.displayName) \(version)"

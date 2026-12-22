@@ -71,6 +71,9 @@ public enum RunLog {
             if ProgramDefaults.usesDXVK(program, settings.effectivePrograms, graphics: runtime.graphics) {
                 header += "Program setting: \(program) uses DXVK\n"
             }
+            if settings.effectivePrograms[program]?.usesLegacyMetal == true {
+                header += "Program setting: \(program) uses LegacyMetal \(runtime.legacyMetal?.version ?? "(no version chosen)")\n"
+            }
             if settings.effectivePrograms[program]?.avoidsDXVK == true, runtime.graphics.defaultSlot == .native {
                 header += "Program setting: \(program) doesn't use DXVK\n"
             }

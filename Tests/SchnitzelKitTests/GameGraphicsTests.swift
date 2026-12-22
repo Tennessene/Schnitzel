@@ -129,7 +129,7 @@ import Testing
         settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m")
         settings.detectedDXVK = found
         #expect(settings.drawsWithDXVK("nine.exe") == false)
-        settings.setDXVKChoice(true, for: "nine.exe")
+        settings.setGraphicsChoice(.dxvk, for: "nine.exe")
         #expect(settings.drawsWithDXVK("nine.exe") == true)
     }
 
@@ -152,24 +152,24 @@ import Testing
     @Test func aChoiceForOneProgramCanBeMadeAndTakenBack() {
         var settings = PfanneSettings(name: "P")
         settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m")
-        #expect(settings.dxvkChoice(for: "Game.exe") == nil)
+        #expect(settings.graphicsChoice(for: "Game.exe") == nil)
         #expect(settings.drawsWithDXVK("Game.exe") == false)
 
-        settings.setDXVKChoice(true, for: "Game.exe")
-        #expect(settings.dxvkChoice(for: "GAME.exe") == true)
+        settings.setGraphicsChoice(.dxvk, for: "Game.exe")
+        #expect(settings.graphicsChoice(for: "GAME.exe") == .dxvk)
         #expect(settings.drawsWithDXVK("Game.exe") == true)
 
         // Back to automatic: no entry of its own, but one that clears the registry.
-        settings.setDXVKChoice(nil, for: "game.EXE")
+        settings.setGraphicsChoice(nil, for: "game.EXE")
         #expect(settings.programs.isEmpty && settings.detectedDXVK == ["game.exe": false])
 
         // Other settings of the same program stay, also under a name spelled differently.
         settings.programs["Game.exe"] = ProgramSettings(commandLineAppend: "-x")
         settings.detectedDXVK["game.exe"] = true
-        settings.setDXVKChoice(false, for: "game.exe")
+        settings.setGraphicsChoice(.own, for: "game.exe")
         #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x", usesDXVK: false)])
         #expect(settings.drawsWithDXVK("game.exe") == false)
-        settings.setDXVKChoice(nil, for: "game.exe")
+        settings.setGraphicsChoice(nil, for: "game.exe")
         #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x")])
         #expect(settings.drawsWithDXVK("game.exe") == true)
 
@@ -189,7 +189,7 @@ import Testing
             settings.detectedDXVK = ["old.exe": true]
             #expect(settings.drawsWithDXVK("old.exe") == works, "\(engine)")
             // Chosen by hand it's used anyway.
-            settings.setDXVKChoice(true, for: "old.exe")
+            settings.setGraphicsChoice(.dxvk, for: "old.exe")
             #expect(settings.drawsWithDXVK("old.exe") == true)
         }
         #expect(!DetectedGraphics.isSupported(byEngine: nil))

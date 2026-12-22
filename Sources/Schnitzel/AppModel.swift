@@ -395,6 +395,15 @@ final class AppModel {
         }
     }
 
+    func importLegacyMetal(from folder: URL) async {
+        do {
+            _ = try await LegacyMetalImport.importLegacyMetal(from: folder, store: componentStore)
+            reload()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func usage(of component: InstalledComponent) -> [String] {
         pfanneStore.pfannen(using: component.kind, component.version)
     }
@@ -986,7 +995,28 @@ final class AppModel {
         guard let executable = program.executable else { return pfanne.graphicsInUse }
         var settings = pfanne.settings
         if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
+        if settings.drawsWithLegacyMetal(executable.lastPathComponent) { return ComponentKind.legacyMetal.displayName }
         return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
+    }
+
+    /// Whether LegacyMetal is worth offering for a program: a version is installed whose DLLs are
+    /// for the kind of DirectX the program uses.
+    func offersLegacyMetal(for program: InstalledProgram, in pfanne: Pfanne) -> Bool {
+        let installed = installed(.legacyMetal)
+        let component = installed.first { $0.version == pfanne.settings.pins.legacyMetal } ?? installed.first
+        guard let dlls = component?.manifest.dlls else { return false }
+        return program.executable.flatMap { gameGraphics[$0] }?.couldUse(dlls) ?? true
+    }
+
+    /// Sets a program's graphics. The first one that gets LegacyMetal also gives the Pfanne its
+    /// version, the newest.
+    func setGraphicsChoice(_ choice: ProgramGraphics?, for file: String, in pfanne: Pfanne) {
+        let newest = installed(.legacyMetal).first?.version
+        update(pfanne) { settings in
+            settings.setGraphicsChoice(choice, for: file)
+            // Not `changePins`: Roll Back should still go back to the last change of a version.
+            if choice == .legacyMetal, settings.pins.legacyMetal == nil { settings.pins.legacyMetal = newest }
+        }
     }
 
     /// What it draws with when it doesn't get DXVK for itself: a DirectX 9 game in a D3DMetal
