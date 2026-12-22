@@ -163,7 +163,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     public var skippedUpdate: ComponentPins?
     /// This Pfanne's own per-program settings, laid over `ProgramDefaults.builtIn`.
     public var programs: [String: ProgramSettings] = [:]
-    /// Games Schnitzel found to be for DirectX 9 or 10 only, which then use DXVK (see
+    /// Games Schnitzel found to be for DirectX 10, not 11 or 12, which then use DXVK (see
     /// `DetectedGraphics`). By file name; false for one that no longer is.
     public var detectedDXVK: [String: Bool] = [:]
     /// The user's changes to the list of installed programs (hidden, added by hand, …).

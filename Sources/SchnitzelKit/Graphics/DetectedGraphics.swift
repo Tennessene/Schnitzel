@@ -8,8 +8,8 @@
 import Foundation
 import os
 
-/// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 9
-/// or 10 only. The result goes into `PfanneSettings.detectedDXVK`.
+/// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 10
+/// without 11 or 12 (`GameGraphics.prefersDXVK`). The result goes into `PfanneSettings.detectedDXVK`.
 public enum DetectedGraphics {
     /// Whether DXVK draws DirectX 9 textures right with this engine. Up to 26.3.0-10, MoltenVK
     /// translated most such shaders wrong, and what they draw was missing (TrackMania had no

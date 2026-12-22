@@ -50,12 +50,15 @@ public struct GameGraphics: Equatable, Sendable {
     }
 
     /// Whether DXVK suits the game better than the Pfanne's own graphics: only for games that show
-    /// DirectX 9 or 10 and no sign of 11 or 12. The import table alone isn't enough: GTA V draws
-    /// with DirectX 11, but imports only `d3d9.dll` and names `d3d11.dll` as text. When in doubt,
-    /// false: the game then runs as it does without detection.
+    /// DirectX 10, which D3DMetal mostly lacks, and no sign of 11 or 12. The import table alone
+    /// isn't enough: GTA V draws with DirectX 11, but imports only `d3d9.dll` and names `d3d11.dll`
+    /// as text. When in doubt, false: the game then runs as it does without detection.
+    ///
+    /// Games for DirectX 9 alone stay on WineD3D: with DXVK, TrackMania Nations Forever froze and
+    /// hung the graphics chip (December 21, 2026). DXVK can still be chosen for them by hand.
     public var prefersDXVK: Bool {
         let found = imported.union(mentioned)
-        return !found.isDisjoint(with: [.d3d9, .d3d10]) && found.isDisjoint(with: [.d3d11, .d3d12])
+        return found.contains(.d3d10) && found.isDisjoint(with: [.d3d11, .d3d12])
     }
 
     /// Reads `executable` and the DLLs next to it that it needs, directly or through each other.

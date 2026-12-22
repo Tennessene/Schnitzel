@@ -78,7 +78,7 @@ struct ProgramPage: View {
         let note: String? = if inUse == nil { "A component is missing. Open the \(SchnitzelInfo.pfanneSingular)'s settings." }
             else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
             else if choice == true, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
-            else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 9 or 10, so it gets DXVK." }
+            else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10, so it gets DXVK." }
             else { nil }
         return SettingRow(title: "Graphics", note: note) {
             // With a choice made, the menu itself says it.
@@ -90,7 +90,7 @@ struct ProgramPage: View {
                 PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
                       options: [(nil, "Auto"), (false, model.ownGraphics(of: program, in: pfanne) ?? "\(SchnitzelInfo.pfanneSingular)'s own")]
                           + (hasDXVK || choice == true ? [(true, "DXVK")] : []))
-                    .help("Auto uses DXVK for a \(kind) that only knows DirectX 9 or 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
+                    .help("Auto uses DXVK for a \(kind) that needs DirectX 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
             }
         }
     }
