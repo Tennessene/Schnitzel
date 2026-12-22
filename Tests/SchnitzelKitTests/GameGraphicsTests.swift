@@ -172,4 +172,16 @@ import Testing
         }
         #expect(!DetectedGraphics.isSupported(byEngine: nil))
     }
+
+    /// D3DMetal has no DirectX 9 and nothing for 32-bit programs, whatever the setting says.
+    @Test func saysWhatAGameReallyDrawsWith() throws {
+        let nine = GameGraphics(imported: [.d3d9]), eleven = GameGraphics(imported: [.d3d9], mentioned: [.d3d11])
+        #expect(nine.builtin(for: .d3dMetal) == .wineD3D && nine.builtin(for: .dxmt) == .wineD3D)
+        #expect(eleven.builtin(for: .d3dMetal) == .d3dMetal && eleven.builtin(for: .dxmt) == .dxmt)
+        #expect(GameGraphics(imported: [.d3d11], is32Bit: true).builtin(for: .d3dMetal) == .wineD3D)
+        #expect(GameGraphics(imported: [.d3d11], is32Bit: true).builtin(for: .dxmt) == .dxmt)
+        #expect(GameGraphics().builtin(for: .d3dMetal) == .d3dMetal)
+        #expect(try detect(["game.exe": PEBuilder.make(pe32Plus: false, importTable: (0, 0))]).is32Bit)
+        #expect(try !detect(["game.exe": program()]).is32Bit)
+    }
 }

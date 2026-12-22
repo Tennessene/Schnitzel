@@ -48,6 +48,8 @@ final class AppModel {
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
     /// Which of them should use DXVK by themselves, as the next start will find it.
     private var detectedDXVK: [Pfanne.ID: [String: Bool]] = [:]
+    /// What the files of each game say about its graphics.
+    private var gameGraphics: [URL: GameGraphics] = [:]
     /// What runs in each Pfanne, from the process list.
     private(set) var activity: [Pfanne.ID: PfanneActivity] = [:]
     /// Programs that were launched and haven't shown a window yet.
@@ -844,17 +846,20 @@ final class AppModel {
     /// Looks for installed programs in every Pfanne.
     func refreshPrograms() async {
         let pfannen = pfannen
-        let found = await Task.detached(priority: .userInitiated) {
-            Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
+        let (found, graphics) = await Task.detached(priority: .userInitiated) {
+            let found = Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
                 let programs = ProgramScanner.programs(in: pfanne)
                 return (pfanne.id, (programs, DetectedGraphics.dxvkPrograms(among: programs, known: pfanne.settings.detectedDXVK)))
             })
+            let files = Set(found.values.flatMap(\.0).filter { !$0.isLauncher }.compactMap(\.executable))
+            return (found, files.reduce(into: [URL: GameGraphics]()) { $0[$1] = DetectedGraphics.graphics(of: $1) })
         }.value
         // Settings may have changed meanwhile; their own refresh follows.
         guard pfannen == self.pfannen else { return }
         let programs = found.mapValues(\.0), detected = found.mapValues(\.1)
         if programs != self.programs { self.programs = programs }
         if detected != detectedDXVK { detectedDXVK = detected }
+        if graphics != gameGraphics { gameGraphics = graphics }
         if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
             selection = .pfanne(reference.pfanne)
         }
@@ -874,7 +879,16 @@ final class AppModel {
         guard let executable = program.executable else { return pfanne.graphicsInUse }
         var settings = pfanne.settings
         if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
-        return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : pfanne.graphicsInUse
+        return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
+    }
+
+    /// What it draws with when it doesn't get DXVK for itself: a DirectX 9 game in a D3DMetal
+    /// Pfanne really uses WineD3D.
+    func ownGraphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
+        guard let resolved = try? ResolvedGraphics.resolve(layer: pfanne.settings.graphics.layer, pins: pfanne.settings.pins),
+              resolved.defaultSlot == .builtin, let game = program.executable.flatMap({ gameGraphics[$0] })
+        else { return pfanne.graphicsInUse }
+        return game.builtin(for: resolved.provider).pretty()
     }
 
     func setLauncher(_ isLauncher: Bool, _ program: InstalledProgram, in pfanne: Pfanne) {

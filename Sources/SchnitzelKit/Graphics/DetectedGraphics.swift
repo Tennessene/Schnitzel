@@ -42,7 +42,7 @@ public enum DetectedGraphics {
         }
         for (name, programs) in byName {
             // Two games can have the same file name; then both have to suit DXVK.
-            let answers = programs.map { program in program.isLauncher ? false : prefersDXVK(program.executable!) }
+            let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!)?.prefersDXVK }
             // A file that can't be read (a drive that isn't connected) says nothing.
             if answers.contains(nil) { continue }
             if answers.allSatisfy({ $0 == true }) {
@@ -59,16 +59,17 @@ public enum DetectedGraphics {
     }
 
     /// Reading a big game takes a moment, and this happens at every start.
-    private static let cache = OSAllocatedUnfairLock<[Stamp: Bool]>(initialState: [:])
+    private static let cache = OSAllocatedUnfairLock<[Stamp: GameGraphics]>(initialState: [:])
 
-    private static func prefersDXVK(_ executable: URL) -> Bool? {
+    /// What the program's files say, remembered until they change. Nil if they can't be read.
+    public static func graphics(of executable: URL) -> GameGraphics? {
         // A fresh URL: this one may remember the file's old size and date.
         let file = URL(filePath: executable.path)
         guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
               let size = values.fileSize, let modified = values.contentModificationDate else { return nil }
         let stamp = Stamp(path: file.path, size: size, modified: modified)
         if let known = cache.withLock({ $0[stamp] }) { return known }
-        let answer = GameGraphics.detect(executable: file).prefersDXVK
+        let answer = GameGraphics.detect(executable: file)
         cache.withLock { $0[stamp] = answer }
         return answer
     }

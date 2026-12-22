@@ -31,9 +31,22 @@ public struct GameGraphics: Equatable, Sendable {
     /// several versions do. Weaker than `imported`.
     public var mentioned: Set<API> = []
 
-    public init(imported: Set<API> = [], mentioned: Set<API> = []) {
+    /// The game itself is a 32-bit program.
+    public var is32Bit = false
+
+    public init(imported: Set<API> = [], mentioned: Set<API> = [], is32Bit: Bool = false) {
         self.imported = imported
         self.mentioned = mentioned
+        self.is32Bit = is32Bit
+    }
+
+    /// What the game draws with where `provider` fills the builtin slot and it doesn't get DXVK.
+    /// D3DMetal and DXMT have no DirectX 9, and D3DMetal nothing for 32-bit programs; Wine's own
+    /// WineD3D does those.
+    public func builtin(for provider: BuiltinProvider) -> BuiltinProvider {
+        let direct3D = imported.union(mentioned).intersection([.d3d9, .d3d10, .d3d11, .d3d12])
+        if direct3D == [.d3d9] { return .wineD3D }
+        return provider == .d3dMetal && is32Bit ? .wineD3D : provider
     }
 
     /// Whether DXVK suits the game better than the Pfanne's own graphics: only for games that show
@@ -54,7 +67,7 @@ public struct GameGraphics: Equatable, Sendable {
         where file.pathExtension.lowercased() == "dll" {
             siblings[file.lastPathComponent.lowercased()] = file
         }
-        var result = GameGraphics()
+        var result = GameGraphics(is32Bit: (try? PEFile(url: executable))?.architecture == .x32)
         var waiting = [executable], seen: Set<URL> = [executable]
         while !waiting.isEmpty, seen.count <= 128 {
             let file = waiting.removeFirst()

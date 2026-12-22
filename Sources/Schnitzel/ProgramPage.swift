@@ -88,7 +88,7 @@ struct ProgramPage: View {
                     Button("Reset to Auto") { setChoice(nil, for: file) }.buttonStyle(.pill)
                 }
                 PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
-                      options: [(nil, "Auto"), (false, pfanne.graphicsInUse ?? "\(SchnitzelInfo.pfanneSingular)'s own")]
+                      options: [(nil, "Auto"), (false, model.ownGraphics(of: program, in: pfanne) ?? "\(SchnitzelInfo.pfanneSingular)'s own")]
                           + (hasDXVK || choice == true ? [(true, "DXVK")] : []))
                     .help("Auto uses DXVK for a \(kind) that only knows DirectX 9 or 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
             }
