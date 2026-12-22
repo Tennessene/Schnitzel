@@ -120,8 +120,13 @@ func run(_ arguments: [String]) async throws -> Int32 {
             }
             rest.removeFirst(2)
         }
-        let pfanne = try pfanne(named: rest[0])
-        // The same two steps as the app's Run: apply changed settings, then start the program.
+        var pfanne = try pfanne(named: rest[0])
+        // The same steps as the app's Run: look for games that need DXVK, apply changed
+        // settings, then start the program.
+        if let detected = DetectedGraphics.refreshed(for: pfanne) {
+            pfanne.settings.detectedDXVK = detected
+            try pfanne.save()
+        }
         let runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
         let file = URL(filePath: rest[1])
         let run = try await Wine.runProgram(

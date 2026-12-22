@@ -579,6 +579,11 @@ final class AppModel {
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
+            // Older games get DXVK by themselves.
+            if let detected = await Task.detached(operation: { DetectedGraphics.refreshed(for: pfanne) }).value {
+                update(pfanne) { $0.detectedDXVK = detected }
+            }
+            let pfanne = self.pfanne(pfanne.id) ?? pfanne
             try await makeRoomForChanges(in: pfanne)
             busy[pfanne.id] = "Applying settings…"
             // Throws `needsRepair` if the prefix is missing or incomplete.

@@ -86,4 +86,43 @@ import Testing
         for length in stride(from: 0, to: whole.count, by: 7) { _ = try detect(["game.exe": whole.prefix(length)]) }
         #expect(!GameGraphics().prefersDXVK)
     }
+
+    @Test func picksDXVKOnlyForOlderGames() throws {
+        let old = program(imports: ["d3d9.dll"]), new = program(imports: ["d3d11.dll"])
+        let first = try folder(["Old.exe": old, "new.exe": new, "launcher.exe": old]), second = try folder(["old.exe": new])
+        defer { for folder in [first, second] { try? FileManager.default.removeItem(at: folder) } }
+        func installed(_ folder: URL, _ name: String, isLauncher: Bool = false) -> InstalledProgram {
+            InstalledProgram(id: folder.path + name, name: name, launch: .file(folder.appending(path: name)),
+                             executable: folder.appending(path: name), isLauncher: isLauncher)
+        }
+        let programs = [installed(first, "Old.exe"), installed(first, "new.exe"), installed(first, "launcher.exe", isLauncher: true)]
+        #expect(DetectedGraphics.dxvkPrograms(among: programs, known: [:]) == ["old.exe": true])
+
+        // One that no longer suits says so; one that's gone or can't be read keeps its answer.
+        let known = ["new.exe": true, "launcher.exe": true, "gone.exe": true, "away.exe": true]
+        #expect(DetectedGraphics.dxvkPrograms(among: programs + [installed(first, "away.exe")], known: known)
+            == ["old.exe": true, "new.exe": false, "launcher.exe": false, "gone.exe": true, "away.exe": true])
+
+        // Wine's settings go by file name, so games that share one have to agree.
+        #expect(DetectedGraphics.dxvkPrograms(among: programs + [installed(second, "old.exe")], known: [:]) == [:])
+
+        // An update that brings DirectX 11 counts, although the file was read before.
+        try program(imports: ["d3d9.dll", "d3d11.dll"]).write(to: first.appending(path: "Old.exe"))
+        #expect(DetectedGraphics.dxvkPrograms(among: programs, known: ["old.exe": true]) == ["old.exe": false])
+    }
+
+    @Test func theUsersChoiceWinsOverTheDetection() throws {
+        var settings = PfanneSettings(name: "P")
+        settings.detectedDXVK = ["old.exe": true, "mine.exe": true, "steamwebhelper.exe": true, "was.exe": false]
+        settings.programs["Mine.exe"] = ProgramSettings(usesDXVK: false)
+        #expect(settings.effectivePrograms["old.exe"]?.usesDXVK == true)
+        #expect(settings.effectivePrograms["mine.exe"]?.usesDXVK == false)
+        #expect(settings.effectivePrograms["was.exe"]?.usesDXVK == false)
+        #expect(settings.effectivePrograms["steamwebhelper.exe"]?.avoidsDXVK == true)
+        settings.graphics.layer = .wineD3D
+        #expect(settings.effectivePrograms["old.exe"]?.usesDXVK == false)
+
+        let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
+        #expect(copy == settings)
+    }
 }

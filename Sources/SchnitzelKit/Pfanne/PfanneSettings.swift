@@ -161,6 +161,9 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     public var previousPins: ComponentPins?
     /// This Pfanne's own per-program settings, laid over `ProgramDefaults.builtIn`.
     public var programs: [String: ProgramSettings] = [:]
+    /// Games Schnitzel found to be for DirectX 9 or 10 only, which then use DXVK (see
+    /// `DetectedGraphics`). By file name; false for one that no longer is.
+    public var detectedDXVK: [String: Bool] = [:]
     /// The user's changes to the list of installed programs (hidden, added by hand, …).
     public var programList = ProgramListSettings()
     /// The preset this Pfanne was made from (its `id`), so its page can show the preset's
@@ -171,9 +174,16 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// The preset's steps and notes are hidden from the page; More > Show Preset Steps brings them back.
     public var presetHidden = false
 
-    /// The per-program settings in effect: built-in defaults plus this Pfanne's own.
+    /// The per-program settings in effect: built-in defaults, what was detected, and on top
+    /// this Pfanne's own (from the user or a preset).
     public var effectivePrograms: [String: ProgramSettings] {
-        ProgramDefaults.effective(programs)
+        var result = ProgramDefaults.effective(programs)
+        for (program, detected) in detectedDXVK {
+            // Someone who chose WineD3D for the Pfanne means it.
+            let found = ProgramSettings(usesDXVK: detected && graphics.layer != .wineD3D)
+            result[program] = result[program]?.filled(from: found) ?? found
+        }
+        return result
     }
 
     public init(name: String) {
@@ -193,6 +203,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.pins = try container.decodeIfPresent(ComponentPins.self, forKey: .pins) ?? ComponentPins()
         self.previousPins = try container.decodeIfPresent(ComponentPins.self, forKey: .previousPins)
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
+        self.detectedDXVK = try container.decodeIfPresent([String: Bool].self, forKey: .detectedDXVK) ?? [:]
         self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
         self.preset = try container.decodeIfPresent(String.self, forKey: .preset)
         self.presetCollapsed = try container.decodeIfPresent(Bool.self, forKey: .presetCollapsed) ?? false
