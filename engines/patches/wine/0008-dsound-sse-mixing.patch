@@ -1,0 +1,63 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+dsound: mix sound with SSE in 32-bit programs too.
+
+GCC computes floating point in x87 for i686 unless told otherwise, and Rosetta calculates x87 in
+software. Wine's DirectSound mixer runs every buffer whose rate differs from the output's through
+a long filter, so in 32-bit programs it could need more than a whole processor core: TrackMania
+Nations Forever lagged and its sound crackled (December 21, 2026, in SCHNITZEL_PLAN.md). The 64-bit
+mixer always used SSE.
+
+The three files that calculate (mixer, sample conversion, 3D sound) are now compiled for SSE2 on
+i386. Every Mac that runs the engine has it. Wine already compiles i386 code for a stack aligned to
+4 bytes, as Windows programs have it, so GCC aligns it where SSE needs more.
+
+Measured by engines/test-programs/schnitzel-dsound-mix.c.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/dsound/dsound_convert.c
++++ b/dlls/dsound/dsound_convert.c
+@@ -34,6 +34,12 @@
+  * Sound is LITTLE endian
+  */
+ 
++
++/* Schnitzel: compute in SSE on i386 too. GCC uses x87 there by default, which Rosetta calculates in
++ * software: mixing 16 resampled buffers took more than a whole processor core. */
++#if defined(__i386__) && defined(__GNUC__) && !defined(__clang__)
++#pragma GCC target("sse2,fpmath=sse")
++#endif
+ 
+ #include <stdarg.h>
+ #include <math.h>
+--- a/dlls/dsound/mixer.c
++++ b/dlls/dsound/mixer.c
+@@ -21,6 +21,12 @@
+  * License along with this library; if not, write to the Free Software
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
++
++/* Schnitzel: compute in SSE on i386 too. GCC uses x87 there by default, which Rosetta calculates in
++ * software: mixing 16 resampled buffers took more than a whole processor core. */
++#if defined(__i386__) && defined(__GNUC__) && !defined(__clang__)
++#pragma GCC target("sse2,fpmath=sse")
++#endif
+ 
+ #include <assert.h>
+ #include <stdarg.h>
+--- a/dlls/dsound/sound3d.c
++++ b/dlls/dsound/sound3d.c
+@@ -36,6 +36,12 @@
+  *      Proper volume calculation, and setting volume in HEL primary buffer
+  *      Optimize WINMM and negotiate fragment size, decrease DS_HEL_MARGIN
+  */
++
++/* Schnitzel: compute in SSE on i386 too. GCC uses x87 there by default, which Rosetta calculates in
++ * software: mixing 16 resampled buffers took more than a whole processor core. */
++#if defined(__i386__) && defined(__GNUC__) && !defined(__clang__)
++#pragma GCC target("sse2,fpmath=sse")
++#endif
+ 
+ #include <stdarg.h>
+ #include <math.h>	/* Insomnia - pow() function */
