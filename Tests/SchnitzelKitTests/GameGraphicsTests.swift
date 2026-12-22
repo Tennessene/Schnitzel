@@ -125,4 +125,35 @@ import Testing
         let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
         #expect(copy == settings)
     }
+
+    @Test func aChoiceForOneProgramCanBeMadeAndTakenBack() {
+        var settings = PfanneSettings(name: "P")
+        settings.pins = ComponentPins(dxvk: "x", d3dMetal: "m")
+        #expect(settings.dxvkChoice(for: "Game.exe") == nil)
+        #expect(settings.drawsWithDXVK("Game.exe") == false)
+
+        settings.setDXVKChoice(true, for: "Game.exe")
+        #expect(settings.dxvkChoice(for: "GAME.exe") == true)
+        #expect(settings.drawsWithDXVK("Game.exe") == true)
+
+        // Back to automatic: no entry of its own, but one that clears the registry.
+        settings.setDXVKChoice(nil, for: "game.EXE")
+        #expect(settings.programs.isEmpty && settings.detectedDXVK == ["game.exe": false])
+
+        // Other settings of the same program stay, also under a name spelled differently.
+        settings.programs["Game.exe"] = ProgramSettings(commandLineAppend: "-x")
+        settings.detectedDXVK["game.exe"] = true
+        settings.setDXVKChoice(false, for: "game.exe")
+        #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x", usesDXVK: false)])
+        #expect(settings.drawsWithDXVK("game.exe") == false)
+        settings.setDXVKChoice(nil, for: "game.exe")
+        #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x")])
+        #expect(settings.drawsWithDXVK("game.exe") == true)
+
+        settings.graphics.layer = .dxvk
+        #expect(settings.drawsWithDXVK("other.exe") == true)
+        #expect(settings.drawsWithDXVK("steamwebhelper.exe") == false)
+        settings.pins.dxvk = nil
+        #expect(settings.drawsWithDXVK("other.exe") == nil)
+    }
 }

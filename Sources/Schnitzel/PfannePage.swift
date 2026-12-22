@@ -463,7 +463,7 @@ private struct ProgramRow: View {
 
     /// ", D3DMetal": what it draws with.
     private var graphics: String {
-        pfanne.graphicsInUse.map { ", \($0)" } ?? ""
+        model.graphics(of: program, in: pfanne).map { ", \($0)" } ?? ""
     }
 
     @ViewBuilder

@@ -46,6 +46,8 @@ final class AppModel {
 
     /// The programs found in each Pfanne, hidden ones included.
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
+    /// Which of them should use DXVK by themselves, as the next start will find it.
+    private var detectedDXVK: [Pfanne.ID: [String: Bool]] = [:]
     /// What runs in each Pfanne, from the process list.
     private(set) var activity: [Pfanne.ID: PfanneActivity] = [:]
     /// Programs that were launched and haven't shown a window yet.
@@ -843,11 +845,16 @@ final class AppModel {
     func refreshPrograms() async {
         let pfannen = pfannen
         let found = await Task.detached(priority: .userInitiated) {
-            Dictionary(uniqueKeysWithValues: pfannen.map { ($0.id, ProgramScanner.programs(in: $0)) })
+            Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
+                let programs = ProgramScanner.programs(in: pfanne)
+                return (pfanne.id, (programs, DetectedGraphics.dxvkPrograms(among: programs, known: pfanne.settings.detectedDXVK)))
+            })
         }.value
         // Settings may have changed meanwhile; their own refresh follows.
         guard pfannen == self.pfannen else { return }
-        if found != programs { programs = found }
+        let programs = found.mapValues(\.0), detected = found.mapValues(\.1)
+        if programs != self.programs { self.programs = programs }
+        if detected != detectedDXVK { detectedDXVK = detected }
         if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
             selection = .pfanne(reference.pfanne)
         }
@@ -860,6 +867,14 @@ final class AppModel {
         // At once, not only after the next look through the Pfanne's files.
         if let index = programs[pfanne.id]?.firstIndex(where: { $0.id == program.id }) { programs[pfanne.id]?[index].isHidden = hidden }
         if hidden, selection == .program(ProgramReference(pfanne: pfanne.id, program: program.id)) { selection = .pfanne(pfanne.id) }
+    }
+
+    /// What a program draws with the next time it starts, or nil if a component is missing.
+    func graphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
+        guard let executable = program.executable else { return pfanne.graphicsInUse }
+        var settings = pfanne.settings
+        if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
+        return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : pfanne.graphicsInUse
     }
 
     func setLauncher(_ isLauncher: Bool, _ program: InstalledProgram, in pfanne: Pfanne) {

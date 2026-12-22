@@ -20,7 +20,6 @@ import SchnitzelKit
 import SwiftUI
 
 /// A program's own page: a banner with Launch, then what applies to it.
-/// Per-game graphics (Phase 6) and a preset's notes (Phase 5) get a "This game" section here.
 struct ProgramPage: View {
     @Environment(AppModel.self) private var model
     let program: InstalledProgram
@@ -33,6 +32,11 @@ struct ProgramPage: View {
             VStack(alignment: .leading, spacing: 22) {
                 ProgramBanner(program: program, pfanne: pfanne, canLaunch: state == .ready && busy == nil, busy: busy)
                     .contextMenu { ProgramContextMenu(program: program, pfanne: pfanne) }
+                if !program.isLauncher, let executable = program.executable {
+                    PageSection(title: program.isSteamGame ? "This game" : "This program") {
+                        graphicsRow(executable.lastPathComponent)
+                    }
+                }
                 PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
                     SettingRow(title: settingsSummary) {
                         Button("\(SchnitzelInfo.pfanneSingular) Settings") { model.selection = .pfanne(pfanne.id) }.buttonStyle(.pill)
@@ -61,6 +65,38 @@ struct ProgramPage: View {
         .scrollBounceBehavior(.basedOnSize)
         // This page has no title bar; the strip above the banner stands in for it.
         .overlay(alignment: .top) { WindowDragArea().frame(height: 24) }
+    }
+
+    /// Which graphics this program uses: automatic, or the user's choice for it alone.
+    private func graphicsRow(_ file: String) -> some View {
+        let settings = pfanne.settings, choice = settings.dxvkChoice(for: file)
+        let inUse = model.graphics(of: program, in: pfanne)
+        // Everything in such a Pfanne already draws with DXVK.
+        let isAllDXVK = settings.graphics.layer == .dxvk
+        let hasDXVK = settings.pins.dxvk != nil
+        let kind = program.isSteamGame ? "game" : "program"
+        let note: String? = if inUse == nil { "A component is missing. Open the \(SchnitzelInfo.pfanneSingular)'s settings." }
+            else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
+            else if choice == true, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
+            else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 9 or 10, so it gets DXVK." }
+            else { nil }
+        return SettingRow(title: "Graphics", note: note) {
+            // With a choice made, the menu itself says it.
+            if let inUse, choice == nil || isAllDXVK || note != nil { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
+            if !isAllDXVK {
+                if choice != nil {
+                    Button("Reset to Auto") { setChoice(nil, for: file) }.buttonStyle(.pill)
+                }
+                PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
+                      options: [(nil, "Auto"), (false, pfanne.graphicsInUse ?? "\(SchnitzelInfo.pfanneSingular)'s own")]
+                          + (hasDXVK || choice == true ? [(true, "DXVK")] : []))
+                    .help("Auto uses DXVK for a \(kind) that only knows DirectX 9 or 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
+            }
+        }
+    }
+
+    private func setChoice(_ choice: Bool?, for file: String) {
+        model.update(pfanne) { $0.setDXVKChoice(choice, for: file) }
     }
 
     private var settingsSummary: String {
