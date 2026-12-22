@@ -127,7 +127,7 @@ public struct WineRuntime: Sendable {
     var wineGraphicsEnvironment: [String: String] {
         guard graphics.provider != .wineD3D else { return [:] }
         let folder = engineRoot.appending(path: ComponentStore.wineGraphicsFolder)
-        let programs = ProgramDefaults.wineGraphicsList(pfanne.settings.effectivePrograms)
+        let programs = ProgramDefaults.wineGraphicsList(pfanne.settings.effectivePrograms, graphics: graphics)
         guard !programs.isEmpty, ComponentInspector.isDirectory(folder) else { return [:] }
         return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
     }
@@ -162,6 +162,7 @@ public struct WineRuntime: Sendable {
                 .map { name in
                     let program = settings.effectivePrograms[name]
                     return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
+                        + (program?.usesDXVK.map { ":usesDXVK=\($0)" } ?? "")
                 }.joined(separator: ",")
         ]
         return parts.joined(separator: ";")

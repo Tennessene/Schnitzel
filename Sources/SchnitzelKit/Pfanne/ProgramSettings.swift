@@ -41,15 +41,22 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// own d3d DLLs (WineD3D). By file name only (`pathEnding` doesn't apply), through
     /// the registry, so it works with every engine.
     public var avoidsDXVK: Bool?
+    /// Run the program with DXVK (DirectX 9, 10 and 11) in a Pfanne whose graphics setting is
+    /// something else, for example an older game next to ones that need D3DMetal. It then also
+    /// gets Wine's own d3d DLLs for the rest, because DXVK draws through Wine's `dxgi`. By file
+    /// name only (`pathEnding` doesn't apply); `avoidsDXVK` wins. `false` takes it back: a
+    /// missing entry leaves what the registry already has. Needs an engine with Wine patch 0002.
+    public var usesDXVK: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                avoidsDXVK: Bool? = nil, reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
         self.avoidsDXVK = avoidsDXVK
+        self.usesDXVK = usesDXVK
         self.reason = reason
     }
 
@@ -59,6 +66,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         usesWineGraphics: usesWineGraphics ?? other?.usesWineGraphics,
                         pathEnding: pathEnding ?? other?.pathEnding,
                         avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
+                        usesDXVK: usesDXVK ?? other?.usesDXVK,
                         reason: reason ?? other?.reason)
     }
 
@@ -105,14 +113,30 @@ public enum ProgramDefaults {
     ]
 
     /// The programs that use Wine's own graphics DLLs, as patch 0002 reads them from
-    /// `SCHNITZEL_WINE_GRAPHICS_PROGRAMS` (`;`-separated path endings or file names).
-    public static func wineGraphicsList(_ programs: [String: ProgramSettings]) -> String {
+    /// `SCHNITZEL_WINE_GRAPHICS_PROGRAMS` (`;`-separated path endings or file names). Those that
+    /// get DXVK for themselves are among them.
+    public static func wineGraphicsList(_ programs: [String: ProgramSettings], graphics: ResolvedGraphics) -> String {
         programs.keys.sorted().compactMap { key -> String? in
-            guard let settings = programs[key], settings.usesWineGraphics == true else { return nil }
+            guard let settings = programs[key] else { return nil }
+            if usesDXVK(key, programs, graphics: graphics) { return key }
+            guard settings.usesWineGraphics == true else { return nil }
             let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
             let entry = ending.isEmpty ? key : ending
-            return entry.contains(";") || !entry.allSatisfy(\.isASCII) ? nil : entry
+            return isListable(entry) ? entry : nil
         }.joined(separator: ";")
+    }
+
+    /// Whether `program` gets DXVK for itself, in a Pfanne that doesn't use it for everything.
+    /// Never for a name patch 0002 can't match: DXVK would meet D3DMetal's `dxgi`.
+    public static func usesDXVK(_ program: String, _ programs: [String: ProgramSettings],
+                                graphics: ResolvedGraphics) -> Bool {
+        guard let settings = programs[program] else { return false }
+        return settings.usesDXVK == true && settings.avoidsDXVK != true && isListable(program)
+            && graphics.installsDXVK && graphics.defaultSlot == .builtin
+    }
+
+    private static func isListable(_ entry: String) -> Bool {
+        !entry.contains(";") && entry.allSatisfy(\.isASCII)
     }
 
     /// The built-in settings with a Pfanne's own entries laid over them (the Pfanne's win;

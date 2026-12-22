@@ -200,6 +200,38 @@ import Testing
         #expect(plan.value(key, "CommandLineAppend") == .string("--no-sandbox --in-process-gpu --disable-gpu"))
     }
 
+    @Test func aProgramCanUseDXVKInAD3DMetalPfanne() {
+        var settings = PfanneSettings(name: "P")
+        settings.programs[#"C:\Games\Old.exe"#] = ProgramSettings(usesDXVK: true)
+        settings.programs["both.exe"] = ProgramSettings(avoidsDXVK: true, usesDXVK: true)
+        settings.programs["möwe.exe"] = ProgramSettings(usesDXVK: true)
+        settings.programs["back.exe"] = ProgramSettings(usesDXVK: false)
+        let programs = settings.effectivePrograms
+        func plan(_ graphics: ResolvedGraphics) -> (String, String) -> RegistryValue? {
+            let plan = PfanneRegistry.plan(graphics: graphics, dxvkDLLs: dxvkDLLs, highResolutionMode: false, programs: programs)
+            return { plan.value(PfanneRegistry.appDefaultsKey + "\\" + $0 + #"\DllOverrides"#, $1) }
+        }
+
+        let metal = ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: true)
+        let value = plan(metal)
+        #expect(value("old.exe", "d3d9") == .string("native,builtin"))
+        #expect(value("old.exe", "d3d11") == .string("native,builtin"))
+        // DXVK draws through Wine's own dxgi, which patch 0002 gives this program.
+        #expect(value("old.exe", "dxgi") == .delete)
+        #expect(value("old.exe", "d3d12") == .delete)
+        for other in ["both.exe", "möwe.exe", "back.exe"] { #expect(value(other, "d3d9") == .delete) }
+        #expect(ProgramDefaults.wineGraphicsList(programs, graphics: metal)
+            == #"Rockstar Games\Launcher\Launcher.exe;old.exe"#)
+
+        // Without DXVK installed, or where everything uses it already, nothing is set.
+        for graphics in [ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: false),
+                         ResolvedGraphics(provider: .wineD3D, defaultSlot: .native, installsDXVK: true)] {
+            #expect(plan(graphics)("old.exe", "d3d9") == .delete)
+            #expect(ProgramDefaults.wineGraphicsList(programs, graphics: graphics)
+                == #"Rockstar Games\Launcher\Launcher.exe"#)
+        }
+    }
+
     @Test func aPfanneCanChangeOrTurnOffAProgramSetting() {
         var settings = PfanneSettings(name: "P")
         settings.programs[#"C:\Games\Steam\SteamWebHelper.EXE"#] = ProgramSettings(commandLineAppend: "  ")
@@ -299,7 +331,8 @@ import Testing
             "odd.exe": ProgramSettings(usesWineGraphics: true, pathEnding: "a;b.exe"),
             "steam.exe": ProgramSettings(commandLineAppend: "-x")
         ])
-        #expect(ProgramDefaults.wineGraphicsList(programs) == #"Rockstar Games\Launcher\Launcher.exe;old.exe"#)
+        let graphics = ResolvedGraphics(provider: .d3dMetal, defaultSlot: .builtin, installsDXVK: true)
+        #expect(ProgramDefaults.wineGraphicsList(programs, graphics: graphics) == #"Rockstar Games\Launcher\Launcher.exe;old.exe"#)
     }
 
     @Test func oldSettingsFilesStillDecode() throws {
