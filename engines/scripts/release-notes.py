@@ -28,8 +28,8 @@ def main():
     w(f"Schnitzel engine **{version}**: Wine {wine_upstream} built from CodeWeavers' Wine source "
       f"(CrossOver {wine['version']} source drop) by this repository's open build scripts.")
     w("")
-    w("**Early build.** It is offered in Schnitzel under *Schnitzel engines*, but not recommended yet: "
-      "Sikarugir's 10.0_8 engine stays the recommended engine until this engine has been tested on Apple Silicon.")
+    w("Schnitzel recommends the newest published version of this engine. Each one is published only "
+      "after it has been tested on an Apple Silicon Mac.")
     w("")
     w("## What's in it")
     w("")
@@ -43,8 +43,9 @@ def main():
     w("- **vkd3d**: CodeWeavers' newer copy as separate DLLs, which WineD3D uses for its shaders, as in CrossOver.")
     w("- **DXVK** 1.10.3 (CodeWeavers' copy) as its own archive, `schnitzel-dxvk-<version>.tar.xz`, "
       "installed in Schnitzel's Components window.")
-    w("- **No D3DMetal.** Apple doesn't allow it to be redistributed. Import your own from Apple's Game "
-      "Porting Toolkit in Schnitzel's Components window.")
+    w("- **No D3DMetal.** It is Apple's and comes with the Schnitzel app, unchanged and under Apple's license, "
+      "not with this engine. Other versions can be imported from Apple's Game Porting Toolkit in Schnitzel "
+      "under Components.")
     w("")
     w("## Checks this build passed")
     w("")
