@@ -20,7 +20,7 @@ import AppKit
 import SchnitzelKit
 import SwiftUI
 
-/// Installed and downloadable components. Phase 7 adds the full updater.
+/// Updates, then installed and downloadable components.
 struct ComponentsPage: View {
     @State private var kind = ComponentKind.engine
 
@@ -32,13 +32,78 @@ struct ComponentsPage: View {
                 })
             }
             ScrollView {
-                ComponentKindView(kind: kind)
-                    .id(kind)
+                VStack(alignment: .leading, spacing: 22) {
+                    UpdatesSection()
+                    ComponentKindView(kind: kind).id(kind)
+                }
                     .padding(.horizontal, 28)
                     .padding(.vertical, 22)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+    }
+}
+
+/// Newer versions to download, how often to look for them, and versions nobody uses any more.
+private struct UpdatesSection: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppModel.checksForUpdatesKey) private var checksDaily = true
+    @State private var confirmingCleanup = false
+
+    var body: some View {
+        let updates = model.updates, unused = model.unusedComponents
+        PageSection(title: "Updates") {
+            ForEach(updates) { update in
+                SettingRow(title: "\(name(of: update)) \(ComponentUpdates.shortName(update.components[0].version))", note: note(of: update)) {
+                    if let page = update.components[0].releasePage {
+                        Button("What's New") { NSWorkspace.shared.open(page) }.buttonStyle(.pill)
+                    }
+                    if let progress = model.progress(of: update.components) {
+                        ProgressView(value: progress).tint(Palette.accent).frame(width: 120)
+                    } else {
+                        Button("Download") { Task { await model.install(update) } }.buttonStyle(.primaryPill)
+                    }
+                }
+            }
+            SettingRow(title: !updates.isEmpty ? "Look again" : model.lastUpdateCheck == nil ? "Not checked yet" : "Everything is up to date", note: lastChecked) {
+                if model.isCheckingForUpdates { Spinner().foregroundStyle(Palette.accentText) }
+                Button("Check Now") { Task { await model.checkForUpdates() } }.buttonStyle(.pill).disabled(model.isCheckingForUpdates)
+            }
+            SettingRow(title: "Look for updates once a day", note: "While Schnitzel is open, it asks GitHub for the public release lists.") {
+                Toggle("Look for updates once a day", isOn: $checksDaily).toggleStyle(DesignSwitch())
+            }
+            if !unused.isEmpty {
+                SettingRow(title: unused.count == 1 ? "1 version isn't used by any \(SchnitzelInfo.pfanneSingular)"
+                           : "\(unused.count) versions aren't used by any \(SchnitzelInfo.pfanneSingular)", note: "Not even to roll back.") {
+                    Button("Move to Trash…") { confirmingCleanup = true }.buttonStyle(.pill)
+                }
+            }
+        }
+        .designDialog(isPresented: $confirmingCleanup, title: "Move unused versions to the Trash?",
+                      message: unused.map(\.version).joined(separator: "\n") + "\n\nYou can get them back from the Trash until you empty it.") {
+            Button("Cancel") { confirmingCleanup = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Move to Trash") {
+                confirmingCleanup = false
+                model.removeUnusedComponents()
+            }
+            .buttonStyle(.destructivePill)
+        }
+    }
+
+    private func name(of update: ComponentUpdate) -> String {
+        update.components.map { $0.kind == .engine ? "Wine engine" : $0.kind.displayName }.formatted(.list(type: .and))
+    }
+
+    private func note(of update: ComponentUpdate) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: update.components.reduce(0) { $0 + $1.size }, countStyle: .file)
+        let now = update.current.map { "You have \(ComponentUpdates.shortName($0)). " } ?? ""
+        return "\(now)\(size). Your \(SchnitzelInfo.pfannePlural) keep their versions until you update them."
+    }
+
+    private var lastChecked: String? {
+        if let error = ComponentUpdates.sources.compactMap({ model.catalogErrors[$0.id] }).first { return error }
+        guard let date = model.lastUpdateCheck else { return nil }
+        return "Last checked \(date.formatted(.relative(presentation: .named)))"
     }
 }
 

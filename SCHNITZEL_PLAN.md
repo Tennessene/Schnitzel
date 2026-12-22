@@ -391,6 +391,14 @@ Rules:
 - **Never auto-update a working Pfanne.** Each Pfanne can pin its component versions. Updates go to new or unpinned Pfannen, or happen when the user chooses.
 - Keep the previous version on disk so the user can roll back with one click.
 
+**Built on December 21, 2026 (branch `phase-7-updater`; Anston approved the proposal, the daily check included):**
+- **Components > Updates:** what's new with What's New (the GitHub release) and Download, Check Now, a switch "Look for updates once a day", and the versions no Pfanne uses, to be moved to the Trash together. A dot next to Components in the sidebar while there is an update; no pop-ups.
+- **What counts as an update** (`ComponentUpdates`): only what each kind's default source recommends, never a pre-release (Recommended now prefers a finished release too), only if it's newer than everything installed from that source, so a draft installed from a file isn't replaced by an older release. The engine and its DXVK are one update. DXMT stays on `testedVersion`; D3DMetal is never offered; MoltenVK is inside the engine and has no line of its own.
+- **Downloading changes no Pfanne.** A Pfanne's page offers "Update available" with Update (downloads what's missing, then switches the pins in one step, so Roll Back undoes all of it) and Not Now (hides exactly these versions). Versions from another source (Mullion, WineHQ) are left alone.
+- **The daily check** runs while the app is open, first at launch, an hour later after an error. It asks GitHub's API for three public release lists and sends nothing about the user.
+- **Tested** against the real releases in a scratch copy with a pretend 26.3.0-4: found 26.3.0-7 with its DXVK, remembered it after a restart, downloaded, updated a Pfanne, rolled back, Not Now. Not tested: starting programs after such an update in the app (switching engines itself is Phase 2's code). **Next:** Anston's test in the app.
+- Not part of it: updating the Schnitzel app itself.
+
 ---
 
 ## Findings and reference
