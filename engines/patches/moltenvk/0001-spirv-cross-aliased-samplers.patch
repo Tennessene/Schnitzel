@@ -1,0 +1,45 @@
+Schnitzel patch for the SPIRV-Cross that comes with CodeWeavers' MoltenVK (CrossOver 26.3.0 source drop)
+
+MSL: textures that share a binding need their samplers too.
+
+DXVK 1.10 declares nearly every texture of a Direct3D 9 pixel shader twice with one binding: once
+for sampling and once for depth comparison (for old shader versions once per kind of texture). With
+Metal argument buffers, MoltenVK's default, SPIRV-Cross gives the second one a local name for its
+image, but none for its sampler: "use of undeclared identifier 's0_2d_shadowSmplr'". Metal rejects
+the shader, and whatever it draws is missing: TrackMania Nations Forever had no text (December 21,
+2026, in SCHNITZEL_PLAN.md). Turning argument buffers off doesn't help; Metal then rejects the same
+slot being declared twice.
+
+Now the sampler gets a local name as well.
+
+Tested by engines/test-programs/schnitzel-d3d9-texture.c.
+
+Written for Schnitzel; licensed like SPIRV-Cross (Apache-2.0).
+
+--- a/spirv_msl.cpp
++++ b/spirv_msl.cpp
+@@ -19507,6 +19507,24 @@
+ 				mbr_name += join(plane_name_suffix, resource.plane);
+ 			set_member_name(buffer_type.self, member_index, mbr_name);
+ 
++			// Schnitzel: a combined image sampler that shares its binding with another one gets a local
++			// name for its image (emit_argument_buffer_aliased_descriptor), but had none for its
++			// sampler, so the shader didn't compile. DXVK 1.10 declares nearly every Direct3D 9
++			// texture like that, once for sampling and once for depth comparison.
++			if (resource.basetype == SPIRType::Sampler && type.basetype == SPIRType::SampledImage &&
++			    resource.overlapping_var_id && !is_var_runtime_size_array(var))
++			{
++				auto &entry_func = get<SPIRFunction>(ir.default_entry_point);
++				entry_func.fixup_hooks_in.push_back([this, resource]() {
++					auto &aliased = *resource.var;
++					auto &base = this->get<SPIRVariable>(resource.overlapping_var_id);
++					bool base_is_combined = get_variable_data_type(base).basetype == SPIRType::SampledImage;
++					statement(descriptor_address_space(aliased.self, aliased.storage, ""), " auto &",
++					          to_sampler_expression(aliased.self), " = ",
++					          base_is_combined ? to_sampler_expression(base.self) : to_name(base.self), ";");
++				});
++			}
++
+ 			if (resource.basetype == SPIRType::Sampler && type.basetype != SPIRType::Sampler)
+ 			{
+ 				// Have to synthesize a sampler type here.

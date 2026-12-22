@@ -106,13 +106,13 @@ jobs:
           echo "inputs-key=engine-inputs-${{ hashFiles('engines/inputs.json') }}" >> "$GITHUB_OUTPUT"
           echo "unix-libs-key=engine-unix-libs-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh') }}" >> "$GITHUB_OUTPUT"
           echo "gstreamer-key=engine-gstreamer-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-gstreamer.sh', 'engines/patches/glib/**', 'engines/scripts/meson-tools.sh', 'engines/build-tools.json', 'engines/scripts/build-tools.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "moltenvk-key=engine-moltenvk-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-moltenvk.sh', 'engines/moltenvk-deps.json') }}" >> "$GITHUB_OUTPUT"
+          echo "moltenvk-key=engine-moltenvk-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-moltenvk.sh', 'engines/moltenvk-deps.json', 'engines/patches/moltenvk/**') }}" >> "$GITHUB_OUTPUT"
           echo "dxvk-key=engine-dxvk-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-dxvk.sh', 'engines/scripts/check-pe-compiler.py', 'engines/scripts/meson-tools.sh') }}" >> "$GITHUB_OUTPUT"
           echo "build-tools-key=engine-build-tools-${{ steps.labels.outputs.build-runner }}-${{ hashFiles('engines/build-tools.json', 'engines/scripts/common.sh', 'engines/scripts/build-tools.sh') }}" >> "$GITHUB_OUTPUT"
           echo "ccache-prefix=engine-ccache-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-" >> "$GITHUB_OUTPUT"
       # The Wine key includes the GStreamer key, so it's computed after it.
       - id: wine-key
-        run: echo "wine-key=engine-wine-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/moltenvk-deps.json', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**', 'engines/build-tools.json', 'engines/scripts/build-tools.sh') }}-${{ steps.keys.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
+        run: echo "wine-key=engine-wine-${{ steps.labels.outputs.build-runner }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('engines/inputs.json', 'engines/scripts/common.sh', 'engines/scripts/build-unix-libs.sh', 'engines/scripts/check-unix-libs.sh', 'engines/scripts/build-moltenvk.sh', 'engines/moltenvk-deps.json', 'engines/patches/moltenvk/**', 'engines/scripts/build-vkd3d.sh', 'engines/scripts/build-wine.sh', 'engines/patches/wine/**', 'engines/build-tools.json', 'engines/scripts/build-tools.sh') }}-${{ steps.keys.outputs.gstreamer-key }}" >> "$GITHUB_OUTPUT"
 
   validate:
     name: Check inputs.json and scripts
@@ -503,7 +503,9 @@ jobs:
           fail-on-cache-miss: true
       # ccache keeps compiled files between runs, so changing one Wine patch recompiles only
       # what it touches instead of all of Wine (about 1 h 45 min with GCC). Its cache is per
-      # runner and toolchain; each run saves a new one and deletes the older ones.
+      # runner and toolchain; each run saves a new one and deletes its own branch's older ones.
+      # Never another branch's: a run can only read its own branch's caches and main's, so
+      # deleting main's leaves every other branch, and main, without one (December 18, 2026).
       - name: Restore the ccache
         if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -541,7 +543,7 @@ jobs:
           PREFIX: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-
           KEEP: engine-ccache-${{ needs.config.outputs.build-runner }}-${{ needs.config.outputs.toolchain-key }}-${{ github.run_id }}
         run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key "$PREFIX" --limit 100 --json id,key \
+          gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "$PREFIX" --limit 100 --json id,key \
             --jq ".[] | select(.key != \"$KEEP\") | .id" | while read -r id; do
             gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true
           done
@@ -844,7 +846,7 @@ jobs:
           path: engines/build/dxvk
           key: ${{ needs.config.outputs.dxvk-key }}
           lookup-only: true
-      - name: Touch the ccache (the newest one; there is at most one per runner and toolchain)
+      - name: Touch the ccache (the newest one; at most one per branch, runner and toolchain)
         id: ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

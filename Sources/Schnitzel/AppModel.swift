@@ -46,6 +46,10 @@ final class AppModel {
 
     /// The programs found in each Pfanne, hidden ones included.
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
+    /// Which of them should use DXVK by themselves, as the next start will find it.
+    private var detectedDXVK: [Pfanne.ID: [String: Bool]] = [:]
+    /// What the files of each game say about its graphics.
+    private var gameGraphics: [URL: GameGraphics] = [:]
     /// What runs in each Pfanne, from the process list.
     private(set) var activity: [Pfanne.ID: PfanneActivity] = [:]
     /// Programs that were launched and haven't shown a window yet.
@@ -61,6 +65,11 @@ final class AppModel {
     private(set) var installed: [ComponentKind: [InstalledComponent]] = [:]
     private(set) var available: [String: [AvailableComponent]] = [:]
     private(set) var catalogErrors: [String: String] = [:]
+    /// The recommended finished release of each kind, as of the last look.
+    private var updateTargets: [ComponentKind: AvailableComponent] = [:]
+    private(set) var lastUpdateCheck: Date?
+    private(set) var isCheckingForUpdates = false
+    private var updateChecks: Task<Void, Never>?
     private(set) var loadingCatalogs: Set<String> = []
     private(set) var downloads: [String: ComponentDownloader.Progress] = [:]
     /// The kind an "Install from file…" is running for, with a short status.
@@ -106,6 +115,7 @@ final class AppModel {
     }
 
     init() {
+        loadUpdateTargets()
         reload()
     }
 
@@ -163,6 +173,11 @@ final class AppModel {
             let list = try await ReleaseCatalog().available(from: source)
             available[source.id] = list
             catalogErrors[source.id] = nil
+            let targets = ComponentUpdates.targets(in: list)
+            if source.isDefault, updateTargets[source.kind] != targets[source.kind] {
+                updateTargets[source.kind] = targets[source.kind]
+                saveUpdateTargets()
+            }
             // A version installed from a file that has since been published (same SHA-256)
             // now counts as that download; its name and the Pfannen's pins don't change.
             var changed = false
@@ -174,6 +189,102 @@ final class AppModel {
         } catch {
             catalogErrors[source.id] = error.localizedDescription
         }
+    }
+
+    // MARK: Updates
+
+    private static let updateTargetsKey = "updateTargets", lastUpdateCheckKey = "lastUpdateCheck"
+    /// Components > "Look for updates once a day".
+    static let checksForUpdatesKey = "checksForUpdates"
+
+    /// What there is to download. An update stays in the list until it's installed.
+    var updates: [ComponentUpdate] { ComponentUpdates.updates(to: updateTargets, installed: installed) }
+
+    /// Kept between launches, so an update found yesterday still shows without asking again.
+    private func saveUpdateTargets() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(Array(updateTargets.values)), forKey: Self.updateTargetsKey)
+    }
+
+    private func loadUpdateTargets() {
+        lastUpdateCheck = UserDefaults.standard.object(forKey: Self.lastUpdateCheckKey) as? Date
+        guard let data = UserDefaults.standard.data(forKey: Self.updateTargetsKey),
+              let saved = try? JSONDecoder().decode([AvailableComponent].self, from: data) else { return }
+        updateTargets = ComponentUpdates.targets(in: saved)
+    }
+
+    /// Asks GitHub for the release lists of the default sources. Errors only show in Components.
+    func checkForUpdates() async {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        defer { isCheckingForUpdates = false }
+        for source in ComponentUpdates.sources { await loadCatalog(source, force: true) }
+        guard ComponentUpdates.sources.allSatisfy({ catalogErrors[$0.id] == nil }) else { return }
+        lastUpdateCheck = .now
+        UserDefaults.standard.set(lastUpdateCheck, forKey: Self.lastUpdateCheckKey)
+    }
+
+    /// Once a day while the app is open, unless switched off. After an error, an hour later.
+    func startUpdateChecks() {
+        guard updateChecks == nil else { return }
+        updateChecks = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let isOn = UserDefaults.standard.object(forKey: Self.checksForUpdatesKey) as? Bool ?? true
+                if isOn, -(self.lastUpdateCheck ?? .distantPast).timeIntervalSinceNow >= 24 * 3600 { await self.checkForUpdates() }
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+    }
+
+    /// Downloads an update next to the installed versions. No Pfanne changes.
+    func install(_ update: ComponentUpdate) async {
+        for component in update.components where match(component) == .notInstalled { await download(component) }
+    }
+
+    /// How far a download is, from 0 to 1. Nil if none of it is being downloaded.
+    func progress(of components: [AvailableComponent]) -> Double? {
+        guard components.contains(where: { downloads[$0.id] != nil }) else { return nil }
+        let total = components.reduce(0) { $0 + max($1.size, 1) }
+        let done = components.reduce(Int64(0)) { sum, component in
+            switch downloads[component.id] {
+            case .downloading(let received, _): sum + received
+            case .verifying, .installing: sum + component.size
+            case nil: sum + (match(component) == .sameFile ? component.size : 0)
+            }
+        }
+        return min(Double(done) / Double(total), 1)
+    }
+
+    /// The versions a Pfanne could switch to, or nil if it's up to date or the user said Not Now.
+    func update(for pfanne: Pfanne) -> ComponentPins? {
+        ComponentUpdates.pins(updating: pfanne.settings.pins, to: updateTargets).flatMap { pfanne.settings.skips($0) ? nil : $0 }
+    }
+
+    /// What of that has to be downloaded first.
+    func missing(for pins: ComponentPins) -> [AvailableComponent] {
+        ComponentUpdates.sources.compactMap { updateTargets[$0.kind] }.filter { target in
+            pins.version(of: target.kind) == target.version && !installed(target.kind).contains { $0.version == target.version }
+        }
+    }
+
+    /// Switches a Pfanne to new versions, downloading them first. Applied at its next start;
+    /// Roll Back goes back.
+    func update(_ pfanne: Pfanne, to pins: ComponentPins) async {
+        for component in missing(for: pins) { await download(component) }
+        // A download failed (its error is on screen) or is still going on from elsewhere.
+        guard missing(for: pins).isEmpty else { return }
+        update(pfanne) { settings in
+            settings.changePins { $0 = pins }
+            settings.skippedUpdate = nil
+        }
+    }
+
+    var unusedComponents: [InstalledComponent] {
+        ComponentUpdates.unused(installed: ComponentKind.allCases.flatMap(installed), pfannen: pfannen.map(\.settings))
+    }
+
+    func removeUnusedComponents() {
+        for component in unusedComponents { remove(component) }
     }
 
     func isLoadingCatalog(_ source: ComponentSource) -> Bool {
@@ -579,6 +690,11 @@ final class AppModel {
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
+            // Older games get DXVK by themselves.
+            if let detected = await Task.detached(operation: { DetectedGraphics.refreshed(for: pfanne) }).value {
+                update(pfanne) { $0.detectedDXVK = detected }
+            }
+            let pfanne = self.pfanne(pfanne.id) ?? pfanne
             try await makeRoomForChanges(in: pfanne)
             busy[pfanne.id] = "Applying settings…"
             // Throws `needsRepair` if the prefix is missing or incomplete.
@@ -837,12 +953,20 @@ final class AppModel {
     /// Looks for installed programs in every Pfanne.
     func refreshPrograms() async {
         let pfannen = pfannen
-        let found = await Task.detached(priority: .userInitiated) {
-            Dictionary(uniqueKeysWithValues: pfannen.map { ($0.id, ProgramScanner.programs(in: $0)) })
+        let (found, graphics) = await Task.detached(priority: .userInitiated) {
+            let found = Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
+                let programs = ProgramScanner.programs(in: pfanne)
+                return (pfanne.id, (programs, DetectedGraphics.dxvkPrograms(among: programs, known: pfanne.settings.detectedDXVK)))
+            })
+            let files = Set(found.values.flatMap(\.0).filter { !$0.isLauncher }.compactMap(\.executable))
+            return (found, files.reduce(into: [URL: GameGraphics]()) { $0[$1] = DetectedGraphics.graphics(of: $1) })
         }.value
         // Settings may have changed meanwhile; their own refresh follows.
         guard pfannen == self.pfannen else { return }
-        if found != programs { programs = found }
+        let programs = found.mapValues(\.0), detected = found.mapValues(\.1)
+        if programs != self.programs { self.programs = programs }
+        if detected != detectedDXVK { detectedDXVK = detected }
+        if graphics != gameGraphics { gameGraphics = graphics }
         if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
             selection = .pfanne(reference.pfanne)
         }
@@ -855,6 +979,23 @@ final class AppModel {
         // At once, not only after the next look through the Pfanne's files.
         if let index = programs[pfanne.id]?.firstIndex(where: { $0.id == program.id }) { programs[pfanne.id]?[index].isHidden = hidden }
         if hidden, selection == .program(ProgramReference(pfanne: pfanne.id, program: program.id)) { selection = .pfanne(pfanne.id) }
+    }
+
+    /// What a program draws with the next time it starts, or nil if a component is missing.
+    func graphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
+        guard let executable = program.executable else { return pfanne.graphicsInUse }
+        var settings = pfanne.settings
+        if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
+        return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
+    }
+
+    /// What it draws with when it doesn't get DXVK for itself: a DirectX 9 game in a D3DMetal
+    /// Pfanne really uses WineD3D.
+    func ownGraphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
+        guard let resolved = try? ResolvedGraphics.resolve(layer: pfanne.settings.graphics.layer, pins: pfanne.settings.pins),
+              resolved.defaultSlot == .builtin, let game = program.executable.flatMap({ gameGraphics[$0] })
+        else { return pfanne.graphicsInUse }
+        return game.builtin(for: resolved.provider).pretty()
     }
 
     func setLauncher(_ isLauncher: Bool, _ program: InstalledProgram, in pfanne: Pfanne) {

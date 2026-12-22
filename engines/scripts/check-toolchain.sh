@@ -19,7 +19,8 @@ gcc_version="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); prin
 mkdir -p "$output_dir/test-programs"
 
 failed=0
-for target in test:i686 test:x86_64 load-test:i686 load-test:x86_64; do
+for target in test:i686 test:x86_64 load-test:i686 load-test:x86_64 \
+              async-freed:i686 async-freed:x86_64; do
     name="schnitzel-${target%%:*}"
     arch="${target#*:}"
     compiler="$output_dir/mingw-gcc-$arch/bin/$arch-w64-mingw32-gcc"

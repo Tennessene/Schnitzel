@@ -56,6 +56,7 @@ struct ContentView: View {
         .ignoresSafeArea()
         .task {
             model.startMonitoring()
+            model.startUpdateChecks()
             model.askAboutD3DMetalIfNeeded()
         }
         .navigationTitle(SchnitzelInfo.appName)

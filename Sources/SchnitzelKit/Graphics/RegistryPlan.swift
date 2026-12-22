@@ -121,10 +121,14 @@ public enum PfanneRegistry {
 
         // Wine prefers a program's own DllOverrides to the Pfanne-wide ones above.
         for program in programs.keys.sorted() {
-            guard let avoids = programs[program]?.avoidsDXVK else { continue }
-            let builtin = avoids && graphics.defaultSlot == .native
+            guard let settings = programs[program], settings.avoidsDXVK != nil || settings.usesDXVK != nil
+            else { continue }
+            let builtin = settings.avoidsDXVK == true && graphics.defaultSlot == .native
+            let native = ProgramDefaults.usesDXVK(program, programs, graphics: graphics)
             for dll in all {
-                plan.set(appDefaultsKey + "\\" + program + "\\DllOverrides", dll, builtin ? .string("builtin") : .delete)
+                let value: RegistryValue = native && dxvk.contains(dll) ? .string("native,builtin")
+                    : builtin ? .string("builtin") : .delete
+                plan.set(appDefaultsKey + "\\" + program + "\\DllOverrides", dll, value)
             }
         }
 

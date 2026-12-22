@@ -117,6 +117,12 @@ struct Sidebar: View {
             SidebarRow(isSelected: model.selection == .components) { model.selection = .components } content: {
                 Icon(.box, size: 17).foregroundStyle(Palette.secondary)
                 Text("Components")
+                if !model.updates.isEmpty {
+                    Spacer(minLength: 0)
+                    Circle().fill(Palette.accent).frame(width: 7, height: 7)
+                        .help("Updates are available")
+                        .accessibilityLabel("Updates are available")
+                }
             }
             SidebarRow(isSelected: model.selection == .install) { model.selection = .install } content: {
                 Icon(.install, size: 17).foregroundStyle(Palette.accentText)

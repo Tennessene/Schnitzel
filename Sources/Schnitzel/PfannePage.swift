@@ -70,6 +70,7 @@ struct PfannePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if state != .ready, busy == nil { repairSection(state) }
+                    if state == .ready, let pins = model.update(for: pfanne) { updateSection(pins) }
                     if let progress = model.presetProgress[pfanne.id] {
                         PageSection {
                             HStack(spacing: 10) {
@@ -227,6 +228,32 @@ struct PfannePage: View {
             .padding(.horizontal, 2)
             if !collapsed {
                 PresetText(recipe: recipe, book: model.recipes)
+            }
+        }
+    }
+
+    // MARK: Update
+
+    /// Newer versions this Pfanne could use. It never changes on its own.
+    private func updateSection(_ pins: ComponentPins) -> some View {
+        let changed = [ComponentKind.engine, .dxvk, .dxmt].filter { pins.version(of: $0) != pfanne.settings.pins.version(of: $0) }
+        // "Wine engine and DXVK 26.3.0-11": the two are released together.
+        let versions = Dictionary(grouping: changed) { ComponentUpdates.shortName(pins.version(of: $0) ?? "") }
+        let names = versions.sorted { changed.firstIndex(of: $0.value[0])! < changed.firstIndex(of: $1.value[0])! }.map { version, kinds in
+            "\(kinds.map { $0 == .engine ? "Wine engine" : $0.displayName }.formatted(.list(type: .and))) \(version)"
+        }
+        let missing = model.missing(for: pins)
+        let size = missing.isEmpty ? "" : "Downloads \(ByteCountFormatter.string(fromByteCount: missing.reduce(0) { $0 + $1.size }, countStyle: .file)). "
+        return PageSection(title: "Update available") {
+            SettingRow(title: names.formatted(.list(type: .and)),
+                       note: "\(size)Used the next time a program starts. Roll Back under Versions goes back.") {
+                if let progress = model.progress(of: missing) {
+                    ProgressView(value: progress).tint(Palette.accent).frame(width: 120)
+                } else {
+                    Button("Not Now") { model.update(pfanne) { $0.skippedUpdate = pins } }.buttonStyle(.pill)
+                    Button("Update") { Task { await model.update(pfanne, to: pins) } }.buttonStyle(.primaryPill)
+                        .disabled(model.busy[pfanne.id] != nil)
+                }
             }
         }
     }
@@ -449,7 +476,7 @@ private struct ProgramRow: View {
                     StartingTime(since: since, prefix: "Starting, ").fontWeight(.semibold)
                 }
                 .foregroundStyle(Palette.accentText)
-                Text(program.isSteamGame ? " · Steam opens first, then the game" : program.isLauncher ? " · Its window can take 20 seconds or more" : "")
+                Text(program.isSteamGame ? " · Steam opens first and may ask what to start" : program.isLauncher ? " · Its window can take 20 seconds or more" : "")
             }
         case .running:
             RunningLabel()
@@ -463,7 +490,7 @@ private struct ProgramRow: View {
 
     /// ", D3DMetal": what it draws with.
     private var graphics: String {
-        pfanne.graphicsInUse.map { ", \($0)" } ?? ""
+        model.graphics(of: program, in: pfanne).map { ", \($0)" } ?? ""
     }
 
     @ViewBuilder
