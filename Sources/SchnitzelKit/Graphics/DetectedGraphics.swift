@@ -11,6 +11,15 @@ import os
 /// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 9
 /// or 10 only. The result goes into `PfanneSettings.detectedDXVK`.
 public enum DetectedGraphics {
+    /// Whether DXVK draws DirectX 9 textures right with this engine. Up to 26.3.0-10, MoltenVK
+    /// translated most such shaders wrong, and what they draw was missing (TrackMania had no
+    /// text; `engines/patches/moltenvk`). Choosing DXVK by hand stays possible.
+    static func isSupported(byEngine version: String?) -> Bool {
+        let prefix = "schnitzel-engine-"
+        guard let version, version.hasPrefix(prefix) else { return false }
+        return version.dropFirst(prefix.count).compare("26.3.0-11", options: .numeric) != .orderedAscending
+    }
+
     /// A fresh look before something starts in `pfanne`, or nil if nothing changed. Also nil while
     /// programs run in it: new settings need everything closed, and nobody should have to stop
     /// their programs because Schnitzel noticed something. It then waits for the next start.

@@ -180,7 +180,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         var result = ProgramDefaults.effective(programs)
         for (program, detected) in detectedDXVK {
             // Someone who chose WineD3D for the Pfanne means it.
-            let found = ProgramSettings(usesDXVK: detected && graphics.layer != .wineD3D)
+            let found = ProgramSettings(usesDXVK: detected && graphics.layer != .wineD3D
+                && DetectedGraphics.isSupported(byEngine: pins.engine))
             result[program] = result[program]?.filled(from: found) ?? found
         }
         return result

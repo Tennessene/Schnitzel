@@ -37,6 +37,13 @@ unpack_crossover "$inputs" moltenvk "$work/moltenvk"
 mv "$work/moltenvk/External/SPIRV-Cross" "$work/spirv-cross-codeweavers"
 echo "SPIRV-Cross: CodeWeavers' copy (drop revision $(cat "$work/moltenvk/ExternalRevisions/SPIRV-Cross_repo_revision"))"
 
+step "Apply Schnitzel's patches to SPIRV-Cross"
+for patch in "$ENGINE_REPO"/engines/patches/moltenvk/*.patch; do
+    (cd "$work/spirv-cross-codeweavers" && patch -p1 --forward --batch --quiet < "$patch") \
+        || { echo "error: $(basename "$patch") doesn't apply" >&2; exit 1; }
+    echo "ok      $(basename "$patch")"
+done
+
 step "Restore MoltenVK's other dependencies"
 deps_json="$ENGINE_REPO/engines/moltenvk-deps.json"
 python3 "$ENGINE_REPO/engines/scripts/fetch.py" --inputs "$deps_json" --dest "$inputs"

@@ -99,9 +99,9 @@ python3 -I - "$ENGINE_INPUTS_JSON" "$stage" "$version" "$commit" "$repository" "
 import datetime, glob, hashlib, json, os, platform, subprocess, sys
 inputs_json, stage, version, commit, repository, revisions, moltenvk_json, tools_json, configure_args_file, wine_version_file, patches_file = sys.argv[1:]
 patches = [["wine/" + p[0], p[1]] for p in (line.split(" ") for line in open(patches_file).read().splitlines() if line.strip())]
-# GLib's and GCC's (the Windows-side compiler), from the checkout: the build scripts apply all
+# GLib's, GCC's (the Windows-side compiler) and MoltenVK's, from the checkout: the build scripts apply all
 # of them, and they are in the cache keys.
-for part in ("glib", "gcc"):
+for part in ("glib", "gcc", "moltenvk"):
     for path in sorted(glob.glob(os.path.join(os.path.dirname(inputs_json), f"patches/{part}/*.patch"))):
         patches.append([f"{part}/{os.path.basename(path)}", hashlib.sha256(open(path, "rb").read()).hexdigest()])
 
@@ -188,7 +188,7 @@ for i in used:
     lines.append(f"  - SHA-256 `{i['sha256']}`")
     for p in i.get("provides", []):
         lines.append(f"  - `{p['path']}`: {p['component']} (upstream {p['upstreamVersion']})")
-lines += ["", "## Schnitzel's patches to Wine, GLib and GCC", ""]
+lines += ["", "## Schnitzel's patches to Wine, GLib, GCC and MoltenVK", ""]
 if not patches:
     lines.append("- none")
 for p in patches:

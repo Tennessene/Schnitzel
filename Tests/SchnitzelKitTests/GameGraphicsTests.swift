@@ -113,6 +113,7 @@ import Testing
 
     @Test func theUsersChoiceWinsOverTheDetection() throws {
         var settings = PfanneSettings(name: "P")
+        settings.pins.engine = "schnitzel-engine-26.3.0-11"
         settings.detectedDXVK = ["old.exe": true, "mine.exe": true, "steamwebhelper.exe": true, "was.exe": false]
         settings.programs["Mine.exe"] = ProgramSettings(usesDXVK: false)
         #expect(settings.effectivePrograms["old.exe"]?.usesDXVK == true)
@@ -128,7 +129,7 @@ import Testing
 
     @Test func aChoiceForOneProgramCanBeMadeAndTakenBack() {
         var settings = PfanneSettings(name: "P")
-        settings.pins = ComponentPins(dxvk: "x", d3dMetal: "m")
+        settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m")
         #expect(settings.dxvkChoice(for: "Game.exe") == nil)
         #expect(settings.drawsWithDXVK("Game.exe") == false)
 
@@ -155,5 +156,20 @@ import Testing
         #expect(settings.drawsWithDXVK("steamwebhelper.exe") == false)
         settings.pins.dxvk = nil
         #expect(settings.drawsWithDXVK("other.exe") == nil)
+    }
+
+    @Test func olderEnginesDontGetDXVKByThemselves() {
+        for (engine, works) in [("schnitzel-engine-26.3.0-9", false), ("schnitzel-engine-26.3.0-10", false),
+                                ("schnitzel-engine-26.3.0-11", true), ("schnitzel-engine-26.3.0-12", true),
+                                ("schnitzel-engine-26.4.0-1", true), ("sikarugir-engine-WS12WineSikarugir10.0_8", false)] {
+            var settings = PfanneSettings(name: "P")
+            settings.pins = ComponentPins(engine: engine, dxvk: "x", d3dMetal: "m")
+            settings.detectedDXVK = ["old.exe": true]
+            #expect(settings.drawsWithDXVK("old.exe") == works, "\(engine)")
+            // Chosen by hand it's used anyway.
+            settings.setDXVKChoice(true, for: "old.exe")
+            #expect(settings.drawsWithDXVK("old.exe") == true)
+        }
+        #expect(!DetectedGraphics.isSupported(byEngine: nil))
     }
 }
