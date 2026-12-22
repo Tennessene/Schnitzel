@@ -196,7 +196,7 @@ private struct ProgramBanner: View {
             switch state {
             case .idle: EmptyView()
             case .starting(let since):
-                StartingTime(since: since, suffix: program.isSteamGame ? ". Steam opens first,\nand the game can take a while to show its window."
+                StartingTime(since: since, suffix: program.isSteamGame ? ". Steam opens first\nand may ask what to start. Answer it there."
                              : program.isLauncher ? ". Its window\ncan take 20 seconds or more." : "")
             case .running: RunningLabel().environment(\.colorScheme, .dark)
             case .stopping: Text("Stopping…")

@@ -68,7 +68,11 @@ public struct GameGraphics: Equatable, Sendable {
             siblings[file.lastPathComponent.lowercased()] = file
         }
         var result = GameGraphics(is32Bit: (try? PEFile(url: executable))?.architecture == .x32)
-        var waiting = [executable], seen: Set<URL> = [executable]
+        // Valve's Source engine (Half-Life 2, Portal, Left 4 Dead 2) picks its renderer from a
+        // folder of its own while it runs, so nothing in the program itself points to it.
+        let renderers = ["bin/shaderapidx9.dll", "bin/x64/shaderapidx9.dll"].map { folder.appending(path: $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        var waiting = [executable] + renderers, seen = Set(waiting)
         while !waiting.isEmpty, seen.count <= 128 {
             let file = waiting.removeFirst()
             guard let program = try? PEFile(url: file) else { continue }

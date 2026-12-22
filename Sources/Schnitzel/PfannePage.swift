@@ -476,7 +476,7 @@ private struct ProgramRow: View {
                     StartingTime(since: since, prefix: "Starting, ").fontWeight(.semibold)
                 }
                 .foregroundStyle(Palette.accentText)
-                Text(program.isSteamGame ? " · Steam opens first, then the game" : program.isLauncher ? " · Its window can take 20 seconds or more" : "")
+                Text(program.isSteamGame ? " · Steam opens first and may ask what to start" : program.isLauncher ? " · Its window can take 20 seconds or more" : "")
             }
         case .running:
             RunningLabel()

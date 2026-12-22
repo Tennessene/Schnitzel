@@ -184,4 +184,19 @@ import Testing
         #expect(try detect(["game.exe": PEBuilder.make(pe32Plus: false, importTable: (0, 0))]).is32Bit)
         #expect(try !detect(["game.exe": program()]).is32Bit)
     }
+
+    @Test func findsTheRendererOfSourceEngineGames() throws {
+        let game = try folder(["hl2.exe": program(imports: ["KERNEL32.dll"])])
+        defer { try? FileManager.default.removeItem(at: game) }
+        let executable = game.appending(path: "hl2.exe")
+        #expect(GameGraphics.detect(executable: executable) == GameGraphics())
+        for folder in ["bin", "bin/x64"] {
+            try FileManager.default.createDirectory(at: game.appending(path: folder), withIntermediateDirectories: true)
+            try program(imports: ["tier0.dll", "d3d9.dll"]).write(to: game.appending(path: "\(folder)/shaderapidx9.dll"))
+            // What else is in there doesn't count.
+            try program(imports: ["d3d11.dll"]).write(to: game.appending(path: "\(folder)/video.dll"))
+            #expect(GameGraphics.detect(executable: executable) == GameGraphics(imported: [.d3d9]))
+        }
+        #expect(GameGraphics.detect(executable: executable).prefersDXVK)
+    }
 }
