@@ -80,6 +80,8 @@ private struct PfanneCommands: Commands {
             Button("New \(SchnitzelInfo.pfanneSingular)…") { showingNewPfanne?.wrappedValue = true }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(showingNewPfanne == nil)
+            Button("Import \(SchnitzelInfo.pfanneSingular)…") { model.showsImport = true }
+                .disabled(showingNewPfanne == nil)
         }
         CommandGroup(after: .toolbar) {
             Toggle("Show Programs in Sidebar", isOn: $showsPrograms)

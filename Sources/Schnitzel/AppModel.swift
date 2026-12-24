@@ -460,6 +460,38 @@ final class AppModel {
         }
     }
 
+    /// Whether the main window shows the import sheet.
+    var showsImport = false
+
+    /// Makes a Pfanne from a copy of a CrossOver bottle or a Sikarugir wrapper. The original is only
+    /// read. If anything fails, the copy is removed again.
+    func importPfanne(from source: ImportSource, name: String, engine: String) async {
+        var created: Pfanne?
+        do {
+            let found = try source.settings()
+            guard !source.isInUse else { throw ImportError.inUse(source.name) }
+            var pfanne = try pfanneStore.create(name: name, engine: engine)
+            created = pfanne
+            pfanne.settings.pins = PfanneDefaults.pins(engine: engine) { installed($0) }
+            PrefixImport.apply(found, name: source.name, to: &pfanne.settings)
+            try pfanne.save()
+            busy[pfanne.id] = "Copying “\(source.name)”…"
+            defer { busy[pfanne.id] = nil }
+            reload()
+            selection = .pfanne(pfanne.id)
+            let prefix = pfanne.prefixURL
+            try await Task.detached(priority: .userInitiated) { try PrefixImport.copy(source, to: prefix) }.value
+            busy[pfanne.id] = "Setting up the Windows environment…"
+            try await PfanneSetup(store: componentStore).adoptPrefix(for: pfanne)
+            reload()
+            await refreshPrograms()
+        } catch {
+            if let created { await discardFailed(created) }
+            show(error)
+            reload()
+        }
+    }
+
     /// Removes a Pfanne whose setup failed. It only contains what Schnitzel and Wine just
     /// created, so it is deleted rather than moved to the Trash. Its logs are kept.
     private func discardFailed(_ pfanne: Pfanne) async {
