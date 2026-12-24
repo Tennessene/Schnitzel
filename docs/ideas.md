@@ -57,4 +57,4 @@ More fixes from Alloy that could be taken when a game or store needs them are li
 - Compatibility reports: one click to export a recipe from a working Pfanne. Done December 24, 2026 ([findings.md](findings.md#compatibility-reports-december-24-2026)). Left open: installing from such a file without adding it to the repository.
 - Import existing Sikarugir wrappers and CrossOver bottles as Pfannen: done December 24, 2026, tried with a real bottle ([findings.md](findings.md#importing-bottles-and-wrappers-december-24-2026)).
 
-- GTA V's "VSync Half" with D3DMetal: parked (Anston, December 2026).
+- GTA V's "VSync Half" with D3DMetal: picked up again December 24, 2026. **What goes wrong was never written down;** the one trace is a session with `VSync` 2 in its settings file that ran at a steady 31 frames a second, as Half should. First: count the frames of `schnitzel-frame-pacing.c` with sync interval 2, and Anston's description. If D3DMetal ignores the interval, a frame limit in Wine's Metal layer (as patch 0006) is the way, never a change to D3DMetal.
