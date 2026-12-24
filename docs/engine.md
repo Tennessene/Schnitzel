@@ -31,7 +31,7 @@ Details and history behind [SCHNITZEL_PLAN.md](../SCHNITZEL_PLAN.md), split off 
 
 | Engine | State |
 |---|---|
-| 26.3.0-14 | Draft, December 24, 2026 (run 51616622863, commit `af8853a`): -13 plus patch 0021. All checks on Anston's Mac passed; his own test is open |
+| 26.3.0-14 | Draft, December 24, 2026 (run 51616622863, commit `af8853a`): -13 plus patch 0021. All checks on Anston's Mac passed, and his own test (TrackMania, GTA V) the same day. Not published yet |
 | 26.3.0-13 | Published December 24, 2026, after its checks passed; Anston's own test is open |
 | 26.3.0-12 | Draft, replaced by -13, never to be published |
 | 26.3.0-11 | Published December 21, 2026 |

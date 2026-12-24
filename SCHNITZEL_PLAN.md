@@ -79,7 +79,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 2. **Reports about 0.1.0** from other people, as they come in.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
 4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
-5. **Then, from the ideas list** (Anston, December 24, 2026): environment variables per game (on branch `per-game-environment`: the draft engine 26.3.0-14 passed all checks; next is Anston's test with a Steam game), compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
+5. **Then, from the ideas list** (Anston, December 24, 2026): environment variables per game (on branch `per-game-environment`: the draft engine 26.3.0-14 passed all checks and Anston's test with TrackMania and GTA V; to be merged and published on his word), compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
 6. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
 7. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
 
