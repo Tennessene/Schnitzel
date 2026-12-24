@@ -162,7 +162,7 @@ public enum ComponentInspector {
                 }
             }
         }
-        var notes = ["Replaces \(dlls.map { "\($0).dll" }.joined(separator: ", ")) for the games you choose it for"]
+        var notes = ["Replaces \(dlls.map { "\($0).dll" }.joined(separator: ", ")) for the games that use it"]
         if !isDirectory(root.appending(path: "i386-windows")) { notes.append("No 32-bit DLLs: 32-bit games can't use it") }
         return Findings(rootPath: relativePath(of: root, in: folder), wineBinary: nil, dlls: dlls, notes: notes)
     }

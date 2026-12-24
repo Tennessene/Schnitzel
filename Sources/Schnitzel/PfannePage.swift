@@ -374,7 +374,7 @@ struct PfannePage: View {
         if pfanne.graphicsInUse == nil { return "A component is missing. Choose a version under Versions." }
         switch pfanne.settings.graphics.layer {
         case .auto:
-            return "Every game gets what suits it: LegacyMetal for DirectX 1 to 9 and Glide, DXMT for 10 and 11, D3DMetal for 12. If one isn't installed, DXVK or WineD3D."
+            return "Every game gets what suits it: LegacyMetal for DirectX 1 to 9, DirectDraw and Glide, DXMT for 10 and 11, D3DMetal for 12. If one isn't installed, DXVK or WineD3D."
         case .d3dMetal:
             return "For DirectX 12 and whatever Schnitzel can't tell. Games for older versions still get LegacyMetal or DXMT."
         case .dxmt:

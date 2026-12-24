@@ -117,6 +117,7 @@ private struct UpdatesSection: View {
 private struct ComponentRow<Details: View, Controls: View>: View {
     let version: String
     let kind: ComponentKind
+    var notes: [String] = []
     @ViewBuilder let details: Details
     @ViewBuilder let controls: Controls
 
@@ -124,7 +125,7 @@ private struct ComponentRow<Details: View, Controls: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(ComponentUpdates.title(version, kind: kind)).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.text)
-                    .textSelection(.enabled).help(version)
+                    .textSelection(.enabled).help(([version] + notes).joined(separator: "\n"))
                 details
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -231,10 +232,11 @@ private struct InstalledRow: View {
 
     var body: some View {
         let usedBy = model.usage(of: component)
-        ComponentRow(version: component.version, kind: component.kind) {
+        ComponentRow(version: component.version, kind: component.kind, notes: component.manifest.notes) {
             if let problem = model.knownProblem(of: component) { Detail(problem, Palette.red) }
-            ForEach(component.manifest.notes, id: \.self) { Detail($0) }
+            // The technical notes (checksum, where it came from) are in the tooltip.
             Detail(usedBy.isEmpty ? "Not used by any \(SchnitzelInfo.pfanneSingular)" : "Used by \(usedBy.joined(separator: ", "))")
+                .help(component.manifest.notes.joined(separator: "\n"))
         } controls: {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([component.folder]) }
             Button("Move to Trash") { confirmingRemoval = true }

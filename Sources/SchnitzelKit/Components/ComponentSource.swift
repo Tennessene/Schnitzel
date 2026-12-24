@@ -75,7 +75,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
 
     public static let dxmt = ComponentSource(
         id: "dxmt", kind: .dxmt, displayName: "DXMT",
-        summary: "DirectX 10 and 11 straight to Metal, by 3Shain for CodeWeavers. What those games use by themselves.",
+        summary: "By 3Shain for CodeWeavers, open source.",
         repository: "3Shain/dxmt",
         // DXMT only works as builtin DLLs inside the engine. Up to 0.80 the file name says so;
         // from 0.81 on there is only that build, with ARM files next to the Intel ones
