@@ -1,0 +1,372 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll, winemac: the Dock and the menu bar show the name inside the program's file, as Windows does.
+
+Patch 0004 takes names from a list that Schnitzel makes when it starts the first program. A program
+installed after that isn't in it: StarCraft, opened by its own installer, was "Starcraft.exe". Now
+the name comes from the program itself: FileDescription in its version information, what Windows'
+Task Manager shows. It is read from the file right before the program's process starts, because the
+Dock keeps the name of the Mac file a program was started from. Programs without one (or with
+Visual Studio's "TODO: ..." placeholder) get the name from Schnitzel's list, then their file name.
+
+Helper programs now have names of their own ("Steam Client WebHelper" instead of "Steam").
+
+CodeWeavers' Mac driver recognizes a few programs by that Mac file's name (EpicGamesLauncher.exe,
+GOG Galaxy's notifications, requests to quit), which patch 0004 already broke for programs in the
+list. ntdll now passes the real file name in SCHNITZEL_EXE_NAME, and the driver uses that.
+
+Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -819,13 +819,218 @@
+     if (best_len) ret = strndup( best, best_len );
+     free( list );
+     return ret;
++}
++
++/* Schnitzel: the name inside a program's file, the one Windows shows for it: FileDescription in its version
++ * information. Read straight from the file, because this runs before the program is loaded. Every offset
++ * comes from the file, so each read is checked; anything odd means no name. */
++struct schnitzel_pe
++{
++    int fd;
++    unsigned int sections;               /* file offset of the section headers */
++    unsigned int count;
++    unsigned int resources;              /* RVA of the resource directory */
++};
++
++static BOOL schnitzel_read_rva( const struct schnitzel_pe *pe, unsigned int rva, void *buffer, unsigned int size )
++{
++    IMAGE_SECTION_HEADER section;
++    unsigned int i;
++
++    for (i = 0; i < pe->count; i++)
++    {
++        if (pread( pe->fd, &section, sizeof(section), pe->sections + (off_t)i * sizeof(section) ) != sizeof(section)) return FALSE;
++        if (rva < section.VirtualAddress || rva - section.VirtualAddress >= section.SizeOfRawData) continue;
++        rva -= section.VirtualAddress;
++        if (size > section.SizeOfRawData - rva) return FALSE;
++        return pread( pe->fd, buffer, size, (off_t)section.PointerToRawData + rva ) == size;
++    }
++    return FALSE;
++}
++
++/* The entry with this number in a resource directory, or its first one with a number for id 0. */
++static BOOL schnitzel_find_resource( const struct schnitzel_pe *pe, unsigned int dir, unsigned int id, unsigned int *offset )
++{
++    IMAGE_RESOURCE_DIRECTORY header;
++    unsigned int i, count, entry[2];
++
++    if (!schnitzel_read_rva( pe, pe->resources + dir, &header, sizeof(header) )) return FALSE;
++    count = header.NumberOfNamedEntries + header.NumberOfIdEntries;
++    for (i = 0; i < count; i++)
++    {
++        if (!schnitzel_read_rva( pe, pe->resources + dir + sizeof(header) + i * sizeof(entry), entry, sizeof(entry) )) return FALSE;
++        if (id && entry[0] != id) continue;
++        *offset = entry[1];
++        return TRUE;
++    }
++    return FALSE;
++}
++
++/* A block of version information: length, value length, type, name, value, blocks inside. */
++struct schnitzel_block
++{
++    const WCHAR *name;
++    const WCHAR *value;
++    unsigned int value_len;              /* as the file says: characters for text, bytes otherwise */
++    const WCHAR *end;
++    const WCHAR *next;
++};
++
++static BOOL schnitzel_read_block( const WCHAR *start, const WCHAR *pos, const WCHAR *end, struct schnitzel_block *block )
++{
++    unsigned int len;
++
++    if (end - pos < 4 || (len = pos[0] / sizeof(WCHAR)) < 4 || len > end - pos) return FALSE;
++    block->end = pos + len;
++    block->next = pos + (pos[0] + 1) / sizeof(WCHAR);
++    if ((block->next - start) & 1) block->next++;
++    block->value_len = pos[1];
++    block->name = pos + 3;
++    for (pos += 3; pos < block->end && *pos; pos++) /* nothing */;
++    if (pos == block->end) return FALSE;
++    pos++;
++    if ((pos - start) & 1) pos++;
++    block->value = pos < block->end ? pos : block->end;
++    return TRUE;
+ }
+ 
++static BOOL schnitzel_block_is( const struct schnitzel_block *block, const char *name )
++{
++    const WCHAR *p = block->name;
++
++    for (; *p && *name; p++, name++)
++    {
++        WCHAR a = *p, b = (unsigned char)*name;
++        if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
++        if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
++        if (a != b) return FALSE;
++    }
++    return !*p && !*name;
++}
++
++/* FileDescription from the texts in one language, NULL for the first that has one. */
++static char *schnitzel_description( const WCHAR *info, const WCHAR *end, const char *language )
++{
++    struct schnitzel_block root, part, table, text;
++    const WCHAR *p, *q, *t, *value;
++    unsigned int len;
++    char *ret, *out;
++
++    if (!schnitzel_read_block( info, info, end, &root )) return NULL;
++    /* the root's value is a structure, its length in bytes */
++    p = root.value + (root.value_len + 1) / sizeof(WCHAR);
++    if ((p - info) & 1) p++;
++    for (; p < root.end && schnitzel_read_block( info, p, root.end, &part ); p = part.next)
++    {
++        if (!schnitzel_block_is( &part, "StringFileInfo" )) continue;
++        for (q = part.value; q < part.end && schnitzel_read_block( info, q, part.end, &table ); q = table.next)
++        {
++            if (language && !schnitzel_block_is( &table, language )) continue;
++            for (t = table.value; t < table.end && schnitzel_read_block( info, t, table.end, &text ); t = text.next)
++            {
++                if (!schnitzel_block_is( &text, "FileDescription" )) continue;
++                /* the length in the file isn't reliable; the text ends with a zero or its block */
++                value = text.value;
++                for (len = 0; value + len < text.end && value[len]; len++) /* nothing */;
++                while (len && value[0] <= ' ') { value++; len--; }
++                while (len && value[len - 1] <= ' ') len--;
++                if (!len || !(ret = malloc( len * 3 + 1 ))) break;
++                ret[ntdll_wcstoumbs( value, len, ret, len * 3, FALSE )] = 0;
++                for (out = ret; *out; out++) if ((unsigned char)*out < ' ') *out = ' ';
++                /* what Microsoft's tools fill in for the programmer to replace */
++                if (!strncmp( ret, "TODO:", 5 )) { free( ret ); break; }
++                /* room in a path, without cutting a letter in half */
++                if (strlen( ret ) > 100)
++                {
++                    for (len = 100; len && (ret[len] & 0xc0) == 0x80; len--) /* nothing */;
++                    ret[len] = 0;
++                }
++                return ret;
++            }
++        }
++    }
++    return NULL;
++}
++
++static char *schnitzel_file_description( const char *path )
++{
++    static const char * const usual[] = { "040904b0", "040904e4", "04090000", NULL };
++    struct schnitzel_pe pe;
++    struct schnitzel_block root, part, var;
++    IMAGE_DOS_HEADER dos;
++    IMAGE_RESOURCE_DATA_ENTRY data;
++    IMAGE_DATA_DIRECTORY dir;
++    IMAGE_FILE_HEADER file;
++    unsigned int signature, offset, optional, i;
++    WORD magic;
++    WCHAR *info = NULL;
++    const WCHAR *p, *q, *end;
++    char language[9], *ret = NULL;
++
++    if (!path || (pe.fd = open( path, O_RDONLY | O_CLOEXEC )) == -1) return NULL;
++    if (pread( pe.fd, &dos, sizeof(dos), 0 ) != sizeof(dos) || dos.e_magic != IMAGE_DOS_SIGNATURE) goto done;
++    offset = dos.e_lfanew;
++    if (pread( pe.fd, &signature, sizeof(signature), offset ) != sizeof(signature) || signature != IMAGE_NT_SIGNATURE) goto done;
++    if (pread( pe.fd, &file, sizeof(file), (off_t)offset + 4 ) != sizeof(file)) goto done;
++    optional = offset + 4 + sizeof(file);
++    if (pread( pe.fd, &magic, sizeof(magic), optional ) != sizeof(magic)) goto done;
++    if (magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) i = FIELD_OFFSET( IMAGE_OPTIONAL_HEADER64, DataDirectory );
++    else if (magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC) i = FIELD_OFFSET( IMAGE_OPTIONAL_HEADER32, DataDirectory );
++    else goto done;
++    i += IMAGE_DIRECTORY_ENTRY_RESOURCE * sizeof(dir);
++    if (i + sizeof(dir) > file.SizeOfOptionalHeader) goto done;
++    if (pread( pe.fd, &dir, sizeof(dir), (off_t)optional + i ) != sizeof(dir) || !dir.VirtualAddress) goto done;
++    pe.sections = optional + file.SizeOfOptionalHeader;
++    pe.count = file.NumberOfSections;
++    pe.resources = dir.VirtualAddress;
++
++    /* type, then name, then language; the high bit marks a directory */
++    if (!schnitzel_find_resource( &pe, 0, 16 /* RT_VERSION */, &offset ) || !(offset & 0x80000000)) goto done;
++    if (!schnitzel_find_resource( &pe, offset & 0x7fffffff, 0, &offset ) || !(offset & 0x80000000)) goto done;
++    if (!schnitzel_find_resource( &pe, offset & 0x7fffffff, 0, &offset ) || (offset & 0x80000000)) goto done;
++    if (!schnitzel_read_rva( &pe, pe.resources + offset, &data, sizeof(data) )) goto done;
++    if (data.Size < 8 || data.Size > 65536 || !(info = malloc( data.Size ))) goto done;
++    if (!schnitzel_read_rva( &pe, data.OffsetToData, info, data.Size )) goto done;
++    end = info + data.Size / sizeof(WCHAR);
++
++    /* As Windows does: the file's own language, then the usual English ones; then any. */
++    if (!schnitzel_read_block( info, info, end, &root )) goto done;
++    p = root.value + (root.value_len + 1) / sizeof(WCHAR);
++    if ((p - info) & 1) p++;
++    for (; !ret && p < root.end && schnitzel_read_block( info, p, root.end, &part ); p = part.next)
++    {
++        if (!schnitzel_block_is( &part, "VarFileInfo" )) continue;
++        for (q = part.value; !ret && q < part.end && schnitzel_read_block( info, q, part.end, &var ); q = var.next)
++        {
++            if (!schnitzel_block_is( &var, "Translation" ) || var.end - var.value < 2) continue;
++            snprintf( language, sizeof(language), "%04x%04x", var.value[0], var.value[1] );
++            ret = schnitzel_description( info, end, language );
++        }
++    }
++    for (i = 0; !ret && usual[i]; i++) ret = schnitzel_description( info, end, usual[i] );
++    if (!ret) ret = schnitzel_description( info, end, NULL );
++
++done:
++    free( info );
++    close( pe.fd );
++    return ret;
++}
++
++/* The Mac path of the program's file, if there is one. */
++static const char *schnitzel_program_file;
++
+ static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)
+ {
+     char *app_name = extract_exe_name(image_path);
+-    char *program_name = schnitzel_program_name(image_path);  /* Schnitzel */
++    char *program_name;
+ 
++    /* Schnitzel: the name in the program's file, as on Windows, then the one Schnitzel knows. The Mac driver
++     * recognizes some programs by their file name, which it can't read from the link any more. */
++    if (!(program_name = schnitzel_file_description(schnitzel_program_file)))
++        program_name = schnitzel_program_name(image_path);
++    if (app_name) setenv("SCHNITZEL_EXE_NAME", app_name, 1);
++    else unsetenv("SCHNITZEL_EXE_NAME");
++
+     if (program_name)
+     {
+         char *preloader_path, *link_name = malloc(strlen(program_name) * 3 + 1), *out = link_name;
+@@ -1112,7 +1317,8 @@
+  *
+  * argv[0] and argv[1] must be reserved for the preloader and loader respectively.
+  */
+-NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info, const char *image_path )
++NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info, const char *image_path,
++                          const char *unix_name )
+ {
+     WORD machine = pe_info->machine;
+     ULONGLONG res_start = pe_info->base;
+@@ -1131,6 +1337,9 @@
+     putenv( preloader_reserve );
+     putenv( socket_env );
+     schnitzel_program_environment( image_path );  /* Schnitzel */
++#ifdef __APPLE__
++    schnitzel_program_file = unix_name;  /* Schnitzel */
++#endif
+ 
+ #ifdef __APPLE__
+     if (machine == IMAGE_FILE_MACHINE_I386) schnitzel_choose_fast_x87( image_path );  /* Schnitzel */
+--- a/dlls/ntdll/unix/process.c
++++ b/dlls/ntdll/unix/process.c
+@@ -841,7 +841,8 @@
+  *           spawn_process
+  */
+ static NTSTATUS spawn_process( const RTL_USER_PROCESS_PARAMETERS *params, int socketfd,
+-                               int unixdir, char *winedebug, const struct pe_image_info *pe_info )
++                               int unixdir, char *winedebug, const struct pe_image_info *pe_info,
++                               const char *unix_name )
+ {
+     NTSTATUS status = STATUS_SUCCESS;
+     int stdin_fd = -1, stdout_fd = -1;
+@@ -933,7 +934,7 @@
+                 }
+             }
+ 
+-            exec_wineloader( argv, socketfd, pe_info, image_path_name_a );
++            exec_wineloader( argv, socketfd, pe_info, image_path_name_a, unix_name );
+             _exit(1);
+         }
+ 
+@@ -1376,7 +1377,7 @@
+ 
+     /* create the child process */
+ 
+-    if ((status = spawn_process( params, socketfd[0], unixdir, winedebug, &pe_info ))) goto done;
++    if ((status = spawn_process( params, socketfd[0], unixdir, winedebug, &pe_info, unix_name ))) goto done;
+ 
+     close( socketfd[0] );
+     socketfd[0] = -1;
+--- a/dlls/ntdll/unix/unix_private.h
++++ b/dlls/ntdll/unix/unix_private.h
+@@ -214,7 +214,8 @@
+                                   const RTL_USER_PROCESS_PARAMETERS *params,
+                                   const struct pe_image_info *pe_info, DWORD *info_size );
+ extern char *get_alternate_wineloader( WORD machine );
+-extern NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info, const char *image_path );
++extern NTSTATUS exec_wineloader( char **argv, int socketfd, const struct pe_image_info *pe_info, const char *image_path,
++                                 const char *unix_name );
+ extern NTSTATUS load_builtin( const struct pe_image_info *image_info, UNICODE_STRING *nt_name,
+                               ANSI_STRING *exp_name, USHORT machine, SECTION_IMAGE_INFORMATION *info,
+                               void **module, SIZE_T *size, ULONG_PTR limit_low, ULONG_PTR limit_high, off_t offset );
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -160,5 +160,7 @@
+ 
+ void OnMainThreadAsync(dispatch_block_t block);
+ 
++NSString* WineProgramFileName(void);  /* Schnitzel */
++
+ void LogError(const char* func, NSString* format, ...);
+ void LogErrorv(const char* func, NSString* format, va_list args);
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -83,6 +83,18 @@
+ static NSString* WineLocalizedString(unsigned int stringID)
+ {
+     return ((NSDictionary*)localized_strings)[@(stringID)];
++}
++
++
++/* Schnitzel: the program's own file name, such as "EpicGamesLauncher.exe". The Mac file it runs from is named
++ * after the program instead ("Epic Games Launcher"), so that the Dock shows that. Set in ntdll's loader.c. */
++NSString* WineProgramFileName(void)
++{
++    const char *name = getenv("SCHNITZEL_EXE_NAME");
++    NSString *ret = name ? [NSString stringWithUTF8String:name] : nil;
++
++    if (ret) return ret;
++    return [NSRunningApplication currentApplication].executableURL.lastPathComponent;
+ }
+ 
+ 
+@@ -314,7 +326,7 @@
+                     ] retain];
+                 });
+ 
+-                exeName = [NSRunningApplication currentApplication].executableURL.lastPathComponent;
++                exeName = WineProgramFileName();
+                 if ([blacklistedProcesses containsObject:exeName])
+                 {
+                     /* Try to honor the activation request regardless. */
+@@ -2294,7 +2306,7 @@
+             return;
+ 
+         targetExeName = notification.userInfo[WineExternalQuitNotificationExeNameKey];
+-        ourExeName = [NSRunningApplication currentApplication].executableURL.lastPathComponent;;
++        ourExeName = WineProgramFileName();
+         if (targetExeName.length && ![ourExeName isEqualToString:targetExeName])
+             return;
+ 
+@@ -2336,7 +2348,7 @@
+             ] retain];
+         });
+ 
+-        ourExeName = [NSRunningApplication currentApplication].executableURL.lastPathComponent;
++        ourExeName = WineProgramFileName();
+         if ([ourExeName isEqualToString:@"EpicGamesLauncher.exe"])
+         {
+             /* CW Hack 24199: Quitting the Epic launcher should also quit the
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -2312,7 +2312,7 @@
+             static dispatch_once_t once;
+             static BOOL isEpicGamesLauncher;
+             dispatch_once(&once, ^{
+-                NSString *exeName = [NSRunningApplication currentApplication].executableURL.lastPathComponent;
++                NSString *exeName = WineProgramFileName();
+                 isEpicGamesLauncher = [exeName isEqualToString:@"EpicGamesLauncher.exe"];
+             });
+ 

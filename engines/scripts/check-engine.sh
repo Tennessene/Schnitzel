@@ -147,6 +147,7 @@ done
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_WINE_GRAPHICS_PROGRAMS" "Wine's own graphics per program (patch 0002)"
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_PROGRAM_NAMES" "proper program names (patch 0004)"
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_FAST_X87_PROGRAMS" "faster x87 per program (patch 0020)"
+has_string lib/wine/x86_64-unix/winemac.so "SCHNITZEL_EXE_NAME" "names from program files (patch 0023)"
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_ENV_%d_PROGRAMS" "environment variables per program (patch 0021)"
 # Patch 0003: nothing users or macOS see names CodeWeavers or CrossOver. Only these files are
 # checked: credits, licenses and CodeWeavers' internal names elsewhere stay.
