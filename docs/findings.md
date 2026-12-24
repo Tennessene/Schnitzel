@@ -375,6 +375,15 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - **In the app** (build 368, same day): Anston says all good.
 - **Not tried here:** a real Sikarugir wrapper (there's none on his Mac), and starting an imported Steam, launcher or game; that would use his accounts.
 
+### Half VSync (December 24, 2026)
+
+- **D3DMetal 3.0 ignores sync intervals above 1** (engine 26.3.0-14, 60 Hz, `schnitzel-frame-pacing.c`, frames counted from the HUD's log): interval 1, 2 and 3 all give 60 frames a second, in a window, and 1 and 2 in full screen; interval 0 gives 120. So GTA V's VSync "Half" gets the full rate. Anston: with Half in the game and Force VSync on, it glitched; probably because the game counts on 30. That it asks for interval 2 is assumed, not seen.
+- **Not fixable as such:** the interval ends in D3DMetal, which stays unchanged; Wine's Metal layer only hears "display sync on or off".
+- **Instead: Force VSync has "Half refresh rate",** per Pfanne and per game (`ForcedVSync`, `SCHNITZEL_FRAME_DIVISOR=2`, Wine patch 0022, engine 26.3.0-15 on; offered only with such an engine). On a 120 Hz display it means 60.
+- **Spacing, measured with a native test** (60 Hz; even load, 4 to 26 ms, and 14 ms with spikes of 45): macOS's `presentAfterMinimumDuration:` keeps every frame for exactly two refreshes, but frames queue up (115 ms from input to screen). Waiting by the clock is quick (about 63 ms) but slips now and then. Taken: the first, and `nextDrawable` waits until the last frame is on the screen, at most 100 ms: no slips, 66 ms; the full rate had 58 to 65.
+- The refresh rate is the main display's; a game on a second display with another rate would be spaced wrongly.
+- **Checked so far:** `winemac.so` compiles with patches 0001 to 0022, unit tests. **Not run in Wine yet.**
+
 ### Building with the Command Line Tools 27 (December 21, 2026)
 
 macOS updated them to 27.3 on December 18, and the app stopped compiling: in the 27 SDK SwiftUI's `@State` is a macro, and its plugin only comes with full Xcode. `scripts/sdk.sh` makes `test.sh` and `build-app.sh` use the macOS 26.5 SDK that the tools still bring, the one the app was built with before, so its look stays the same. Plain `swift build` needs `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. When Apple drops that SDK, building needs Xcode selected, and the app's look has to be checked with the new one.
