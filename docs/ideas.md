@@ -54,7 +54,8 @@ Anston's question, December 24, 2026: replace D3DMetal with an open layer of our
 - **Mullion** (`dttdrv/mullion`, LGPL-2.1, a DXMT fork; what its README says, not checked by us): Direct3D 12 up to feature level 12_2 with ray tracing and mesh shaders, 11_1, and DLSS on MetalFX; 444 of 575 vkd3d-proton test functions pass. **It welcomes changes made with AI,** DXMT refuses them. Already a source in Components; v0.5.1 drew our small Direct3D 10 and 11 programs on engine -7 and set up Direct3D 12 ([findings.md](findings.md)), no real game tried.
 - **Catch:** its main branch is now for ARM64 Wine on macOS 27, which waits for our ARM64 engine. Whether new x86_64 releases follow is open.
 - **DXMT** has unfinished Direct3D 12 branches (`feat/d3d12-11`, last change December 16, 2026), nothing released.
-- **So:** no layer from scratch; try Mullion with real games, and help there. D3DMetal stays until something else runs the same games.
+- **Alloy** (source at `fc6c8a2`, December 21, 2026) ships DirectX 12 since its 3.0, called experimental: DXMT's main branch (`f0f9000`) with DXMT's own unfinished Direct3D 12 turned on, plus patches in `patches/dxmt-main` (LGPL-2.1 like DXMT). By its notes it runs Hogwarts Legacy, reports shader model 6.0 in 3.0.2 and has no ray tracing; D3DMetal, which users add themselves, is its fallback. vkd3d through MoltenVK is only its last resort. DirectX 1 to 9 get WineD3D on OpenGL, some DirectDraw games cnc-ddraw; nothing for Glide. Mullion isn't mentioned anywhere in it. Nothing of this was run by us.
+- **So:** no layer from scratch; try Mullion with real games, and help there. Alloy's patched DXMT is the second candidate. D3DMetal stays until something else runs the same games.
 - **GTA V** draws with Direct3D 11, so DXMT v0.81 or Mullion could take it over if the white picture of v0.80 is gone.
 
 ## Smaller ideas
