@@ -403,7 +403,7 @@ Show the installed version and the latest available version of each component, w
 | Wine engine | Schnitzel's own builds from CodeWeavers' source (default once tested). Sikarugir engines as a temporary reference, WineHQ builds for comparison only (GitHub releases) | Yes |
 | DXVK | Schnitzel's build of CodeWeavers' DXVK 1.10.3 (Gcenx's DXVK-macOS until then). Never DXVK 2.x | Yes |
 | MoltenVK | Schnitzel's build of CodeWeavers' MoltenVK (taken from Sikarugir's Template until then) | Yes |
-| DXMT | `3Shain/dxmt` GitHub releases, builtin build (v0.80, MIT, stays Recommended until Anston has tested a newer one: `testedVersion` in `ComponentSource`; v0.81 and later, LGPL-2.1, can be chosen. Their licenses and source links are in `LICENSES/`, also in the app) | Yes |
+| DXMT | `3Shain/dxmt` GitHub releases, builtin build (v0.81 Recommended since December 24, 2026, Anston: the Rockstar launcher needs it and our DirectX 10 and 11 tests pass; no real game tried yet; a newer one only after a test: `testedVersion` in `ComponentSource`; v0.81 and later, LGPL-2.1, can be chosen. Their licenses and source links are in `LICENSES/`, also in the app) | Yes |
 | D3DMetal | Apple Game Porting Toolkit | **No.** 3.0 comes with the app; other versions are imported from Apple's download (free Apple ID) |
 
 Rules:

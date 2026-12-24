@@ -22,8 +22,7 @@
     "The launcher downloads its own update and Social Club the first time it starts (about 300 MB). Then sign in with your Rockstar account."
   ],
   "notes": [
-    "The launcher gets graphics of its own, whatever the Pfanne is set to. Schnitzel does this by itself.",
-    "Don't use DXMT in a Pfanne with this launcher: it stops at its first window."
+    "The launcher gets graphics of its own, whatever the Pfanne is set to. Schnitzel does this by itself."
   ],
   "tested": {
     "date": "2026-12-18",

@@ -26,10 +26,10 @@ import Testing
     }
 
     @Test func newPfannenKeepTheTestedDXMT() {
-        let tested = component(.dxmt, "dxmt-v0.80", source: .dxmt), newer = component(.dxmt, "dxmt-v0.81", source: .dxmt)
+        let tested = component(.dxmt, "dxmt-v0.81", source: .dxmt), newer = component(.dxmt, "dxmt-v0.82", source: .dxmt)
         let mullion = component(.dxmt, "mullion-v0.5.1", source: .mullion)
-        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer, tested])?.version == "dxmt-v0.80")
-        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer])?.version == "dxmt-v0.81")
+        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer, tested])?.version == "dxmt-v0.81")
+        #expect(PfanneDefaults.preferred(.dxmt, among: [mullion, newer])?.version == "dxmt-v0.82")
     }
 
     @Test func highResolutionOnlyOnRetinaDisplays() {

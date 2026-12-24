@@ -81,7 +81,7 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         // from 0.81 on there is only that build, with ARM files next to the Intel ones
         // (`ComponentStore.engineRoot` uses the Intel ones).
         assetPattern: #"^dxmt-(v[0-9.]+[0-9])(?:-builtin)?\.tar\.gz$"#, versionPrefix: "dxmt",
-        testedVersion: "dxmt-v0.80")
+        testedVersion: "dxmt-v0.81")
 
     /// A fork of DXMT that adds Direct3D 12. Installed in DXMT's place: same layout, same
     /// builtin DLLs. The archive holds `v<version>/x86_64-windows` and so on.
