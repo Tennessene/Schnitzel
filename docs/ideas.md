@@ -20,6 +20,12 @@ More fixes from Alloy that could be taken when a game or store needs them are li
     2. Social Club's pages with `--use-angle=d3d11` instead of `--disable-gpu`: it already drew correctly on December 17 (38% of a core instead of 30% at idle, so it has to show a gain in use);
     3. Steam's browser. Chromium draws in a separate GPU process into a window of another process, which neither DXMT ("cross-process swapchain not supported yet", still in v0.81) nor Wine's Mac driver can do. [DXMT issue 141](https://github.com/3Shain/dxmt/issues/141) (October 2026) reports it working with a `winemac.drv` patch that shows one process's Metal layer in another's window (`winemac-remote-metal.patch` in codeWonderland/neutron, plus a DXMT side), tested by two people on Wine 11. The patch is MIT. Before using it: a port to CodeWeavers' Wine 26.3, engine build. Try the GPU in-process first (`--in-process-gpu` without `--disable-gpu`), which needs no patch.
     Known risk: DXMT v0.81 shows some Chromium launchers transparent (issue 276, open).
+  - **What it takes (sources read December 24, 2026; nothing built):**
+    - **DXMT, a build of our own with patches,** like our Wine: pinned source plus patch files, not a separate project. It can't go upstream: DXMT's `CONTRIBUTING.md` refuses anything made with AI, but welcomes findings. License LGPL-2.1. It needs LLVM 15 (static, built once and cached), Meson and Xcode; its guide allows MinGW-w64, so our pinned GCC can stay the Windows compiler (its own releases use llvm-mingw).
+    - **Patch A, the Rockstar launcher:** `GetDC` and `ReleaseDC` in `src/d3d11/d3d11_surface.cpp` are stubs. Properly done they give out a GDI device context over a copy of the texture and write it back, with a test program for 32-bit and 64-bit. Any program that mixes GDI or Direct2D with Direct3D 11 gains from it.
+    - **Patch B, Steam:** DXMT refuses windows of another process (`d3d11_swapchain.cpp`).
+    - **Wine, the bigger half:** our `winemac.so` (Wine 11.0) can't show another process's Metal layer at all. Newer Wine can (`CALayerHost`, remote layers in `winemac.drv`), and neutron's patch (MIT) builds on that. So: take Wine's own change over first (LGPL), then what the patch adds. Then Steam's browser runs without `--disable-gpu`.
+    - **Tests before it counts:** picture, text, resizing, menus, sign-in, overlay, and idle load against today (Steam about 15% of a core).
 
 ## KosmicKrisp instead of MoltenVK
 
@@ -46,6 +52,7 @@ More fixes from Alloy that could be taken when a game or store needs them are li
 
 - **OpenAL Soft for old games** (Anston, December 21, 2026: yes; not needed since Faster math, December 23, 2026, unless a game shows otherwise): many games of that time bring Creative's OpenAL (`OpenAL32.dll` with `wrap_oal.dll`), whose x87 mixer needs up to a whole core under Rosetta (TrackMania). Schnitzel could swap in OpenAL Soft per game by itself: a component from `kcat/openal-soft`'s releases with its license; only for a 32-bit game with both files in its folder, and only if the new file has every function the game imports; the old file is kept, a switch on the game's page takes it back; checked again before each start, because Steam's file check restores the original. To test first: a second game, and 3D sound.
 
+- **Next, on Anston's word (December 24, 2026): the following four.**
 - Per-game launch shim for game-specific env vars.
 - Compatibility reports: one click to export a recipe from a working Pfanne.
 - Import existing Sikarugir wrappers and CrossOver bottles as Pfannen.

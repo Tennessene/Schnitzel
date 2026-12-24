@@ -68,19 +68,20 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 ## Where it stands (December 24, 2026)
 
 - **All seven phases are done and in `main`:** skeleton, engine and Pfanne core, own engine builds, the main interface, game presets, graphics per game, the component updater. Since then: LegacyMetal, DXMT per game, Faster math, a cleaned-up Components page.
-- **Engine:** 26.3.0-11 is published. **Draft 26.3.0-13** (patches 0001 to 0020) passed its checks on Anston's Mac and waits for his test. It replaces draft -12.
+- **Engine:** 26.3.0-13 (patches 0001 to 0020) is published since December 24, 2026, on Anston's word after its checks passed on his Mac; his own test of it is still open.
 - **Runs:** Steam, the Rockstar Games Launcher, GTA V Legacy (D3DMetal), TrackMania Nations Forever (WineD3D or LegacyMetal, with Faster math), the Unreal Tournament demo (LegacyMetal).
 - **DXMT v0.81** is recommended: small DirectX 10 and 11 programs draw right, 32-bit and 64-bit. **No real game has been tried with it.**
-- **The app itself isn't released yet.**
+- **The app itself isn't released yet;** 0.1.0 is a draft on GitHub.
 
 ## Next
 
-1. **Anston's test of 26.3.0-13:** TrackMania with LegacyMetal and Faster math, GTA V, and if he has them a DirectX 10 or 11 game and a second old 32-bit game. Then publish it with his OK.
-2. **App release on GitHub** (Anston, December 24, 2026): a draft 0.1.0 as a test version, from `scripts/package-app.sh`, with notes on what it needs and how to open an app macOS blocks (it's signed ad hoc). Needs the published engine.
+1. **Anston's test of 26.3.0-13:** TrackMania with LegacyMetal and Faster math, GTA V, and if he has them a DirectX 10 or 11 game and a second old 32-bit game.
+2. **App release 0.1.0 on GitHub:** the draft is there (a test version, signed ad hoc, so macOS blocks it at first). Before publishing: Anston looks at it, and its branch goes into `main`.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
-4. **Launchers drawn by the graphics chip,** as on a Windows PC: the Rockstar launcher waits for DXMT; next are Social Club's pages and Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
-5. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
-6. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
+4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
+5. **Then, from the ideas list** (Anston, December 24, 2026): a per-game launch shim for environment variables, compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
+6. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
+7. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
 
 **LegacyMetal has a chat of its own** (`~/Documents/LegacyMetal`). It adds the license (GPL-3.0) and a download to Components. Until then other users' old games get WineD3D.
 

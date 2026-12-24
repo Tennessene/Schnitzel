@@ -14,7 +14,7 @@ struct D3DMetalLicenseSheet: View {
 
     var body: some View {
         DesignSheet(title: "Use Apple's D3DMetal?") {
-            Text("Many DirectX 11 and 12 games need D3DMetal to run well. It comes with Schnitzel, but it's Apple's software, not part of Schnitzel, and has its own license. Choosing Accept means you agree to Apple's license.")
+            Text("DirectX 12 games need D3DMetal to run well, and so do some for DirectX 11. It comes with Schnitzel, but it's Apple's software, not part of Schnitzel, and has its own license. Choosing Accept means you agree to Apple's license.")
                 .font(.system(size: 13))
                 .lineSpacing(2)
                 .foregroundStyle(Palette.text)
@@ -27,7 +27,7 @@ struct D3DMetalLicenseSheet: View {
                     .buttonStyle(.pill)
                 }
             }
-            Text("Without it, games use WineD3D unless you choose DXMT or DXVK. You can install D3DMetal later in Components.")
+            Text("Without it, those games may not run. Older ones don't need it. You can install D3DMetal later in Components.")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)

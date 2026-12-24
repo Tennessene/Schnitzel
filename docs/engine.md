@@ -30,7 +30,7 @@ Details and history behind [SCHNITZEL_PLAN.md](../SCHNITZEL_PLAN.md), split off 
 
 | Engine | State |
 |---|---|
-| 26.3.0-13 | Draft, passed its checks December 24, 2026; waits for Anston's test |
+| 26.3.0-13 | Published December 24, 2026, after its checks passed; Anston's own test is open |
 | 26.3.0-12 | Draft, replaced by -13, never to be published |
 | 26.3.0-11 | Published December 21, 2026 |
 | 26.3.0-7 | Published December 18, 2026, the first with GStreamer |
