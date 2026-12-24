@@ -67,7 +67,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 
 ## Where it stands (December 24, 2026)
 
-- **All seven phases are done and in `main`:** skeleton, engine and Pfanne core, own engine builds, the main interface, game presets, graphics per game, the component updater. Since then: LegacyMetal, DXMT per game, Faster math, a cleaned-up Components page, own settings and environment variables per game.
+- **All seven phases are done and in `main`:** skeleton, engine and Pfanne core, own engine builds, the main interface, game presets, graphics per game, the component updater. Since then: LegacyMetal, DXMT per game, Faster math, a cleaned-up Components page, own settings and environment variables per game, compatibility reports (not in the public app 0.1.1 yet).
 - **Engine:** 26.3.0-14 (patches 0001 to 0021) is published since December 24, 2026, after its checks and Anston's own test with TrackMania and GTA V.
 - **Runs:** Steam, the Rockstar Games Launcher, GTA V Legacy (D3DMetal), TrackMania Nations Forever (WineD3D or LegacyMetal, with Faster math), the Unreal Tournament demo (LegacyMetal).
 - **DXMT v0.81** is recommended: small DirectX 10 and 11 programs draw right, 32-bit and 64-bit. **No real game has been tried with it.**
@@ -79,7 +79,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 2. **Reports about 0.1.1** from other people, as they come in.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
 4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
-5. **Then, from the ideas list** (Anston, December 24, 2026): compatibility reports (built on branch `compatibility-reports`, waits for Anston's test), importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
+5. **Then, from the ideas list** (Anston, December 24, 2026): importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
 6. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
 7. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
 

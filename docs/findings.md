@@ -359,6 +359,7 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - A game with a preset already (same name and store) keeps that preset's id, launchers, steps and notes, so the report is an update of it.
 - **Nothing is sent.** The sheet shows the file; the user saves it, or copies it and pastes it into a GitHub issue. Someone then checks it and adds it to `recipes/`.
 - **Left out:** the Pfanne's name, other programs, the Metal HUD, and any variable or option that contains the home folder or user name; the sheet names what it left out.
+- Tested by Anston in the app (build 362, same day): all good.
 - Presets can't set the variables that `ProgramEnvironment.isAllowed` refuses; `RecipeBook.problems` checks it.
 
 ### Building with the Command Line Tools 27 (December 21, 2026)

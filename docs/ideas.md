@@ -54,7 +54,7 @@ More fixes from Alloy that could be taken when a game or store needs them are li
 
 - **Next, on Anston's word (December 24, 2026): the following four.**
 - Per-game launch shim for game-specific env vars: done December 24, 2026, as a Wine patch ([findings.md](findings.md#environment-variables-per-program-december-24-2026)).
-- Compatibility reports: one click to export a recipe from a working Pfanne. Built December 24, 2026 on branch `compatibility-reports` ([findings.md](findings.md#compatibility-reports-december-24-2026)). Left open: installing from such a file without adding it to the repository.
+- Compatibility reports: one click to export a recipe from a working Pfanne. Done December 24, 2026 ([findings.md](findings.md#compatibility-reports-december-24-2026)). Left open: installing from such a file without adding it to the repository.
 - Import existing Sikarugir wrappers and CrossOver bottles as Pfannen.
 
 - GTA V's "VSync Half" with D3DMetal: parked (Anston, December 2026).
