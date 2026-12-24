@@ -349,7 +349,8 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - **Older engines:** set at launch, so only for programs started from Schnitzel (and what those start). Steam games' pages say they need -14.
 - **Not per program:** MSync and ESync (all programs and `wineserver` must agree), and everything starting with `WINE`, `SCHNITZEL_`, `CX_` or `DYLD_`.
 - By file name only, ASCII names only, as for the other lists. A launcher that already runs still has the old lists, so it has to be quit first.
-- **Checked so far:** `ntdll.so` compiles with patches 0001 to 0021, and the matching code passes a small test outside Wine. **Not run in Wine yet.**
+- **Tested in Wine** on Anston's Mac (December 24, 2026), in a throwaway WineD3D Pfanne with a copy of 26.3.0-13 and an `ntdll.so` built with patches 0001 to 0021: `schnitzel-environment.c` as a launcher starts a 64-bit and a 32-bit game (the latter through x87sidecar), and each starts a helper. Both games get their own values, launcher and helpers the Pfanne's, in the Windows and in the Unix environment. With the unpatched -13 only a game started directly gets its own. Not tested yet: a real game, Steam, and whether the HUD, DLSS and VSync themselves react.
+- **To measure it:** `ps -E` is no use, because Wine writes over its command line and the environment behind it. The test program starts macOS's `env` instead.
 
 ### Building with the Command Line Tools 27 (December 21, 2026)
 
