@@ -50,6 +50,15 @@ import Testing
         #expect(plain.drawsWithDXMT("other.exe"))
     }
 
+    /// D3DMetal replaces Wine's `d3d10.dll` with one that can't create a device, and DXMT has none.
+    @Test func theRestOfDirectX10ComesFromWineNotD3DMetal() throws {
+        var settings = PfanneSettings(name: "P")
+        settings.pins = Self.pins
+        settings.detectedDXMT = ["ten.exe"]
+        let graphics = try ResolvedGraphics.resolve(layer: .auto, pins: settings.pins)
+        #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics).split(separator: ";").contains("ten.exe"))
+    }
+
     @Test func wineGetsItsFolderBesideLegacyMetals() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let store = ComponentStore(root: scratch.url.appending(path: "Components"))

@@ -132,11 +132,12 @@ public enum ProgramDefaults {
 
     /// The programs that use Wine's own graphics DLLs, as patch 0002 reads them from
     /// `SCHNITZEL_WINE_GRAPHICS_PROGRAMS` (`;`-separated path endings or file names). Those that
-    /// get DXVK for themselves are among them.
+    /// get DXVK or DXMT for themselves are among them: DXMT has no `d3d10.dll`, and D3DMetal's can't
+    /// create a device. Wine searches DXMT's folder first.
     public static func wineGraphicsList(_ programs: [String: ProgramSettings], graphics: ResolvedGraphics) -> String {
         programs.keys.sorted().compactMap { key -> String? in
             guard let settings = programs[key] else { return nil }
-            if usesDXVK(key, programs, graphics: graphics) { return key }
+            if usesDXVK(key, programs, graphics: graphics) || settings.usesDXMT == true && isListable(key) { return key }
             guard settings.usesWineGraphics == true else { return nil }
             let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
             let entry = ending.isEmpty ? key : ending
