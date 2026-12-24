@@ -1,6 +1,6 @@
 Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
 
-ntdll, winemac: the Dock and the menu bar show the name inside the program's file, as Windows does.
+ntdll, winemac: the Dock and the menu bar show the name inside the program's file.
 
 Patch 0004 takes names from a list that Schnitzel makes when it starts the first program. A program
 installed after that isn't in it: StarCraft, opened by its own installer, was "Starcraft.exe". Now
@@ -9,7 +9,8 @@ Task Manager shows. It is read from the file right before the program's process 
 Dock keeps the name of the Mac file a program was started from. Programs without one (or with
 Visual Studio's "TODO: ..." placeholder) get the name from Schnitzel's list, then their file name.
 
-Helper programs now have names of their own ("Steam Client WebHelper" instead of "Steam").
+Helper programs in the folder of a program that Schnitzel knows keep that program's name, as before:
+Steam's window belongs to steamwebhelper.exe, whose own name is "Steam Client WebHelper".
 
 CodeWeavers' Mac driver recognizes a few programs by that Mac file's name (EpicGamesLauncher.exe,
 GOG Galaxy's notifications, requests to quit), which patch 0004 already broke for programs in the
@@ -19,10 +20,40 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
-@@ -819,13 +819,218 @@
-     if (best_len) ret = strndup( best, best_len );
+@@ -769,10 +769,11 @@
+  * name as well. The longest matching path wins; if its name is empty, the program keeps its file
+  * name. Case is ignored for ASCII letters.
+  *
+- * Returns the name, or NULL to use the file name as CodeWeavers does.
++ * Returns the name, or NULL if there is none. in_folder says that it's the name of the program's folder,
++ * not of the program itself.
+  *
+  * Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later). */
+-static char *schnitzel_program_name( const char *image_path )
++static char *schnitzel_program_name( const char *image_path, BOOL *in_folder )
+ {
+     const char *env = getenv( "SCHNITZEL_PROGRAM_NAMES" );
+     char *list = NULL, *entry, *best = NULL, *ret = NULL;
+@@ -780,6 +781,7 @@
+     DWORD size;
+     WCHAR *listW;
+ 
++    *in_folder = FALSE;
+     if (!env || !*env || !image_path) return NULL;
+ 
+     /* macOS splits letters with accents in the environment into two when an app starts
+@@ -816,15 +818,237 @@
+         entry += len;
+         if (*entry) entry++;
+     }
+-    if (best_len) ret = strndup( best, best_len );
++    if (best_len)
++    {
++        ret = strndup( best, best_len );
++        *in_folder = best[-2] == '\\';
++    }
      free( list );
-     return ret;
++    return ret;
 +}
 +
 +/* Schnitzel: the name inside a program's file, the one Windows shows for it: FileDescription in its version
@@ -96,8 +127,8 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 +    if ((pos - start) & 1) pos++;
 +    block->value = pos < block->end ? pos : block->end;
 +    return TRUE;
- }
- 
++}
++
 +static BOOL schnitzel_block_is( const struct schnitzel_block *block, const char *name )
 +{
 +    const WCHAR *p = block->name;
@@ -217,29 +248,41 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
 +done:
 +    free( info );
 +    close( pe.fd );
-+    return ret;
+     return ret;
 +}
 +
 +/* The Mac path of the program's file, if there is one. */
 +static const char *schnitzel_program_file;
 +
++/* The name to show for a program. A helper in the folder of a program that Schnitzel knows gets that one's
++ * name: Steam's window belongs to steamwebhelper.exe, and nobody looks for "Steam Client WebHelper". Every
++ * other program gets the name in its own file, as on Windows, then the one Schnitzel knows. NULL for the
++ * file name. */
++static char *schnitzel_choose_name( const char *image_path, const char *file )
++{
++    BOOL in_folder;
++    char *known = schnitzel_program_name( image_path, &in_folder ), *own;
++
++    if ((known && in_folder) || !(own = schnitzel_file_description( file ))) return known;
++    free( known );
++    return own;
+ }
+ 
  static void replace_wineloader_path_with_link(char **wineloader_path, const char *image_path)
  {
      char *app_name = extract_exe_name(image_path);
 -    char *program_name = schnitzel_program_name(image_path);  /* Schnitzel */
 +    char *program_name;
- 
-+    /* Schnitzel: the name in the program's file, as on Windows, then the one Schnitzel knows. The Mac driver
-+     * recognizes some programs by their file name, which it can't read from the link any more. */
-+    if (!(program_name = schnitzel_file_description(schnitzel_program_file)))
-+        program_name = schnitzel_program_name(image_path);
++
++    program_name = schnitzel_choose_name(image_path, schnitzel_program_file);  /* Schnitzel */
++    /* Schnitzel: the Mac driver recognizes some programs by their file name, which it can't read from the
++     * link any more. */
 +    if (app_name) setenv("SCHNITZEL_EXE_NAME", app_name, 1);
 +    else unsetenv("SCHNITZEL_EXE_NAME");
-+
+ 
      if (program_name)
      {
-         char *preloader_path, *link_name = malloc(strlen(program_name) * 3 + 1), *out = link_name;
-@@ -1112,7 +1317,8 @@
+@@ -1112,7 +1336,8 @@
   *
   * argv[0] and argv[1] must be reserved for the preloader and loader respectively.
   */
@@ -249,7 +292,7 @@ Written for Schnitzel from scratch; licensed like Wine (LGPL-2.1-or-later).
  {
      WORD machine = pe_info->machine;
      ULONGLONG res_start = pe_info->base;
-@@ -1131,6 +1337,9 @@
+@@ -1131,6 +1356,9 @@
      putenv( preloader_reserve );
      putenv( socket_env );
      schnitzel_program_environment( image_path );  /* Schnitzel */
