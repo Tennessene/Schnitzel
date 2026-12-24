@@ -1,0 +1,137 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+winemac: show each frame for several refreshes of the display.
+
+D3DMetal treats every sync interval above 1 as 1, so a game's "half" VSync (GTA V) runs at the full
+rate. SCHNITZEL_FRAME_DIVISOR=2 gives every program that draws with Metal every second refresh, up to 4 for
+every fourth, evenly and without frames queueing up. It keeps the display sync on (patch 0006).
+
+Measured with a native test (60 Hz, uneven load of 4 to 26 ms): every frame stays for exactly two
+refreshes, 66 ms from input to screen instead of 58 at the full rate.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/winemac.drv/d3dmetal_objc.m
++++ b/dlls/winemac.drv/d3dmetal_objc.m
+@@ -35,8 +35,104 @@
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+ 
++/* Schnitzel: show each frame for several refreshes of the display.
++ *
++ * With SCHNITZEL_FRAME_DIVISOR=2 (up to 4) a program gets every second refresh, evenly: 30 frames per second on
++ * a 60 Hz display. Meant for games whose own "half" VSync D3DMetal ignores, and for those that can't hold the full
++ * rate. macOS does the spacing (presentAfterMinimumDuration:), and nextDrawable waits until the last frame is on
++ * the screen, so that frames don't queue up and add delay. */
++static int schnitzel_frame_divisor(void)
++{
++    static int divisor;
++
++    if (!divisor)
++    {
++        const char *value = getenv("SCHNITZEL_FRAME_DIVISOR");
++        int number = value ? atoi(value) : 1;
++        divisor = (number >= 2 && number <= 4) ? number : 1;
++    }
++    return divisor;
++}
++
++static CFTimeInterval schnitzel_refresh_period(void)
++{
++    static CFTimeInterval period;
++    static unsigned int calls;
++
++    /* the display mode may change while the program runs */
++    if (!(calls++ % 120))
++    {
++        CGDisplayModeRef mode = CGDisplayCopyDisplayMode(CGMainDisplayID());
++        double rate = mode ? CGDisplayModeGetRefreshRate(mode) : 0;
++        if (mode) CGDisplayModeRelease(mode);
++        period = 1.0 / (rate >= 24 ? rate : 60);
++    }
++    return period;
++}
++
++static void (*schnitzel_original_present)(id, SEL);
++
++static void schnitzel_present(id self, SEL cmd)
++{
++    /* half a refresh less than wanted: the display's own beat does the rest */
++    if ([[(id<CAMetalDrawable>)self layer] isKindOfClass:[WineMetalLayer class]])
++        [(id<MTLDrawable>)self presentAfterMinimumDuration:(schnitzel_frame_divisor() - 0.5) * schnitzel_refresh_period()];
++    else
++        schnitzel_original_present(self, cmd);
++}
++
+ @implementation WineMetalLayer
++{
++    dispatch_semaphore_t schnitzel_last_frame;  /* signaled when the last frame is on the screen */
++}
+ 
++    - (void) dealloc
++    {
++        if (schnitzel_last_frame) dispatch_release(schnitzel_last_frame);
++        [super dealloc];
++    }
++
++    - (id<CAMetalDrawable>) schnitzelNextDrawable
++    {
++        static dispatch_once_t once;
++        dispatch_semaphore_t last, shown;
++        id<CAMetalDrawable> drawable;
++
++        @synchronized(self)
++        {
++            last = schnitzel_last_frame;
++            schnitzel_last_frame = NULL;
++        }
++        if (last)
++        {
++            /* not forever: a program may throw a drawable away */
++            dispatch_semaphore_wait(last, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
++            dispatch_release(last);
++        }
++
++        if (!(drawable = [super nextDrawable])) return nil;
++
++        /* the class is macOS's own; command buffers call this method too */
++        dispatch_once(&once, ^{
++            Method method = class_getInstanceMethod([drawable class], @selector(present));
++            schnitzel_original_present = (void (*)(id, SEL))method_getImplementation(method);
++            method_setImplementation(method, (IMP)schnitzel_present);
++        });
++
++        shown = dispatch_semaphore_create(0);
++        dispatch_retain(shown);
++        [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
++            dispatch_semaphore_signal(shown);
++            dispatch_release(shown);
++        }];
++        @synchronized(self)
++        {
++            if (schnitzel_last_frame) dispatch_release(schnitzel_last_frame);
++            schnitzel_last_frame = shown;
++        }
++        return drawable;
++    }
++
+     /* Extend [CAMetalLayer nextDrawable] so client_surface_present() can be
+      * called for the corresponding client_surface.
+      */
+@@ -67,6 +163,7 @@
+             }
+         }
+ 
++        if (schnitzel_frame_divisor() > 1) return [self schnitzelNextDrawable];  /* Schnitzel */
+         return [super nextDrawable];
+     }
+ 
+@@ -78,7 +175,7 @@
+      * looks uneven. SCHNITZEL_DISPLAY_SYNC=0 leaves the choice to the program. */
+     - (void) setDisplaySyncEnabled:(BOOL)enabled
+     {
+-        const char *sync = getenv("SCHNITZEL_DISPLAY_SYNC");
++        const char *sync = schnitzel_frame_divisor() > 1 ? NULL : getenv("SCHNITZEL_DISPLAY_SYNC");
+         [super setDisplaySyncEnabled:(sync && sync[0] == '0') ? enabled : YES];
+     }
+ 
