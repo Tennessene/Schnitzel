@@ -117,6 +117,7 @@ private struct UpdatesSection: View {
 private struct ComponentRow<Details: View, Controls: View>: View {
     let version: String
     let kind: ComponentKind
+    var notes: [String] = []
     @ViewBuilder let details: Details
     @ViewBuilder let controls: Controls
 
@@ -124,7 +125,7 @@ private struct ComponentRow<Details: View, Controls: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(ComponentUpdates.title(version, kind: kind)).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.text)
-                    .textSelection(.enabled).help(version)
+                    .textSelection(.enabled).help(([version] + notes).joined(separator: "\n"))
                 details
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -203,10 +204,10 @@ private struct ComponentKindView: View {
     private var purpose: String {
         switch kind {
         case .engine: "Wine, which runs Windows programs on your Mac. Every \(SchnitzelInfo.pfanneSingular) needs one."
-        case .d3dMetal: "Apple's graphics for the newest games: DirectX 12."
-        case .legacyMetal: "Graphics for old games: DirectX up to 9 and 3dfx Glide, straight to Metal. Those games use it by themselves."
+        case .d3dMetal: "Apple's graphics for DirectX 12 games."
+        case .legacyMetal: "Graphics for DirectX 1 to 9, DirectDraw and 3dfx Glide games, straight to Metal. Those games use it by themselves."
         case .dxmt: "Graphics for DirectX 10 and 11 games, straight to Metal. Those games use it by themselves."
-        case .dxvk: "Draws DirectX 9 to 11 games through Vulkan. For when a game has trouble with its usual graphics."
+        case .dxvk: "A fallback for DirectX 9 to 11 games, through Vulkan. For when a game has trouble with its usual graphics."
         case .libraries: "Left over from an older engine. Schnitzel's own engines don't need them."
         }
     }
@@ -231,10 +232,11 @@ private struct InstalledRow: View {
 
     var body: some View {
         let usedBy = model.usage(of: component)
-        ComponentRow(version: component.version, kind: component.kind) {
+        ComponentRow(version: component.version, kind: component.kind, notes: component.manifest.notes) {
             if let problem = model.knownProblem(of: component) { Detail(problem, Palette.red) }
-            ForEach(component.manifest.notes, id: \.self) { Detail($0) }
+            // The technical notes (checksum, where it came from) are in the tooltip.
             Detail(usedBy.isEmpty ? "Not used by any \(SchnitzelInfo.pfanneSingular)" : "Used by \(usedBy.joined(separator: ", "))")
+                .help(component.manifest.notes.joined(separator: "\n"))
         } controls: {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([component.folder]) }
             Button("Move to Trash") { confirmingRemoval = true }
@@ -333,8 +335,8 @@ private struct LegacyMetalImportSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        PageSection(title: "Import a Build") {
-            Text("LegacyMetal draws old games straight with Metal: DirectDraw, Direct3D up to 9 and 3dfx Glide. It's early, and there are no downloads yet. Build it with “make component”, then choose its folder. Every build stays a version of its own. Use it on a game's page, under Graphics.")
+        PageSection(title: "Import a Version") {
+            Text("LegacyMetal is a separate project and still early. Download its zip from GitHub, open it, then choose the unpacked folder here. Every version stays next to the others.")
                 .font(.system(size: 13))
                 .lineSpacing(2)
                 .foregroundStyle(Palette.secondary)
@@ -343,6 +345,9 @@ private struct LegacyMetalImportSection: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 12)
             HStack(spacing: 8) {
+                Link("Get LegacyMetal from GitHub", destination: LegacyMetalImport.downloadPage)
+                    .font(.system(size: 13, weight: .medium))
+                    .tint(Palette.accentText)
                 Spacer(minLength: 0)
                 Button("Choose Folder…") { chooseFolder() }.buttonStyle(.pill)
             }
@@ -356,7 +361,7 @@ private struct LegacyMetalImportSection: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.prompt = "Import"
-        panel.message = "Choose LegacyMetal's folder after building it, or its build/component folder."
+        panel.message = "Choose LegacyMetal's unpacked folder, or its build/component folder if you built it yourself."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await model.importLegacyMetal(from: url) }
     }

@@ -46,7 +46,7 @@ final class AppModel {
 
     /// The programs found in each Pfanne, hidden ones included.
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
-    /// Which of them should use DXVK by themselves, as the next start will find it.
+    /// What they should use by themselves (graphics, Faster math), as the next start will find it.
     private var detected: [Pfanne.ID: DetectedGraphics.Found] = [:]
     /// What the files of each game say about its graphics.
     private var gameGraphics: [URL: GameGraphics] = [:]
@@ -706,7 +706,7 @@ final class AppModel {
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
-            // Older games get DXVK and faster x87 by themselves.
+            // Every game gets its own graphics, and 32-bit ones faster x87.
             if let detected = await Task.detached(operation: { DetectedGraphics.refreshed(for: pfanne) }).value {
                 update(pfanne) { $0.detected = detected }
             }

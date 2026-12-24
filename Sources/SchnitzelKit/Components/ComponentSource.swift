@@ -68,14 +68,14 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// since 26.3.0-7: the same DXVK CrossOver ships.
     public static let schnitzelDXVK = ComponentSource(
         id: "schnitzel-dxvk", kind: .dxvk, displayName: "Schnitzel DXVK",
-        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source, the version CrossOver uses.",
+        summary: "A fallback for DirectX 9, 10 and 11, through Vulkan and MoltenVK: DXVK 1.10.3 built in the open from CodeWeavers' source, the version CrossOver uses.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-dxvk-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-dxvk",
         tagPrefix: "engine-", includesPrereleases: true)
 
     public static let dxmt = ComponentSource(
         id: "dxmt", kind: .dxmt, displayName: "DXMT",
-        summary: "DirectX 10 and 11 through Metal, by 3Shain for CodeWeavers.",
+        summary: "By 3Shain for CodeWeavers, open source.",
         repository: "3Shain/dxmt",
         // DXMT only works as builtin DLLs inside the engine. Up to 0.80 the file name says so;
         // from 0.81 on there is only that build, with ARM files next to the Intel ones

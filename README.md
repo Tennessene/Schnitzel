@@ -56,14 +56,17 @@ The app icon is an original illustration drawn in code. After changing [scripts/
 
 ## Graphics backends
 
-| Setting | What it's for |
-|---|---|
-| **Auto** | The default. Every game gets what suits it: LegacyMetal for DirectX 1 to 9 and Glide, DXMT for 10 and 11, D3DMetal for 12. Without those, DXVK or WineD3D. |
-| **D3DMetal** | Apple's DirectX 11 and 12. |
-| **LegacyMetal** | DirectX 1 to 9, DirectDraw and 3dfx Glide through Metal. Early; chosen per game. |
-| **DXMT** | DirectX 10 and 11 through Metal, open source. |
-| **DXVK** | DirectX 9, 10 and 11 through Vulkan and MoltenVK, open source. |
-| **WineD3D** | Wine's own. Works with the most old programs, slowest for games. |
+On **Auto**, the default, Schnitzel looks at each game's files and picks:
+
+| The game uses | It gets | |
+|---|---|---|
+| DirectX 1 to 9, DirectDraw, 3dfx Glide | **LegacyMetal** | Straight to Metal. [A project of its own](https://github.com/Tennessene/LegacyMetal), still early; import it in Components. |
+| DirectX 10 or 11 | **DXMT** | Straight to Metal, open source. |
+| DirectX 12, or both 11 and 12 | **D3DMetal** | Apple's, straight to Metal. |
+
+Two more are **fallbacks**, for when one of these isn't installed or a game has trouble with it: **DXVK** (DirectX 9 to 11 through Vulkan and MoltenVK) and **WineD3D** (Wine's own, works with the most programs, slowest for games).
+
+You can choose something else on a game's page, or for a whole Pfanne.
 
 ## D3DMetal
 

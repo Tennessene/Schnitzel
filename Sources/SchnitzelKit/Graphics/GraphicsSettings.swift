@@ -20,10 +20,10 @@ import Foundation
 
 /// The graphics layer a user picks for a Pfanne.
 public enum GraphicsLayer: String, CaseIterable, Codable, Sendable {
-    /// D3DMetal if imported, otherwise WineD3D. Never DXMT: DXMT's d3d11 lacks
-    /// `SwapDeviceContextState`, which Chromium-based launchers call (the Rockstar Games
-    /// Launcher never gets past it), and Auto applies to every program in the Pfanne.
-    /// Single games get DXMT by themselves, the whole Pfanne only when chosen (see SCHNITZEL_PLAN.md, Architecture).
+    /// Every game gets its own: LegacyMetal for DirectX 1 to 9, DirectDraw and Glide, DXMT for 10
+    /// and 11, D3DMetal for 12, with DXVK and WineD3D as fallbacks (`DetectedGraphics`; see
+    /// SCHNITZEL_PLAN.md, Architecture). Everything else in the Pfanne, launchers included, uses
+    /// D3DMetal if it's imported, otherwise WineD3D. Never DXMT for all of them.
     case auto
     case d3dMetal
     case dxmt
