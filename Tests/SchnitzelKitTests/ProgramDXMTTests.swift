@@ -59,6 +59,22 @@ import Testing
         #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics).split(separator: ";").contains("ten.exe"))
     }
 
+    /// Tested December 24, 2026: the launcher's window is the same with DXMT 0.81 as with WineD3D.
+    @Test func theRockstarLauncherGetsDXMTFrom081On() throws {
+        let launcher = #"Rockstar Games\Launcher\Launcher.exe"#
+        for (dxmt, gets) in [("dxmt-v0.80", false), ("dxmt-v0.81", true), ("dxmt-v0.100", true), ("mullion-v0.5.1", false)] {
+            var settings = PfanneSettings(name: "P")
+            settings.pins = Self.pins
+            settings.pins.dxmt = dxmt
+            // By its path: other programs are called launcher.exe too.
+            #expect(ProgramDefaults.dxmtList(settings.effectivePrograms) == (gets ? launcher : ""), "\(dxmt)")
+            let graphics = try ResolvedGraphics.resolve(layer: .auto, pins: settings.pins)
+            #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics) == launcher)
+            settings.graphics.layer = .wineD3D
+            #expect(ProgramDefaults.dxmtList(settings.effectivePrograms).isEmpty)
+        }
+    }
+
     @Test func wineGetsItsFolderBesideLegacyMetals() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let store = ComponentStore(root: scratch.url.appending(path: "Components"))
@@ -66,7 +82,7 @@ import Testing
         _ = try await store.install(.engine, version: engine, archive: try await scratch.archive(
             try scratch.tree("e", ComponentStoreTests.sikarugirStyleEngine), name: "e.tar.gz"), source: "test")
         let files = ["d3d11", "dxgi", "d3d10core", "winemetal"].flatMap { name in ["x86_64-windows", "i386-windows"].map { ("v1/\($0)/\(name).dll", dll) } }
-        let dxmt = try await store.install(.dxmt, version: "dxmt-v1", archive: try await scratch.archive(
+        let dxmt = try await store.install(.dxmt, version: "dxmt-v0.80", archive: try await scratch.archive(
             try scratch.tree("t", Dictionary(uniqueKeysWithValues: files + [("v1/x86_64-unix/winemetal.so", "mac")])), name: "t.tar.gz"), source: "test")
         let legacy = try await LegacyMetalImport.importLegacyMetal(from: LegacyMetalTests().repository(scratch, "lm"), store: store)
         var pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "P", engine: engine)

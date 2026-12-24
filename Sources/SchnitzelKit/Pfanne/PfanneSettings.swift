@@ -191,6 +191,12 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// this Pfanne's own (from the user or a preset).
     public var effectivePrograms: [String: ProgramSettings] {
         var result = ProgramDefaults.effective(programs)
+        // The Rockstar Games Launcher, off WineD3D: DXMT has what it needs since 0.81. Older ones stop
+        // at its first window.
+        if usesDXMTByItself, let dxmt = pins.dxmt, dxmt.hasPrefix("dxmt-v"),
+           dxmt.compare("dxmt-v0.81", options: .numeric) != .orderedAscending, programs["launcher.exe"] == nil {
+            result["launcher.exe"]?.usesDXMT = true
+        }
         // Before DXVK, which only gets what DXMT can't have here.
         for program in detectedDXMT where usesDXMTByItself && graphicsChoice(for: program) == nil {
             let found = ProgramSettings(usesDXVK: false, usesDXMT: true)

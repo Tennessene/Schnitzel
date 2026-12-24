@@ -121,6 +121,7 @@ public enum ProgramDefaults {
             commandLineAppend: "--in-process-gpu --disable-gpu --disable-gpu-compositing",
             avoidsDXVK: true,
             reason: "Rockstar's launcher and Social Club overlay need these on Wine for macOS"),
+        // With DXMT 0.81 or newer in the Pfanne it gets that instead (`PfanneSettings.effectivePrograms`).
         // The Rockstar Games Launcher draws with Direct2D, which needs a Direct3D 10.1 device;
         // D3DMetal's dxgi doesn't implement that, so the launcher fails to initialize.
         // CrossOver 26.3 gives this launcher Wine's own d3d DLLs and Social Club D3DMetal's
@@ -137,12 +138,17 @@ public enum ProgramDefaults {
     public static func wineGraphicsList(_ programs: [String: ProgramSettings], graphics: ResolvedGraphics) -> String {
         programs.keys.sorted().compactMap { key -> String? in
             guard let settings = programs[key] else { return nil }
-            if usesDXVK(key, programs, graphics: graphics) || settings.usesDXMT == true && isListable(key) { return key }
-            guard settings.usesWineGraphics == true else { return nil }
-            let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
-            let entry = ending.isEmpty ? key : ending
-            return isListable(entry) ? entry : nil
+            if usesDXVK(key, programs, graphics: graphics) { return key }
+            return settings.usesWineGraphics == true || settings.usesDXMT == true ? listEntry(key, settings) : nil
         }.joined(separator: ";")
+    }
+
+    /// How Wine's lists name a program: by the end of its path if it has one, else by file name.
+    /// Nil for a name the lists can't hold.
+    private static func listEntry(_ key: String, _ settings: ProgramSettings) -> String? {
+        let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
+        let entry = ending.isEmpty ? key : ending
+        return isListable(entry) ? entry : nil
     }
 
     /// Whether `program` gets DXVK for itself, in a Pfanne that doesn't use it for everything.
@@ -161,7 +167,9 @@ public enum ProgramDefaults {
 
     /// The programs that use DXMT for themselves, as Wine reads them from its variable.
     public static func dxmtList(_ programs: [String: ProgramSettings]) -> String {
-        programs.keys.sorted().filter { programs[$0]?.usesDXMT == true && isListable($0) }.joined(separator: ";")
+        programs.keys.sorted().compactMap { key in
+            programs[key].flatMap { $0.usesDXMT == true ? listEntry(key, $0) : nil }
+        }.joined(separator: ";")
     }
 
     /// The programs with `fastMath`, as Wine patch 0020 reads them.

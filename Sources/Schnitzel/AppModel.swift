@@ -299,8 +299,8 @@ final class AppModel {
         defer { downloads[component.id] = nil }
         let id = component.id
         do {
-            _ = try await ComponentDownloader(store: componentStore).download(component) { progress in
-                Task { @MainActor [weak self] in
+            _ = try await ComponentDownloader(store: componentStore).download(component) { [weak self] progress in
+                Task { @MainActor in
                     if self?.downloads[id] != nil { self?.downloads[id] = progress }
                 }
             }
@@ -621,8 +621,8 @@ final class AppModel {
             }
             for (launcher, installer) in recipes.installers(for: preset) {
                 presetProgress[pfanne.id] = "Downloading \(launcher.name)…"
-                let file = try await PresetInstall.download(installer) { fraction in
-                    Task { @MainActor [weak self] in
+                let file = try await PresetInstall.download(installer) { [weak self] fraction in
+                    Task { @MainActor in
                         guard self?.presetProgress[pfanne.id]?.hasPrefix("Downloading") == true else { return }
                         self?.presetProgress[pfanne.id] = "Downloading \(launcher.name)… \(Int(fraction * 100))%"
                     }
