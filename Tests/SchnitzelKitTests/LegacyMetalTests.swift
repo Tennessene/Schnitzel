@@ -47,6 +47,24 @@ import Testing
         #expect(store.installed(.legacyMetal).isEmpty)
     }
 
+    /// Where DXVK draws for everything, Wine prefers its DLLs. LegacyMetal's are builtin ones, so a program that
+    /// uses it needs "builtin", and taking the choice back has to remove that again.
+    @Test func comesBeforeDXVKForTheWholePfanne() throws {
+        var settings = PfanneSettings(name: "P")
+        settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", legacyMetal: "l")
+        settings.graphics.layer = .dxvk
+        settings.setGraphicsChoice(.legacyMetal, for: "old.exe")
+        #expect(settings.drawsWithDXVK("old.exe") == false && settings.drawsWithDXVK("other.exe") == true)
+        let graphics = try ResolvedGraphics.resolve(layer: .dxvk, pins: settings.pins)
+        func value(_ settings: PfanneSettings) -> RegistryValue? {
+            PfanneRegistry.plan(graphics: graphics, dxvkDLLs: ["d3d9"], highResolutionMode: false, programs: settings.effectivePrograms)
+                .value(PfanneRegistry.appDefaultsKey + "\\old.exe\\DllOverrides", "d3d9")
+        }
+        #expect(value(settings) == .string("builtin"))
+        settings.setGraphicsChoice(nil, for: "old.exe")
+        #expect(value(settings) == .delete)
+    }
+
     @Test func aChoiceReplacesTheOneBefore() throws {
         var settings = PfanneSettings(name: "P")
         settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m", legacyMetal: "l")

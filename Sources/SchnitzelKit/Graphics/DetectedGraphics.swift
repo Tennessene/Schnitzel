@@ -122,7 +122,7 @@ extension PfanneSettings {
     public func drawsWithDXVK(_ program: String) -> Bool? {
         guard let graphics = try? ResolvedGraphics.resolve(layer: self.graphics.layer, pins: pins) else { return nil }
         let key = ProgramSettings.key(for: program), programs = effectivePrograms
-        return graphics.defaultSlot == .native ? programs[key]?.avoidsDXVK != true
+        return graphics.defaultSlot == .native ? programs[key]?.avoidsDXVK != true && programs[key]?.usesLegacyMetal != true
             : ProgramDefaults.usesDXVK(key, programs, graphics: graphics)
     }
 }

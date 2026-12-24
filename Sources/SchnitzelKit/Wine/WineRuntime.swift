@@ -184,7 +184,7 @@ public struct WineRuntime: Sendable {
         let placeholders = legacyMetal.map(LegacyMetalPlaceholders.names(in:)) ?? []
         let parts = [
             // Raise this when applying the same settings does something new.
-            "registry=4",
+            "registry=5",
             "engine=\(engine.version)",
             "windows=\(settings.wine.windowsVersion.rawValue)",
             "highres=\(settings.wine.highResolutionMode)",
@@ -197,6 +197,7 @@ public struct WineRuntime: Sendable {
                     let program = settings.effectivePrograms[name]
                     return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
                         + (program?.usesDXVK.map { ":usesDXVK=\($0)" } ?? "")
+                        + (program?.usesLegacyMetal == true ? ":usesLegacyMetal" : "")
                 }.joined(separator: ",")
         ] + (placeholders.isEmpty ? [] : ["placeholders=" + placeholders.joined(separator: ",")])
         return parts.joined(separator: ";")
