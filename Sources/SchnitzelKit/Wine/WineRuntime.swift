@@ -30,7 +30,7 @@ public struct WineRuntime: Sendable {
     public let graphics: ResolvedGraphics
     public let dxvk: InstalledComponent?
     public let overlay: InstalledComponent?
-    /// Shared libraries Wine loads at runtime (temporary reference component for now).
+    /// Shared libraries Wine loads at runtime (only older engines need them as a component).
     public let libraries: InstalledComponent?
     /// Set only if a program in the Pfanne uses it.
     public let legacyMetal: InstalledComponent?

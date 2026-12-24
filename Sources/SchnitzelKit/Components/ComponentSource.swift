@@ -40,11 +40,6 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
     /// Only releases whose tag starts with this count. Lets one repository publish engine
     /// releases next to app releases.
     public var tagPrefix: String? = nil
-    /// A text file listing the asset names (without extension) the maintainers support,
-    /// best first. Without it, the newest version comes first.
-    public var supportedListURL: URL? = nil
-    /// A stand-in that Schnitzel's own builds will replace (see SCHNITZEL_PLAN.md).
-    public var isTemporaryReference: Bool = false
     /// Also list GitHub pre-releases (labelled as such). Drafts are never listed: GitHub
     /// hides them, and their files, from anyone not signed in to the repository.
     public var includesPrereleases: Bool = false
@@ -57,46 +52,16 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
 
     // MARK: Sources
 
-    public static let sikarugirEngines = ComponentSource(
-        id: "sikarugir-engines", kind: .engine, displayName: "Sikarugir engines",
-        summary: "For comparison only, replaced by Schnitzel's own engine. Wine 11 with CrossOver patches, built by Gcenx for Sikarugir; supports MSync and D3DMetal.",
-        repository: "Sikarugir-App/Engines",
-        assetPattern: #"^(WS12Wine.+)\.tar\.xz$"#, versionPrefix: "sikarugir-engine",
-        supportedListURL: URL(string: "https://raw.githubusercontent.com/Sikarugir-App/Engines/main/EngineList.txt"),
-        isTemporaryReference: true,
-        knownProblems: [
-            // Checked November 2026 on macOS 26.6: every Windows process after the first
-            // exits at once ("failed to start wineboot 1"), so no Pfanne can be created.
-            // Sikarugir's maintainer says its engines only work inside Sikarugir
-            // (Sikarugir-App/Sikarugir#295); 10.0_8 works in Schnitzel.
-            "sikarugir-engine-WS12WineSikarugir11.0_1":
-                "This engine only works inside Sikarugir's own app: Wine can't start any Windows program with it in Schnitzel. Use sikarugir-engine-WS12WineSikarugir10.0_8 instead."
-        ])
-
     /// Schnitzel's own engine, built from CodeWeavers' Wine source by this repository's
     /// GitHub Actions workflow (`engines/`). Each release is tagged `engine-<CrossOver
     /// version>-<build>` and holds `schnitzel-engine-<CrossOver version>-<build>.tar.xz`.
     /// The default since 26.3.0-7, the first release Anston tested with GStreamer (M7) in it.
     public static let schnitzelEngines = ComponentSource(
-        id: "schnitzel-engines", kind: .engine, displayName: "Schnitzel engines",
+        id: "schnitzel-engines", kind: .engine, displayName: "Schnitzel Engine",
         summary: "Schnitzel's own engine: Wine built in the open from CodeWeavers' Wine source, with MSync, D3DMetal support and its own runtime libraries.",
         repository: "Tennessene/Schnitzel",
         assetPattern: #"^schnitzel-engine-(.+)\.tar\.xz$"#, versionPrefix: "schnitzel-engine",
         tagPrefix: "engine-", includesPrereleases: true)
-
-    public static let wineHQEngines = ComponentSource(
-        id: "winehq-engines", kind: .engine, displayName: "WineHQ builds",
-        summary: "For comparison only. Official Wine devel and staging builds by Gcenx, without MSync or the Mac driver hooks D3DMetal needs.",
-        repository: "Gcenx/macOS_Wine_builds",
-        assetPattern: #"^wine-((?:devel|staging)-.+)-osx64\.tar\.xz$"#, versionPrefix: "winehq")
-
-    public static let dxvk = ComponentSource(
-        id: "dxvk-macos", kind: .dxvk, displayName: "DXVK-macOS",
-        summary: "DirectX 9, 10 and 11 through Vulkan and MoltenVK, by Gcenx.",
-        repository: "Gcenx/DXVK-macOS",
-        // The plain build: Schnitzel installs DXVK as native DLLs in system32.
-        assetPattern: #"^dxvk-macOS-async-(.+)\.tar\.gz$"#, excludePattern: #"(builtin|CrossOver)"#,
-        versionPrefix: "dxvk-macos")
 
     /// CodeWeavers' DXVK 1.10.3, built by the same workflow and released next to the engine
     /// (same tag and version): `schnitzel-dxvk-<CrossOver version>-<build>.tar.xz`. The default
@@ -126,22 +91,14 @@ public struct ComponentSource: Sendable, Identifiable, Equatable {
         repository: "dttdrv/mullion",
         assetPattern: #"^mullion-(v.+)\.tar\.gz$"#, versionPrefix: "mullion", includesPrereleases: true)
 
-    public static let sikarugirTemplateLibraries = ComponentSource(
-        id: "sikarugir-template-libraries", kind: .libraries, displayName: "Libraries from Sikarugir's Template",
-        summary: "Only needed for engines that don't bring their own libraries (Schnitzel's engine does). Only the open-source libraries Wine loads (FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and what they need) are kept; everything else in the download is discarded.",
-        repository: "Sikarugir-App/Template",
-        assetPattern: #"^Template-(1\.0\.\d+)\.tar\.xz$"#, versionPrefix: "sikarugir-template",
-        supportedListURL: URL(string: "https://raw.githubusercontent.com/Sikarugir-App/Template/main/NewestVersion.txt"),
-        isTemporaryReference: true)
-
     public static let all: [ComponentSource] = [
-        .schnitzelEngines, .sikarugirEngines, .wineHQEngines, .dxvk, .schnitzelDXVK, .dxmt, .mullion, .sikarugirTemplateLibraries
+        .schnitzelEngines, .schnitzelDXVK, .dxmt, .mullion
     ]
 
     /// The one setting that decides which source is the default for each kind: its
     /// recommended version gets the "Recommended" label and is what new Pfannen use.
-    /// Runtime libraries have no default: Schnitzel's engine brings its own, and only the
-    /// older engines from other sources need the component (see SCHNITZEL_PLAN.md).
+    /// Runtime libraries have no source: Schnitzel's engine brings its own. Pfannen that still
+    /// use an older engine with separate libraries keep working.
     public static let defaultSourceIDs: [ComponentKind: String] = [
         .engine: schnitzelEngines.id,
         .dxvk: schnitzelDXVK.id,
@@ -207,20 +164,10 @@ public struct AvailableComponent: Sendable, Codable, Identifiable, Equatable, Ha
     public let releaseTag: String
     /// The version Schnitzel suggests: the first one from the default source.
     public var isRecommended: Bool = false
-    /// Listed as supported by the source's maintainers (only for sources with a supported list).
-    public var isSupported: Bool = true
     /// Published as a GitHub pre-release (a test build).
     public var isPrerelease: Bool = false
     /// Why this version doesn't work in Schnitzel, if it is known not to.
     public var knownProblem: String? = nil
-
-    /// The asset name without its archive extension, as supported lists name it.
-    var assetStem: String {
-        for suffix in [".tar.xz", ".tar.gz", ".tar.bz2", ".tar", ".zip"] where assetName.hasSuffix(suffix) {
-            return String(assetName.dropLast(suffix.count))
-        }
-        return assetName
-    }
 }
 
 /// Identifies a source in `AvailableComponent` without carrying the whole definition.
@@ -283,46 +230,20 @@ public struct ReleaseCatalog: Sendable {
         }
         available = Self.removingDuplicates(available).sorted { $0.published > $1.published }
 
-        var supported: [String]? = nil
-        if let listURL = source.supportedListURL {
-            var listRequest = URLRequest(url: listURL)
-            listRequest.timeoutInterval = 30
-            // The list only changes the order; without it everything still works.
-            if let (listData, listResponse) = try? await session.data(for: listRequest),
-               (listResponse as? HTTPURLResponse)?.statusCode == 200 {
-                supported = String(decoding: listData, as: UTF8.self)
-                    .split(whereSeparator: \.isNewline)
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }
-            }
-        }
         let marked = available.map { component -> AvailableComponent in
             var component = component
             component.knownProblem = source.knownProblems[component.version]
             return component
         }
-        return Self.order(marked, supported: supported, isDefaultSource: source.isDefault,
+        return Self.order(marked, isDefaultSource: source.isDefault,
                           testedVersion: source.testedVersion)
     }
 
-    /// Puts supported versions first, in the maintainers' order, then the rest newest first.
-    /// Marks one as recommended, if the source is the default for its kind: `testedVersion`
+    /// Marks one version as recommended, if the source is the default for its kind: `testedVersion`
     /// if it's there, otherwise the first one without a known problem, a finished release
     /// rather than a test build.
-    static func order(_ available: [AvailableComponent], supported: [String]?,
-                      isDefaultSource: Bool, testedVersion: String? = nil) -> [AvailableComponent] {
-        var result: [AvailableComponent]
-        if let supported {
-            let listed = supported.compactMap { name in available.first { $0.assetStem == name } }
-            let rest = available.filter { !supported.contains($0.assetStem) }.map { component -> AvailableComponent in
-                var component = component
-                component.isSupported = false
-                return component
-            }
-            result = listed + rest
-        } else {
-            result = available
-        }
+    static func order(_ available: [AvailableComponent], isDefaultSource: Bool, testedVersion: String? = nil) -> [AvailableComponent] {
+        var result = available
         if isDefaultSource, let index = result.firstIndex(where: { $0.version == testedVersion })
             ?? result.firstIndex(where: { $0.knownProblem == nil && !$0.isPrerelease })
             ?? result.firstIndex(where: { $0.knownProblem == nil }) {

@@ -166,14 +166,14 @@ struct NewPfanneSheet: View {
                         .buttonStyle(.pill)
                     } else {
                         PopUp(title: "Wine engine", selection: $engine, options: engines.map { engine in
-                            (Optional(engine.version), model.knownProblem(of: engine) != nil ? "\(engine.version) (doesn't work in Schnitzel)"
-                                : engine.componentSource?.isTemporaryReference == true ? "\(engine.version) (temporary reference)" : engine.version)
+                            (Optional(engine.version), ComponentUpdates.title(engine.version, kind: .engine)
+                                + (model.knownProblem(of: engine) != nil ? " (doesn't work in Schnitzel)" : ""))
                         })
                     }
                 }
                 if let problem { WarningRow(problem) }
-                if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
-                    WarningRow("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.")
+                if engine != nil, model.installed(.libraries).isEmpty, model.needsLibraries(engine: engine) {
+                    WarningRow("This engine has no runtime libraries: text, HTTPS, Vulkan and controllers won't work. Choose one of Schnitzel's engines.")
                 }
             }
             Text("Windows 10, \(model.installed(.d3dMetal).isEmpty ? "no D3DMetal yet" : "D3DMetal") and the default versions of the other components. You can change all of this later.")

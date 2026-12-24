@@ -386,7 +386,7 @@ struct Scratch {
         let store = ComponentStore(root: scratch.url.appending(path: "Components"))
         let libraries = try await store.install(
             .libraries, version: "sikarugir-template-1.0.27", archive: try await fakeTemplate(scratch),
-            source: "test", sourceID: ComponentSource.sikarugirTemplateLibraries.id)
+            source: "test", sourceID: "sikarugir-template-libraries")
 
         let kept = Set(try FileManager.default.contentsOfDirectory(atPath: libraries.root.path))
         #expect(kept == [
@@ -397,7 +397,7 @@ struct Scratch {
         // Nothing else from the download survives.
         let everything = (FileManager.default.enumerator(atPath: libraries.folder.path)?.allObjects as? [String]) ?? []
         #expect(!everything.contains { $0.contains("Template-1.0.27.app") || $0.contains("d3dshared") || $0.contains("Sikarugir") })
-        #expect(libraries.manifest.notes.first?.contains("Temporary") == true)
+        #expect(libraries.manifest.notes.first?.contains("open-source libraries") == true)
 
         // The Vulkan driver file points at MoltenVK next to it.
         let icd = libraries.root.appending(path: "vulkan/icd.d/MoltenVK_icd.json")

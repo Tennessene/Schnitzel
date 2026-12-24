@@ -22,12 +22,18 @@ import SwiftUI
 
 /// Updates, then installed and downloadable components.
 struct ComponentsPage: View {
+    @Environment(AppModel.self) private var model
     @State private var kind = ComponentKind.engine
+
+    /// Runtime libraries only while some are left from an older engine: Schnitzel's bring their own.
+    private var kinds: [ComponentKind] {
+        [.engine, .d3dMetal, .legacyMetal, .dxmt, .dxvk] + (model.installed(.libraries).isEmpty ? [] : [.libraries])
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Components") {
-                Segments(title: "Kind of component", selection: $kind, options: [ComponentKind.engine, .libraries, .dxvk, .dxmt, .d3dMetal, .legacyMetal].map {
+                Segments(title: "Kind of component", selection: $kind, options: kinds.map {
                     ($0, $0 == .engine ? "Wine Engines" : $0 == .libraries ? "Libraries" : $0.displayName)
                 })
             }
@@ -80,7 +86,7 @@ private struct UpdatesSection: View {
             }
         }
         .designDialog(isPresented: $confirmingCleanup, title: "Move unused versions to the Trash?",
-                      message: unused.map(\.version).joined(separator: "\n") + "\n\nYou can get them back from the Trash until you empty it.") {
+                      message: unused.map { ComponentUpdates.title($0.version, kind: $0.kind) }.joined(separator: "\n") + "\n\nYou can get them back from the Trash until you empty it.") {
             Button("Cancel") { confirmingCleanup = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
             Button("Move to Trash") {
                 confirmingCleanup = false
@@ -110,13 +116,15 @@ private struct UpdatesSection: View {
 /// A version's name with its notes under it, and controls on the right.
 private struct ComponentRow<Details: View, Controls: View>: View {
     let version: String
+    let kind: ComponentKind
     @ViewBuilder let details: Details
     @ViewBuilder let controls: Controls
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(version).font(.system(size: 13, weight: .medium).monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
+                Text(ComponentUpdates.title(version, kind: kind)).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.text)
+                    .textSelection(.enabled).help(version)
                 details
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -148,6 +156,12 @@ private struct ComponentKindView: View {
     var body: some View {
         let installed = model.installed(kind)
         VStack(alignment: .leading, spacing: 22) {
+            Text(purpose)
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
             PageSection(title: "Installed") {
                 if installed.isEmpty { SettingRow(title: "Nothing installed yet.") {} }
                 ForEach(installed) { InstalledRow(component: $0) }
@@ -186,6 +200,17 @@ private struct ComponentKindView: View {
         }
     }
 
+    private var purpose: String {
+        switch kind {
+        case .engine: "Wine, which runs Windows programs on your Mac. Every \(SchnitzelInfo.pfanneSingular) needs one."
+        case .d3dMetal: "Apple's graphics for newer 64-bit games: DirectX 11 and 12."
+        case .legacyMetal: "Graphics for old games: DirectX up to 9 and 3dfx Glide, straight to Metal. Choose it on a game's page."
+        case .dxmt: "Another way to draw DirectX 10 and 11 games, for when D3DMetal has trouble with one."
+        case .dxvk: "Draws DirectX 9 to 11 games through Vulkan. Games that need DirectX 10 get it by themselves."
+        case .libraries: "Left over from an older engine. Schnitzel's own engines don't need them."
+        }
+    }
+
     private func chooseArchive() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -193,7 +218,7 @@ private struct ComponentKindView: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.archive, .gzip, .data]
         panel.prompt = "Install"
-        panel.message = "Choose a \(kind.displayName) archive, for example schnitzel-engine-26.3.0-1.tar.xz. Keep its original file name."
+        panel.message = "Choose a \(kind.displayName) archive. Keep its original file name."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task { await model.installFromFile(url, kind: kind) }
     }
@@ -206,8 +231,7 @@ private struct InstalledRow: View {
 
     var body: some View {
         let usedBy = model.usage(of: component)
-        ComponentRow(version: component.version) {
-            if component.componentSource?.isTemporaryReference == true { TemporaryBadge() }
+        ComponentRow(version: component.version, kind: component.kind) {
             if let problem = model.knownProblem(of: component) { Detail(problem, Palette.red) }
             ForEach(component.manifest.notes, id: \.self) { Detail($0) }
             Detail(usedBy.isEmpty ? "Not used by any \(SchnitzelInfo.pfanneSingular)" : "Used by \(usedBy.joined(separator: ", "))")
@@ -218,7 +242,7 @@ private struct InstalledRow: View {
                 .help(usedBy.isEmpty ? "" : "Switch these \(SchnitzelInfo.pfannePlural) to another version first.")
         }
         .designDialog(isPresented: $confirmingRemoval, title: "Move \(component.kind.displayName) to the Trash?",
-                      message: "\(component.version) isn't used by any \(SchnitzelInfo.pfanneSingular). You can get it back from the Trash until you empty it.") {
+                      message: "\(ComponentUpdates.title(component.version, kind: component.kind)) isn't used by any \(SchnitzelInfo.pfanneSingular). You can get it back from the Trash until you empty it.") {
             Button("Cancel") { confirmingRemoval = false }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
             Button("Move to Trash") {
                 confirmingRemoval = false
@@ -232,15 +256,13 @@ private struct InstalledRow: View {
 private struct AvailableSection: View {
     @Environment(AppModel.self) private var model
     let source: ComponentSource
+    @State private var showingOlder = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(source.displayName).font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
-                        if source.isTemporaryReference { TemporaryBadge() }
-                    }
+                    Text("Download \(source.displayName)").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.text).accessibilityAddTraits(.isHeader)
                     Detail(source.summary)
                 }
                 Spacer(minLength: 0)
@@ -256,7 +278,14 @@ private struct AvailableSection: View {
                 if available.isEmpty, !model.isLoadingCatalog(source), model.catalogErrors[source.id] == nil {
                     SettingRow(title: "Nothing to download here.") {}
                 }
-                ForEach(available) { AvailableRow(component: $0, match: model.match($0)) }
+                // Newest first. Up to the recommended one, or only the newest.
+                let current = (available.firstIndex(where: \.isRecommended) ?? 0) + 1
+                ForEach(showingOlder ? available : Array(available.prefix(current))) { AvailableRow(component: $0, match: model.match($0)) }
+                if available.count > current {
+                    SettingRow(title: "\(available.count - current) older version\(available.count - current == 1 ? "" : "s")") {
+                        Button(showingOlder ? "Hide" : "Show") { showingOlder.toggle() }.buttonStyle(.pill)
+                    }
+                }
             }
         }
         .task { await model.loadCatalog(source) }
@@ -269,7 +298,7 @@ private struct AvailableRow: View {
     let match: ComponentMatch
 
     var body: some View {
-        ComponentRow(version: component.version) {
+        ComponentRow(version: component.version, kind: component.kind) {
             if component.isPrerelease {
                 Detail("Test build", Palette.amber).fontWeight(.semibold)
                     .help("Published as a pre-release on GitHub: a build that is still being tested.")
@@ -278,8 +307,6 @@ private struct AvailableRow: View {
                 Detail("Recommended", Palette.accentText).fontWeight(.semibold)
             } else if component.knownProblem != nil {
                 Detail("Doesn't work in Schnitzel", Palette.red).fontWeight(.semibold)
-            } else if !component.isSupported {
-                Detail("Not supported by its maintainers")
             }
             Detail("\(component.published.formatted(date: .abbreviated, time: .omitted)) · \(ByteCountFormatter.string(fromByteCount: component.size, countStyle: .file))\(component.sha256 == nil ? " · no checksum" : "")")
         } controls: {
@@ -299,19 +326,6 @@ private struct AvailableRow: View {
                 Button("Download") { Task { await model.download(component) } }
             }
         }
-    }
-}
-
-/// Marks components that Schnitzel's own builds will replace.
-private struct TemporaryBadge: View {
-    var body: some View {
-        Text("Temporary reference")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Palette.amber)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Palette.chip, in: .capsule(style: .circular))
-            .help("A stand-in until Schnitzel's own builds are ready.")
     }
 }
 

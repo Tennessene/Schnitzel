@@ -22,7 +22,7 @@ import os.log
 /// Wine engines, DXVK, DXMT and D3DMetal, each version in its own folder:
 ///
 ///     Components/
-///       Engines/WS12WineSikarugir11.0_1/   (Component.plist + files)
+///       Engines/schnitzel-engine-26.3.0-12/   (Component.plist + files)
 ///       DXVK/v1.10.3-20230507-repack/
 ///       DXMT/v0.80/
 ///       D3DMetal/3.0/

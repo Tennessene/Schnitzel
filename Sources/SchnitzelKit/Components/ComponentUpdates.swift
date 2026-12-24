@@ -59,7 +59,7 @@ public enum ComponentUpdates {
     }
 
     /// A Pfanne's pins with every older version replaced, or nil if there's nothing to update.
-    /// Versions from another source (Mullion, WineHQ) were chosen on purpose and stay.
+    /// Versions from another source (Mullion) were chosen on purpose and stay.
     public static func pins(updating pins: ComponentPins, to targets: [ComponentKind: AvailableComponent]) -> ComponentPins? {
         var updated = pins
         for (kind, target) in targets {
@@ -83,6 +83,17 @@ public enum ComponentUpdates {
     /// "26.3.0-11" for `schnitzel-engine-26.3.0-11`.
     public static func shortName(_ version: String) -> String {
         prefix(of: version).map { String(version.dropFirst($0.count)) } ?? version
+    }
+
+    /// For people: "Schnitzel Engine 26.3.0-11", "DXMT v0.80", "D3DMetal 3.0".
+    public static func title(_ version: String, kind: ComponentKind) -> String {
+        if let source = ComponentSource.all.first(where: { version.hasPrefix($0.versionPrefix + "-") }) {
+            return "\(source.displayName) \(shortName(version))"
+        }
+        for prefix in [D3DMetalImport.versionPrefix, LegacyMetalImport.versionPrefix] where version.hasPrefix(prefix + "-") {
+            return "\(kind.displayName) \(version.dropFirst(prefix.count + 1))"
+        }
+        return version
     }
 
     /// Same source, higher number: -10 is newer than -9.

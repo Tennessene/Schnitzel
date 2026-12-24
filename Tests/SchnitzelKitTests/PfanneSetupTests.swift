@@ -138,16 +138,15 @@ struct PfanneSetupTests {
     }
 
     @Test func neverRecommendsAKnownBrokenVersion() {
-        func available(_ version: String) -> AvailableComponent {
-            AvailableComponent(source: ComponentSourceID(id: "sikarugir-engines"), kind: .engine, version: version,
+        func available(_ version: String, problem: String? = nil) -> AvailableComponent {
+            AvailableComponent(source: ComponentSourceID(id: "schnitzel-engines"), kind: .engine, version: version,
                                assetName: version + ".tar.xz", downloadURL: URL(string: "https://example.com")!,
                                size: 0, sha256: nil, published: .now, releaseTag: "v1.0",
-                               knownProblem: ComponentSource.sikarugirEngines.knownProblems[version])
+                               knownProblem: problem)
         }
         let ordered = ReleaseCatalog.order(
-            [available("sikarugir-engine-WS12WineSikarugir11.0_1"), available("sikarugir-engine-WS12WineSikarugir10.0_8")],
-            supported: nil, isDefaultSource: true)
-        #expect(ordered.first { $0.isRecommended }?.version == "sikarugir-engine-WS12WineSikarugir10.0_8")
+            [available("engine-2", problem: "It doesn't start."), available("engine-1")], isDefaultSource: true)
+        #expect(ordered.first { $0.isRecommended }?.version == "engine-1")
         #expect(ordered[0].knownProblem != nil)
     }
 }

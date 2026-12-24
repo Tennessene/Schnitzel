@@ -81,8 +81,18 @@ import Testing
     @Test func recommendsAFinishedReleaseOverANewerTestBuild() {
         let list = [available(.engine, "schnitzel-engine-26.3.0-12", tag: "b", prerelease: true, recommended: false),
                     available(.engine, "schnitzel-engine-26.3.0-11", tag: "a", recommended: false)]
-        #expect(ReleaseCatalog.order(list, supported: nil, isDefaultSource: true).filter(\.isRecommended).map(\.version) == ["schnitzel-engine-26.3.0-11"])
-        #expect(ReleaseCatalog.order([list[0]], supported: nil, isDefaultSource: true)[0].isRecommended)
+        #expect(ReleaseCatalog.order(list, isDefaultSource: true).filter(\.isRecommended).map(\.version) == ["schnitzel-engine-26.3.0-11"])
+        #expect(ReleaseCatalog.order([list[0]], isDefaultSource: true)[0].isRecommended)
         #expect(ComponentUpdates.shortName("schnitzel-engine-26.3.0-11") == "26.3.0-11" && ComponentUpdates.shortName("odd") == "odd")
+    }
+
+    @Test func versionsHaveReadableNames() {
+        #expect(ComponentUpdates.title("schnitzel-engine-26.3.0-12", kind: .engine) == "Schnitzel Engine 26.3.0-12")
+        #expect(ComponentUpdates.title("schnitzel-dxvk-26.3.0-12", kind: .dxvk) == "Schnitzel DXVK 26.3.0-12")
+        // Both are installed as DXMT, so the name has to tell them apart.
+        #expect(ComponentUpdates.title("dxmt-v0.80", kind: .dxmt) == "DXMT v0.80")
+        #expect(ComponentUpdates.title("mullion-v0.5.1", kind: .dxmt) == "Mullion v0.5.1")
+        #expect(ComponentUpdates.title("gptk-4.0b4", kind: .d3dMetal) == "D3DMetal 4.0b4")
+        #expect(ComponentUpdates.title("sikarugir-engine-WS12WineSikarugir10.0_8", kind: .engine) == "sikarugir-engine-WS12WineSikarugir10.0_8")
     }
 }

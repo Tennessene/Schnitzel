@@ -57,7 +57,7 @@ public enum ComponentKind: String, CaseIterable, Codable, Sendable {
 /// next to the component's files.
 public struct ComponentManifest: Codable, Equatable, Sendable {
     public var kind: ComponentKind
-    /// The version identifier, also the folder name (for example `WS12WineSikarugir11.0_1`).
+    /// The version identifier, also the folder name (for example `schnitzel-engine-26.3.0-12`).
     public var version: String
     /// Where it came from: a download URL or "Imported from …".
     public var source: String

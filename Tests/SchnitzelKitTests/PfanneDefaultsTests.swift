@@ -16,17 +16,13 @@ import Testing
             folder: URL(filePath: "/nonexistent/\(kind.rawValue)/\(version)"))
     }
 
-    @Test func prefersTheDefaultSourceAndSkipsKnownProblems() {
-        let broken = component(.engine, "sikarugir-engine-WS12WineSikarugir11.0_1", source: .sikarugirEngines)
-        let working = component(.engine, "sikarugir-engine-WS12WineSikarugir10.0_8", source: .sikarugirEngines)
+    @Test func prefersTheDefaultSource() {
         let own = component(.engine, "schnitzel-engine-26.3.0-7", source: .schnitzelEngines)
-        let other = component(.engine, "wine-11.0", source: .wineHQEngines)
+        let other = component(.engine, "wine-11.0", source: nil)
         // Newest first, as the store lists them.
-        #expect(PfanneDefaults.preferred(.engine, among: [other, broken, own, working])?.version == own.version)
-        // Without the default source's engine: the newest one without a known problem.
-        #expect(PfanneDefaults.preferred(.engine, among: [broken, other, working])?.version == other.version)
-        #expect(PfanneDefaults.preferred(.engine, among: [broken, working])?.version == working.version)
-        #expect(PfanneDefaults.preferred(.engine, among: [broken]) == nil)
+        #expect(PfanneDefaults.preferred(.engine, among: [other, own])?.version == own.version)
+        // An engine from a source Schnitzel no longer has still works if it's the only one.
+        #expect(PfanneDefaults.preferred(.engine, among: [other])?.version == other.version)
     }
 
     @Test func newPfannenKeepTheTestedDXMT() {
@@ -46,9 +42,9 @@ import Testing
         let engine = component(.engine, "schnitzel-engine-26.3.0-3", source: .schnitzelEngines)
         let installed: [ComponentKind: [InstalledComponent]] = [
             .engine: [engine],
-            .dxvk: [component(.dxvk, "dxvk-1", source: .dxvk)],
+            .dxvk: [component(.dxvk, "dxvk-1", source: .schnitzelDXVK)],
             .dxmt: [component(.dxmt, "dxmt-1", source: .dxmt)],
-            .libraries: [component(.libraries, "libs-1", source: .sikarugirTemplateLibraries)]
+            .libraries: [component(.libraries, "libs-1", source: nil)]
         ]
         let pins = PfanneDefaults.pins(engine: engine.version) { installed[$0] ?? [] }
         #expect(pins == ComponentPins(engine: engine.version, dxvk: "dxvk-1", dxmt: "dxmt-1", d3dMetal: nil,
