@@ -29,12 +29,15 @@ let usage = """
       install KIND FILE [--unverified]   Install from File (KIND: engine, dxvk, dxmt, libraries)
       download KIND [VERSION]            download from KIND's default source (default: the recommended version)
       import-d3dmetal FOLDER             import D3DMetal from a Game Porting Toolkit folder, as Components does
+      import-legacymetal FOLDER          import a LegacyMetal build (its repository after "make component", or build/component)
       create NAME --engine VERSION       new Pfanne with the app's default components, then its Windows environment
       run NAME FILE [ARGS...]            run a Windows program as the app does; waits until it exits
       run [--winedebug CHANNELS] [--env KEY=VALUE]... NAME FILE [ARGS...]
                                          the same with WINEDEBUG or other variables changed (for diagnosis only;
                                          KEY= sets it empty, which Wine treats like unset for its own variables)
       set NAME graphics LAYER            change the graphics layer as the app's setting does (auto, d3dMetal, dxmt, dxvk, wineD3D)
+      set NAME program EXE CHOICE        one program's graphics, as on its page (auto, own, dxvk, legacyMetal)
+      set NAME legacymetal VERSION       the LegacyMetal version its programs use
       winetricks SCRIPT NAME VERB...     install Winetricks verbs as the app does (SCRIPT: Resources/winetricks/winetricks)
       programs NAME                      list the programs the app shows for NAME (reads files only)
       graphics FILE...                   what DirectX versions programs use, from their files (reads only)
@@ -87,6 +90,10 @@ func run(_ arguments: [String]) async throws -> Int32 {
 
     case ("import-d3dmetal", 1):
         let imported = try await D3DMetalImport.importD3DMetal(from: URL(filePath: rest[0]), store: componentStore)
+        print("imported \(imported.version)")
+
+    case ("import-legacymetal", 1):
+        let imported = try await LegacyMetalImport.importLegacyMetal(from: URL(filePath: rest[0]), store: componentStore)
         print("imported \(imported.version)")
 
     case ("create", 3...) where rest[1] == "--engine":
@@ -157,6 +164,21 @@ func run(_ arguments: [String]) async throws -> Int32 {
         pfanne.settings.graphics.layer = layer
         try pfanne.save()
         print("\(pfanne.name): graphics \(layer.pretty()); applied before the next run")
+
+    case ("set", 3) where rest[1] == "legacymetal":
+        _ = try componentStore.require(.legacyMetal, rest[2])
+        var pfanne = try pfanne(named: rest[0])
+        pfanne.settings.changePins { $0.legacyMetal = rest[2] }
+        try pfanne.save()
+        print("\(pfanne.name): LegacyMetal \(rest[2])")
+
+    case ("set", 4) where rest[1] == "program":
+        let choice = ProgramGraphics(rawValue: rest[3])
+        guard choice != nil || rest[3] == "auto" else { throw Failure(description: "unknown graphics \(rest[3])") }
+        var pfanne = try pfanne(named: rest[0])
+        pfanne.settings.setGraphicsChoice(choice, for: rest[2])
+        try pfanne.save()
+        print("\(pfanne.name): \(rest[2]) uses \(rest[3])")
 
     case ("programs", 1):
         let pfanne = try pfanne(named: rest[0])

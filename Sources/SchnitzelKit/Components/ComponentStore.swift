@@ -236,7 +236,7 @@ public struct ComponentStore: Sendable {
             return name.hasSuffix("+\(BuiltinProvider.dxmt.rawValue)-\(version)")
         case .d3dMetal:
             return name.hasSuffix("+\(BuiltinProvider.d3dMetal.rawValue)-\(version)")
-        case .dxvk, .libraries:
+        case .dxvk, .libraries, .legacyMetal:
             return false
         }
     }

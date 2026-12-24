@@ -137,6 +137,7 @@ public struct PfanneSetup: Sendable {
         if let overlay = runtime.overlay {
             try Self.addMissingDLLs(of: overlay, engineRoot: runtime.engineRoot, prefix: pfanne.prefixURL)
         }
+        try LegacyMetalPlaceholders.sync(runtime.legacyMetal, prefix: pfanne.prefixURL)
         let plan = PfanneRegistry.plan(
             graphics: runtime.graphics, dxvkDLLs: runtime.dxvk?.manifest.dlls ?? [],
             highResolutionMode: pfanne.settings.wine.highResolutionMode,
@@ -207,6 +208,54 @@ struct PfanneLock: Sendable {
     }
 
     func release() { close(descriptor) }
+}
+
+/// Puts stand-ins for LegacyMetal's Glide DLLs into a prefix and takes them out again.
+///
+/// Wine only looks for a DLL of its own if the game's folder or Windows' system folder has a file
+/// with that name. It makes such files for DirectX, but it has no Glide (3dfx's own interface), so
+/// without them a Glide game doesn't find LegacyMetal. They hold nothing that runs: programs that
+/// don't use LegacyMetal still find no Glide. They come with LegacyMetal, in `placeholders`.
+enum LegacyMetalPlaceholders {
+    static let folderName = "placeholders"
+    /// The names of the files Schnitzel added, in the prefix. Only those are taken out again.
+    static let recordName = ".schnitzel-legacymetal.json"
+    /// Glide is 32-bit only.
+    static let target = "drive_c/windows/syswow64"
+
+    static func names(in component: InstalledComponent) -> [String] {
+        let folder = component.root.appending(path: folderName)
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.lowercased().hasSuffix(".dll") && ComponentInspector.isWinePlaceholder(folder.appending(path: $0)) }.sorted()
+    }
+
+    static func record(prefix: URL) -> [String] {
+        (try? Data(contentsOf: prefix.appending(path: recordName))).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+    }
+
+    /// Adds what's missing for `component`, or takes out what Schnitzel added if it's nil. A file
+    /// a game installed stays, also if it replaced one of these.
+    static func sync(_ component: InstalledComponent?, prefix: URL) throws {
+        let fileManager = FileManager.default, folder = prefix.appending(path: target), recordFile = prefix.appending(path: recordName)
+        let wanted = component.map(names(in:)) ?? []
+        var ours = record(prefix: prefix)
+        for name in ours where !wanted.contains(name) {
+            let file = folder.appending(path: name)
+            if ComponentInspector.isWinePlaceholder(file) { try fileManager.removeItem(at: file) }
+        }
+        ours.removeAll { !wanted.contains($0) }
+        if let component, ComponentInspector.isDirectory(folder) {
+            for name in wanted where !fileManager.fileExists(atPath: folder.appending(path: name).path) {
+                try fileManager.copyItem(at: component.root.appending(path: "\(folderName)/\(name)"), to: folder.appending(path: name))
+                if !ours.contains(name) { ours.append(name) }
+            }
+        }
+        if !ours.isEmpty {
+            try JSONEncoder().encode(ours).write(to: recordFile, options: .atomic)
+        } else if fileManager.fileExists(atPath: recordFile.path) {
+            try fileManager.removeItem(at: recordFile)
+        }
+    }
 }
 
 /// Copies DXVK's DLLs into a prefix and takes them out again.

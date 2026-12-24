@@ -26,6 +26,8 @@ public enum ComponentKind: String, CaseIterable, Codable, Sendable {
     case d3dMetal
     /// Shared libraries Wine loads at runtime (FreeType, GnuTLS, Vulkan/MoltenVK, SDL2, …).
     case libraries
+    /// Old DirectX and Glide straight with Metal, for single programs (`ProgramSettings.usesLegacyMetal`).
+    case legacyMetal
 
     /// Folder name under `Components/`.
     public var folderName: String {
@@ -35,6 +37,7 @@ public enum ComponentKind: String, CaseIterable, Codable, Sendable {
         case .dxmt: return "DXMT"
         case .d3dMetal: return "D3DMetal"
         case .libraries: return "Libraries"
+        case .legacyMetal: return "LegacyMetal"
         }
     }
 
@@ -45,6 +48,7 @@ public enum ComponentKind: String, CaseIterable, Codable, Sendable {
         case .dxmt: return "DXMT"
         case .d3dMetal: return "D3DMetal"
         case .libraries: return "Runtime libraries"
+        case .legacyMetal: return "LegacyMetal"
         }
     }
 }
@@ -67,7 +71,7 @@ public struct ComponentManifest: Codable, Equatable, Sendable {
     public var rootPath: String
     /// Engines only: the Wine binary, relative to `rootPath` (`bin/wine` or `bin/wine64`).
     public var wineBinary: String?
-    /// DXVK only: base names of the 64-bit DLLs it provides.
+    /// DXVK and LegacyMetal: base names of the DLLs it provides (DXVK: the 64-bit ones).
     public var dlls: [String]?
     /// Human-readable findings, shown in Components (for example "Includes DXMT").
     public var notes: [String]

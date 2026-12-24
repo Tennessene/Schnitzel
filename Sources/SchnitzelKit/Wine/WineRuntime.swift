@@ -32,6 +32,8 @@ public struct WineRuntime: Sendable {
     public let overlay: InstalledComponent?
     /// Shared libraries Wine loads at runtime (temporary reference component for now).
     public let libraries: InstalledComponent?
+    /// Set only if a program in the Pfanne uses it.
+    public let legacyMetal: InstalledComponent?
 
     /// Resolves a Pfanne's pins against the store and builds the engine assembly if needed.
     public static func prepare(for pfanne: Pfanne, store: ComponentStore) throws -> WineRuntime {
@@ -46,13 +48,15 @@ public struct WineRuntime: Sendable {
         }
         let dxvk = try graphics.installsDXVK ? pins.dxvk.map { try store.require(.dxvk, $0) } : nil
         let libraries = try pins.libraries.map { try store.require(.libraries, $0) }
+        let wantsLegacyMetal = !ProgramDefaults.legacyMetalList(pfanne.settings.effectivePrograms).isEmpty
+        let legacyMetal = try wantsLegacyMetal ? pins.legacyMetal.map { try store.require(.legacyMetal, $0) } : nil
 
         let root = try store.engineRoot(engine: engine, provider: graphics.provider, overlay: overlay)
         let binary = root.appending(path: engine.manifest.wineBinary ?? "bin/wine")
         return WineRuntime(
             pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
             wineserverBinary: root.appending(path: "bin/wineserver"),
-            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal)
     }
 
     /// The same with the engine in another folder, for joining programs that run from there.
@@ -62,7 +66,7 @@ public struct WineRuntime: Sendable {
         return WineRuntime(
             pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
             wineserverBinary: root.appending(path: "bin/wineserver"),
-            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries)
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal)
     }
 
     /// The environment for Wine processes in this Pfanne.
@@ -97,6 +101,7 @@ public struct WineRuntime: Sendable {
         }
         env.merge(graphicsEnvironment) { $1 }
         env.merge(wineGraphicsEnvironment) { $1 }
+        env.merge(legacyMetalEnvironment()) { $1 }
         env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
         env.merge(extra) { $1 }
@@ -132,6 +137,33 @@ public struct WineRuntime: Sendable {
         return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
     }
 
+    /// Whether the engine reads `SCHNITZEL_DLLPATH_1` and so on (Wine patch 0009).
+    static func readsDLLPaths(engine version: String) -> Bool {
+        let prefix = "schnitzel-engine-"
+        return version.hasPrefix(prefix)
+            && version.dropFirst(prefix.count).compare("26.3.0-12", options: .numeric) != .orderedAscending
+    }
+
+    /// Points the programs that use LegacyMetal to its folder, which Wine then searches before its
+    /// own for builtin DLLs, in those programs only.
+    ///
+    /// Older engines know only one such folder (Wine patch 0002), and it holds Wine's own d3d DLLs
+    /// when something in the Pfanne needs those. LegacyMetal can then only have it when the user
+    /// starts the game itself: pass that program's file name as `launched`. A game started by Steam
+    /// needs an engine with patch 0009 there.
+    func legacyMetalEnvironment(launched: String? = nil) -> [String: String] {
+        let effective = pfanne.settings.effectivePrograms
+        let programs = ProgramDefaults.legacyMetalList(effective)
+        guard let legacyMetal, !programs.isEmpty else { return [:] }
+        let folder = legacyMetal.root.path
+        if Self.readsDLLPaths(engine: engine.version) {
+            return ["SCHNITZEL_DLLPATH_1": folder, "SCHNITZEL_DLLPATH_1_PROGRAMS": programs]
+        }
+        let isLaunched = launched.map { effective[ProgramSettings.key(for: $0)]?.usesLegacyMetal == true } ?? false
+        guard isLaunched || wineGraphicsEnvironment.isEmpty else { return [:] }
+        return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
+    }
+
     /// For engines with GStreamer (game videos): its plugin list, which GStreamer rebuilds when
     /// missing, goes to Schnitzel's cache folder, one file per engine. By default GStreamer keeps it
     /// in ~/.cache/gstreamer-1.0, shared with every other x86_64 GStreamer on the Mac (CrossOver's,
@@ -148,9 +180,11 @@ public struct WineRuntime: Sendable {
     /// changes, the prefix needs to be updated before the next launch.
     public var appliedFingerprint: String {
         let settings = pfanne.settings
+        // Only the names: a new build of LegacyMetal alone changes nothing in the prefix.
+        let placeholders = legacyMetal.map(LegacyMetalPlaceholders.names(in:)) ?? []
         let parts = [
             // Raise this when applying the same settings does something new.
-            "registry=4",
+            "registry=5",
             "engine=\(engine.version)",
             "windows=\(settings.wine.windowsVersion.rawValue)",
             "highres=\(settings.wine.highResolutionMode)",
@@ -163,8 +197,9 @@ public struct WineRuntime: Sendable {
                     let program = settings.effectivePrograms[name]
                     return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
                         + (program?.usesDXVK.map { ":usesDXVK=\($0)" } ?? "")
+                        + (program?.usesLegacyMetal == true ? ":usesLegacyMetal" : "")
                 }.joined(separator: ",")
-        ]
+        ] + (placeholders.isEmpty ? [] : ["placeholders=" + placeholders.joined(separator: ",")])
         return parts.joined(separator: ";")
     }
 }

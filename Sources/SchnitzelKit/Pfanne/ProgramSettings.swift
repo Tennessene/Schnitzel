@@ -47,16 +47,20 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// name only (`pathEnding` doesn't apply); `avoidsDXVK` wins. `false` takes it back: a
     /// missing entry leaves what the registry already has. Needs an engine with Wine patch 0002.
     public var usesDXVK: Bool?
+    /// Run the program with LegacyMetal's DLLs (DirectDraw for now) in place of Wine's own. By file
+    /// name only. Which version is pinned in the Pfanne; see `WineRuntime.legacyMetalEnvironment`.
+    public var usesLegacyMetal: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
         self.avoidsDXVK = avoidsDXVK
         self.usesDXVK = usesDXVK
+        self.usesLegacyMetal = usesLegacyMetal
         self.reason = reason
     }
 
@@ -67,6 +71,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         pathEnding: pathEnding ?? other?.pathEnding,
                         avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
                         usesDXVK: usesDXVK ?? other?.usesDXVK,
+                        usesLegacyMetal: usesLegacyMetal ?? other?.usesLegacyMetal,
                         reason: reason ?? other?.reason)
     }
 
@@ -133,6 +138,11 @@ public enum ProgramDefaults {
         guard let settings = programs[program] else { return false }
         return settings.usesDXVK == true && settings.avoidsDXVK != true && isListable(program)
             && graphics.installsDXVK && graphics.defaultSlot == .builtin
+    }
+
+    /// The programs that use LegacyMetal, as Wine reads them from its variable.
+    public static func legacyMetalList(_ programs: [String: ProgramSettings]) -> String {
+        programs.keys.sorted().filter { programs[$0]?.usesLegacyMetal == true && isListable($0) }.joined(separator: ";")
     }
 
     private static func isListable(_ entry: String) -> Bool {

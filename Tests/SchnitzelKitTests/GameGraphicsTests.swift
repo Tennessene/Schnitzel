@@ -88,7 +88,7 @@ import Testing
     }
 
     @Test func picksDXVKOnlyForOlderGames() throws {
-        let old = program(imports: ["d3d9.dll"]), new = program(imports: ["d3d11.dll"])
+        let old = program(imports: ["d3d10.dll"]), new = program(imports: ["d3d11.dll"])
         let first = try folder(["Old.exe": old, "new.exe": new, "launcher.exe": old]), second = try folder(["old.exe": new])
         defer { for folder in [first, second] { try? FileManager.default.removeItem(at: folder) } }
         func installed(_ folder: URL, _ name: String, isLauncher: Bool = false) -> InstalledProgram {
@@ -107,8 +107,30 @@ import Testing
         #expect(DetectedGraphics.dxvkPrograms(among: programs + [installed(second, "old.exe")], known: [:]) == [:])
 
         // An update that brings DirectX 11 counts, although the file was read before.
-        try program(imports: ["d3d9.dll", "d3d11.dll"]).write(to: first.appending(path: "Old.exe"))
+        try program(imports: ["d3d10.dll", "d3d11.dll"]).write(to: first.appending(path: "Old.exe"))
         #expect(DetectedGraphics.dxvkPrograms(among: programs, known: ["old.exe": true]) == ["old.exe": false])
+    }
+
+    /// DXVK hung the graphics chip in TrackMania. A game that got DXVK before loses it again, unless
+    /// the user chose it.
+    @Test func gamesForDirectX9AloneStayOnWineD3D() throws {
+        #expect(!GameGraphics(imported: [.d3d9]).prefersDXVK)
+        #expect(GameGraphics(imported: [.d3d10]).prefersDXVK)
+        #expect(GameGraphics(imported: [.d3d9], mentioned: [.d3d10]).prefersDXVK)
+        let game = try folder(["nine.exe": program(imports: ["d3d9.dll"])])
+        defer { try? FileManager.default.removeItem(at: game) }
+        let file = game.appending(path: "nine.exe")
+        let programs = [InstalledProgram(id: "nine", name: "nine", launch: .file(file), executable: file, isLauncher: false)]
+        #expect(DetectedGraphics.dxvkPrograms(among: programs, known: [:]) == [:])
+        let found = DetectedGraphics.dxvkPrograms(among: programs, known: ["nine.exe": true])
+        #expect(found == ["nine.exe": false])
+
+        var settings = PfanneSettings(name: "P")
+        settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m")
+        settings.detectedDXVK = found
+        #expect(settings.drawsWithDXVK("nine.exe") == false)
+        settings.setGraphicsChoice(.dxvk, for: "nine.exe")
+        #expect(settings.drawsWithDXVK("nine.exe") == true)
     }
 
     @Test func theUsersChoiceWinsOverTheDetection() throws {
@@ -130,24 +152,24 @@ import Testing
     @Test func aChoiceForOneProgramCanBeMadeAndTakenBack() {
         var settings = PfanneSettings(name: "P")
         settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-11", dxvk: "x", d3dMetal: "m")
-        #expect(settings.dxvkChoice(for: "Game.exe") == nil)
+        #expect(settings.graphicsChoice(for: "Game.exe") == nil)
         #expect(settings.drawsWithDXVK("Game.exe") == false)
 
-        settings.setDXVKChoice(true, for: "Game.exe")
-        #expect(settings.dxvkChoice(for: "GAME.exe") == true)
+        settings.setGraphicsChoice(.dxvk, for: "Game.exe")
+        #expect(settings.graphicsChoice(for: "GAME.exe") == .dxvk)
         #expect(settings.drawsWithDXVK("Game.exe") == true)
 
         // Back to automatic: no entry of its own, but one that clears the registry.
-        settings.setDXVKChoice(nil, for: "game.EXE")
+        settings.setGraphicsChoice(nil, for: "game.EXE")
         #expect(settings.programs.isEmpty && settings.detectedDXVK == ["game.exe": false])
 
         // Other settings of the same program stay, also under a name spelled differently.
         settings.programs["Game.exe"] = ProgramSettings(commandLineAppend: "-x")
         settings.detectedDXVK["game.exe"] = true
-        settings.setDXVKChoice(false, for: "game.exe")
+        settings.setGraphicsChoice(.own, for: "game.exe")
         #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x", usesDXVK: false)])
         #expect(settings.drawsWithDXVK("game.exe") == false)
-        settings.setDXVKChoice(nil, for: "game.exe")
+        settings.setGraphicsChoice(nil, for: "game.exe")
         #expect(settings.programs == ["Game.exe": ProgramSettings(commandLineAppend: "-x")])
         #expect(settings.drawsWithDXVK("game.exe") == true)
 
@@ -167,7 +189,7 @@ import Testing
             settings.detectedDXVK = ["old.exe": true]
             #expect(settings.drawsWithDXVK("old.exe") == works, "\(engine)")
             // Chosen by hand it's used anyway.
-            settings.setDXVKChoice(true, for: "old.exe")
+            settings.setGraphicsChoice(.dxvk, for: "old.exe")
             #expect(settings.drawsWithDXVK("old.exe") == true)
         }
         #expect(!DetectedGraphics.isSupported(byEngine: nil))
@@ -197,6 +219,6 @@ import Testing
             try program(imports: ["d3d11.dll"]).write(to: game.appending(path: "\(folder)/video.dll"))
             #expect(GameGraphics.detect(executable: executable) == GameGraphics(imported: [.d3d9]))
         }
-        #expect(GameGraphics.detect(executable: executable).prefersDXVK)
+        #expect(!GameGraphics.detect(executable: executable).prefersDXVK)
     }
 }
