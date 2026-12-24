@@ -8,7 +8,7 @@
 import CryptoKit
 import Foundation
 
-/// Imports LegacyMetal, which draws old DirectX games straight with Metal, from a folder it was
+/// Imports LegacyMetal, which draws old DirectX and Glide games straight with Metal, from a folder it was
 /// built into (`make component` in its repository writes `build/component`). There are no releases
 /// to download yet.
 ///

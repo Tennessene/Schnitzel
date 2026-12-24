@@ -26,7 +26,7 @@ public enum ComponentKind: String, CaseIterable, Codable, Sendable {
     case d3dMetal
     /// Shared libraries Wine loads at runtime (FreeType, GnuTLS, Vulkan/MoltenVK, SDL2, …).
     case libraries
-    /// Old DirectX straight with Metal, for single programs (`ProgramSettings.usesLegacyMetal`).
+    /// Old DirectX and Glide straight with Metal, for single programs (`ProgramSettings.usesLegacyMetal`).
     case legacyMetal
 
     /// Folder name under `Components/`.

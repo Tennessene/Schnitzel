@@ -82,7 +82,7 @@ struct ProgramPage: View {
             else if choice == .legacyMetal, program.isSteamGame, !settings.legacyMetalReachesSteamGames {
                 "Steam starts this game, and LegacyMetal then needs a newer engine (26.3.0-12)."
             }
-            else if choice == .legacyMetal { "For old games with DirectDraw. Early: if something looks wrong, go back to Auto." }
+            else if choice == .legacyMetal { "For old games with DirectDraw, Direct3D up to 9 or Glide. Early: if something looks wrong, go back to Auto." }
             else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
             else if choice == .dxvk, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
             else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10, so it gets DXVK." }

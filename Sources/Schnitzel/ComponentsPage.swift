@@ -320,7 +320,7 @@ private struct LegacyMetalImportSection: View {
 
     var body: some View {
         PageSection(title: "Import a Build") {
-            Text("LegacyMetal draws old DirectX games straight with Metal. It's early: only DirectDraw so far, and there are no downloads yet. Build it with “make component”, then choose its folder. Every build stays a version of its own. Use it on a game's page, under Graphics.")
+            Text("LegacyMetal draws old games straight with Metal: DirectDraw, Direct3D up to 9 and 3dfx Glide. It's early, and there are no downloads yet. Build it with “make component”, then choose its folder. Every build stays a version of its own. Use it on a game's page, under Graphics.")
                 .font(.system(size: 13))
                 .lineSpacing(2)
                 .foregroundStyle(Palette.secondary)
