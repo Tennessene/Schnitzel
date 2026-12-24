@@ -353,6 +353,15 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - **With the draft 26.3.0-14 and D3DMetal 3.0** (same day): the same result, and the settings take effect in Direct3D 11 programs a launcher starts (`schnitzel-frame-pacing.c`, no sync interval): Metal HUD only in the ones that have it on; with its own Force VSync one draws 61 frames a second, without it about 120. The log's frame intervals say 16.67 ms for both, because they are the display's; the frame numbers at the start of each line show the difference. Rockstar Games Launcher and Steam pass `check-programs.sh`. **Anston's test** (app build 355, same day): Metal HUD on for TrackMania alone, all good there and in GTA V. Not tested yet: DLSS per game.
 - **To measure it:** `ps -E` is no use, because Wine writes over its command line and the environment behind it. The test program starts macOS's `env` instead.
 
+### Compatibility reports (December 24, 2026)
+
+**Make Report…** on a game's page makes a preset file (`CompatibilityReport`, `ReportSheet`) from what works there: the Pfanne's settings, this game's own settings (`settings.programs`, new in the preset format), the Winetricks extras from the prefix's `winetricks.log`, the engine and graphics versions, the Mac's model and macOS. The user adds a rating, a sentence, steps and notes.
+- A game with a preset already (same name and store) keeps that preset's id, launchers, steps and notes, so the report is an update of it.
+- **Nothing is sent.** The sheet shows the file; the user saves it, or copies it and pastes it into a GitHub issue. Someone then checks it and adds it to `recipes/`.
+- **Left out:** the Pfanne's name, other programs, the Metal HUD, and any variable or option that contains the home folder or user name; the sheet names what it left out.
+- Tested by Anston in the app (build 362, same day): all good.
+- Presets can't set the variables that `ProgramEnvironment.isAllowed` refuses; `RecipeBook.problems` checks it.
+
 ### Building with the Command Line Tools 27 (December 21, 2026)
 
 macOS updated them to 27.3 on December 18, and the app stopped compiling: in the 27 SDK SwiftUI's `@State` is a macro, and its plugin only comes with full Xcode. `scripts/sdk.sh` makes `test.sh` and `build-app.sh` use the macOS 26.5 SDK that the tools still bring, the one the app was built with before, so its look stays the same. Plain `swift build` needs `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. When Apple drops that SDK, building needs Xcode selected, and the app's look has to be checked with the new one.

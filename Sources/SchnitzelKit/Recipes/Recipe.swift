@@ -63,6 +63,8 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         public var dlss: Bool?
         public var forceVSync: Bool?
         public var metalHud: Bool?
+        /// Settings for single programs, by file name (`game.exe`), as in `PfanneSettings.programs`.
+        public var programs: [String: ProgramSettings]?
     }
 
     /// A launcher's installer, downloaded from its maker each time (they replace the file
@@ -86,6 +88,7 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         public var engine: String?
         public var graphics: String?
         public var mac: String?
+        public var macOS: String?
     }
 
     /// Writes the preset's settings over a new Pfanne's.
@@ -97,6 +100,9 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         if let value = self.settings.dlss { settings.metal.dlssEnabled = value }
         if let value = self.settings.forceVSync { settings.metal.forceVSync = value }
         if let value = self.settings.metalHud { settings.metal.metalHud = value }
+        for (program, own) in self.settings.programs ?? [:] {
+            settings.changeSettings(of: program) { $0 = own.filled(from: $0) }
+        }
     }
 }
 
@@ -206,6 +212,14 @@ public struct RecipeBook: Sendable, Equatable {
         if recipe.settings.graphics == .dxmt,
            (recipe.installs + [recipe.id]).contains(where: { self.recipe($0)?.blocksDXMT == true }) {
             problems.append("DXMT can't be used with the Rockstar Games Launcher")
+        }
+        for (program, own) in (recipe.settings.programs ?? [:]).sorted(by: { $0.key < $1.key }) {
+            if program.isEmpty || program.contains(where: { "/\\;".contains($0) }) {
+                problems.append("programs are named by file name, not \(program)")
+            }
+            for name in (own.environment ?? [:]).keys.sorted() where !ProgramEnvironment.isAllowed(name) {
+                problems.append("\(program) can't set \(name)")
+            }
         }
         if let date = recipe.tested.date, date.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil {
             problems.append("tested.date must be YYYY-MM-DD")

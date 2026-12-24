@@ -1013,6 +1013,15 @@ final class AppModel {
         return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
     }
 
+    /// The same with its version, for a compatibility report: "D3DMetal 3.0".
+    func graphicsWithVersion(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
+        guard let name = graphics(of: program, in: pfanne) else { return nil }
+        let kinds: [ComponentKind] = [.legacyMetal, .dxmt, .d3dMetal, .dxvk]
+        guard let kind = kinds.first(where: { $0.displayName == name }),
+              let version = pfanne.settings.pins.version(of: kind) else { return name }
+        return ComponentUpdates.title(version, kind: kind)
+    }
+
     /// Whether LegacyMetal is worth offering for a program: a version is installed whose DLLs are
     /// for the kind of DirectX the program uses.
     func offersLegacyMetal(for program: InstalledProgram, in pfanne: Pfanne) -> Bool {
