@@ -26,12 +26,15 @@ Details and history behind [SCHNITZEL_PLAN.md](../SCHNITZEL_PLAN.md), split off 
 | wine/0010 to 0019 | Ten fixes from Alloy: registry save, MSync, stack overflow, sound priority, Windows Runtime, mouse | -12 |
 | wine/0020 | Starts 32-bit programs through x87sidecar | -13 |
 | wine/0021 | Environment variables for single programs | -14 |
-| wine/0022 | Half the refresh rate, evenly (Force VSync: Half) | -15 (not built yet) |
+| wine/0022 | Half the refresh rate, evenly (Force VSync: Half) | -15 (draft, replaced by -16) |
+| wine/0023 | Names in the Dock from the program's own file | -16 |
 | moltenvk/0001 | DirectX 9 textures through DXVK | -11 |
 | glib/0001, gcc/0001 | Build fixes only | |
 
 | Engine | State |
 |---|---|
+| 26.3.0-16 | Draft being built from branch `engine-16` (December 24, 2026): -14 plus patches 0022 and 0023 |
+| 26.3.0-15 | Draft of the same day (run 51642365218, branch `half-vsync`), all CI checks passed; replaced by -16 before it was tested on Anston's Mac |
 | 26.3.0-14 | Published December 24, 2026 (run 51616622863, commit `af8853a`): -13 plus patch 0021. All checks on Anston's Mac passed, and his own test (TrackMania, GTA V) the same day |
 | 26.3.0-13 | Published December 24, 2026, after its checks passed |
 | 26.3.0-12 | Draft, replaced by -13, never to be published |
@@ -252,6 +255,9 @@ Every Windows-side (PE) file Schnitzel builds (Wine's DLLs for i386 and x86_64, 
 
 **For the next engine draft, 26.3.0-6 (collected December 17, 2026):**
 - **Freeze fix (Wine patch 0005):** see "GTA V Legacy freezes now and then on its first screen".
+- **Names from the program's file (Wine patch 0023, branch `program-names`, December 24, 2026; Anston: "the right name in dock and closest to windows is all I care about").** A helper in the folder of a program that Schnitzel knows gets that program's name from the list below ("Steam" for `steamwebhelper.exe`, which owns Steam's window and calls itself "Steam Client WebHelper"; Anston asked, same day). Every other program: FileDescription in its .exe, then the list, then the file name. It's read right before the program's process starts, so freshly installed programs have their name too (StarCraft's demo was "Starcraft.exe"). TrackMania and Unreal Tournament have no name inside and keep Schnitzel's. Window titles, what Windows shows when pointing at the taskbar, can't be in the Dock. It also repairs CodeWeavers' special cases by file name (Epic launcher, GOG Galaxy), which patch 0004 broke by renaming the Mac file: `SCHNITZEL_EXE_NAME` has the real one.
+  - **Tested in Wine (December 24, 2026):** a copy of engine 26.3.0-14 with `ntdll.so` and `winemac.so` rebuilt, throwaway Pfanne, copies of Wine's `winver.exe` with changed names, reading the Dock: a program that isn't in the list ("Fresh Ä/B"), one started by another program ("Child"), a helper in a known folder ("Known App", not its own name), one without a name (its file name). "GOG Galaxy Notifications Renderer.exe" ran without a Dock icon, as CodeWeavers want it, so the driver sees the real file name. **Open:** 32-bit programs, the Epic launcher, and Steam and StarCraft themselves with it.
+  - **Tested before that:** the reader alone on 128 `.exe` files in Anston's Pfannen and bottle (every one without a name really has none, or Steam hadn't downloaded it yet), about 470,000 randomly damaged versions of four files with address and undefined-behavior checks, no crash; the choice of the name in 12 cases (helpers, games in Steam's folder, freshly installed ones, no name inside, no list); `ntdll.so` and `winemac.so` compile on his Mac; the patch applies with and without 0022.
 - **Proper names in the Dock and the menu bar (Wine patch 0004; Anston asked for them).** This differs from CrossOver, which shows file names such as "steam.exe". Schnitzel passes the names in `SCHNITZEL_PROGRAM_NAMES`:
   - Format: `<Windows path>><name>|<Windows path>><name>|…` in UTF-8, for example `C:\Program Files (x86)\Steam\>Steam|C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto V\>Grand Theft Auto V Legacy`. Neither `>` nor `|` can occur in a Windows path; the app has to replace them in names.
   - A path that ends with `\` is a folder and covers everything below it; any other path is one program. The longest match wins, so a game inside Steam's folder keeps its own name. Folders matter because helpers get Dock icons of their own: `steamwebhelper.exe` and `SocialClubHelper.exe` (seen in the program check). Case is ignored for ASCII letters only, so other letters need the case they have on disk. macOS splits accented letters in two when the app starts Wine (Foundation does that to every variable), so the patch joins them with Wine's own `ntdll_umbstowcs` first; without that, folders like `Äpfel` didn't match. Short (8.3) paths don't match.
