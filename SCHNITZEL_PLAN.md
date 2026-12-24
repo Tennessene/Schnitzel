@@ -53,7 +53,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 
   - Read from the game's files before a start, while nothing runs in the Pfanne (`GameGraphics`, `DetectedGraphics`). A choice on the game's page wins, and so does WineD3D or DXVK chosen for the whole Pfanne. Launchers are left out.
   - "Otherwise" applies without the component, or with an engine older than 26.3.0-12.
-  - **GTA V Legacy** draws with DirectX 11 but also names 12, so it stays on D3DMetal. That is wanted for now: with DXMT v0.80 its world washed out to white. To be tried with v0.81.
+  - **GTA V Legacy** draws with DirectX 11 but also names 12, so it stays on D3DMetal. That is wanted for now: with DXMT v0.80 its world washed out to white. To be tried with v0.81. Watching a running game to find out whether it uses 11 or 12: Anston said no (December 24, 2026).
   - **A whole Pfanne never gets DXMT by itself,** because launchers would get it too. The Rockstar Games Launcher always keeps WineD3D (`usesWineGraphics`): D3DMetal lacks a function it needs, and with DXMT v0.81 its loading window stays black.
 - **How one Pfanne holds several graphics layers:**
   - *The Pfanne's own* (the builtin slot): D3DMetal if it's imported, otherwise WineD3D. D3DMetal and DXMT replace Wine's builtin `d3d11` and `dxgi`, so only one of them can fill it. Schnitzel runs such a Pfanne from an *engine assembly*, an APFS clone of the engine with the layer's files laid over it (`Components/Assemblies/`, rebuilt if missing). It keeps the replaced originals in `lib/schnitzel-wine-graphics`.
@@ -61,31 +61,31 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
   - *DXVK* is copied into `system32` and `syswow64` and switched on per program or for the Pfanne with registry overrides. Its `dxgi` is never used, Wine's is, as in CrossOver. `d3d9`, `d3d10core`, `d3d11`, `d3d12` and `dxgi` always have explicit Pfanne-wide overrides, never a global `WINEDLLOVERRIDES`, which would beat the per-game ones.
 - **Faster math:** 32-bit programs run through x87sidecar by default (engine 26.3.0-13; a switch on the game's page turns it off), because Rosetta calculates their old floating point in software.
 - **Program settings** (`ProgramSettings`, `ProgramDefaults`): what single programs need, such as Steam's browser drawing in software. Built-in ones, then what was detected, then the user's or a preset's.
-- **Environment variables** (MSync, Metal HUD, D3DMetal options) are per Pfanne. MSync is on by default.
+- **Environment variables** (Metal HUD, DLSS, Force VSync, others) are per Pfanne, and a game can have its own (`ProgramEnvironment`): with Wine patch 0021 (engine 26.3.0-14 on) also when Steam starts it. MSync, on by default, is only per Pfanne.
 
 ---
 
 ## Where it stands (December 24, 2026)
 
-- **All seven phases are done and in `main`:** skeleton, engine and Pfanne core, own engine builds, the main interface, game presets, graphics per game, the component updater. Since then: LegacyMetal, DXMT per game, Faster math, a cleaned-up Components page.
-- **Engine:** 26.3.0-13 (patches 0001 to 0020) is published since December 24, 2026, on Anston's word after its checks passed on his Mac; his own test of it is still open.
+- **All seven phases are done and in `main`:** skeleton, engine and Pfanne core, own engine builds, the main interface, game presets, graphics per game, the component updater. Since then: LegacyMetal, DXMT per game, Faster math, a cleaned-up Components page, own settings and environment variables per game (not in the public app 0.1.0 yet).
+- **Engine:** 26.3.0-14 (patches 0001 to 0021) is published since December 24, 2026, after its checks and Anston's own test with TrackMania and GTA V.
 - **Runs:** Steam, the Rockstar Games Launcher, GTA V Legacy (D3DMetal), TrackMania Nations Forever (WineD3D or LegacyMetal, with Faster math), the Unreal Tournament demo (LegacyMetal).
 - **DXMT v0.81** is recommended: small DirectX 10 and 11 programs draw right, 32-bit and 64-bit. **No real game has been tried with it.**
 - **The app:** 0.1.0 is public on GitHub since December 24, 2026, as a test version (pre-release), signed ad hoc, so macOS blocks it at first. New versions come from `scripts/package-app.sh`, with the number in `VERSION`; the app doesn't update itself.
 
 ## Next
 
-1. **Anston's test of 26.3.0-13:** TrackMania with LegacyMetal and Faster math, GTA V, and if he has them a DirectX 10 or 11 game and a second old 32-bit game.
+1. **More games on 26.3.0-14,** if Anston has them: a DirectX 10 or 11 game with DXMT v0.81, and a second old 32-bit game.
 2. **Reports about 0.1.0** from other people, as they come in.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
 4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
-5. **Then, from the ideas list** (Anston, December 24, 2026): a per-game launch shim for environment variables, compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
+5. **Then, from the ideas list** (Anston, December 24, 2026): compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
 6. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
 7. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
 
 **LegacyMetal has a chat of its own** (`~/Documents/LegacyMetal`). It adds the license (GPL-3.0) and a download to Components. Until then other users' old games get WineD3D.
 
-**Waiting for Anston:** a paid Apple developer account (no warning on downloaded copies, and needed for an ARM64 engine); a self-signed certificate, so macOS stops asking for the microphone and Documents after every build; whether to report upstream the Wine deadlock (patch 0005), the Wine crash (0007) and the MoltenVK bug; whether he has a game controller, for Alloy's controller fixes; switching `~/Documents/Schnitzel` from the old `legacymetal` branch to `main`.
+**Waiting for Anston:** a paid Apple developer account (no warning on downloaded copies, and needed for an ARM64 engine); a self-signed certificate, so macOS stops asking for the microphone and Documents after every build; whether to report upstream the Wine deadlock (patch 0005), the Wine crash (0007) and the MoltenVK bug; whether he has a game controller, for Alloy's controller fixes.
 
 ---
 
