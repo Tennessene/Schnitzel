@@ -20,6 +20,8 @@ public enum LegacyMetalImport {
     /// `ComponentManifest.sourceID` of imported versions.
     public static let sourceID = "legacymetal-folder"
     static let versionPrefix = "legacymetal"
+    /// Where problems with it are reported.
+    public static let reportPage = URL(string: "https://github.com/Tennessene/LegacyMetal/issues/new")!
 
     /// The folder with the DLLs: `folder` itself, or where LegacyMetal's repository builds it.
     public static func componentFolder(in folder: URL) -> URL? {

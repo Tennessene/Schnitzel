@@ -397,8 +397,15 @@ final class AppModel {
 
     func importLegacyMetal(from folder: URL) async {
         do {
-            _ = try await LegacyMetalImport.importLegacyMetal(from: folder, store: componentStore)
+            let isFirst = installed(.legacyMetal).isEmpty
+            let imported = try await LegacyMetalImport.importLegacyMetal(from: folder, store: componentStore)
             reload()
+            // Old games use it by themselves from now on. Later versions are chosen under Versions.
+            if isFirst {
+                for pfanne in pfannen where pfanne.settings.pins.legacyMetal == nil {
+                    update(pfanne) { $0.pins.legacyMetal = imported.version }
+                }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

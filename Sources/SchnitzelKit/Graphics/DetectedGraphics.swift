@@ -9,11 +9,13 @@ import Foundation
 import os
 
 /// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 10
-/// without 11 or 12 (`GameGraphics.prefersDXVK`), and the 32-bit ones, which get faster x87. The
-/// results go into `PfanneSettings.detectedDXVK` and `detectedFastMath`.
+/// without 11 or 12 (`GameGraphics.prefersDXVK`), the older ones, which get LegacyMetal
+/// (`prefersLegacyMetal`), and the 32-bit ones, which get faster x87. The results go into
+/// `PfanneSettings.detectedDXVK`, `detectedLegacyMetal` and `detectedFastMath`.
 public enum DetectedGraphics {
     public struct Found: Equatable, Sendable {
         public var dxvk: [String: Bool]
+        public var legacyMetal: Set<String>
         public var fastMath: Set<String>
     }
 
@@ -40,7 +42,19 @@ public enum DetectedGraphics {
 
     public static func find(among programs: [InstalledProgram], known: Found) -> Found {
         Found(dxvk: dxvkPrograms(among: programs, known: known.dxvk),
+              legacyMetal: legacyMetalPrograms(among: programs, known: known.legacyMetal),
               fastMath: fastMathPrograms(among: programs, known: known.fastMath))
+    }
+
+    /// The file names of games that LegacyMetal draws by itself. Two games with the same name have
+    /// to agree. Entries of programs that aren't there any more or can't be read stay.
+    public static func legacyMetalPrograms(among programs: [InstalledProgram], known: Set<String>) -> Set<String> {
+        var result = known
+        for (name, programs) in byFileName(programs) {
+            let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!)?.prefersLegacyMetal }
+            if answers.contains(false) { result.remove(name) } else if !answers.contains(nil) { result.insert(name) }
+        }
+        return result
     }
 
     /// The file names of 32-bit programs: only those calculate in x87. Not launchers: they gain
@@ -137,8 +151,8 @@ extension PfanneSettings {
 
     /// What Schnitzel found by itself in the Pfanne's programs.
     public var detected: DetectedGraphics.Found {
-        get { DetectedGraphics.Found(dxvk: detectedDXVK, fastMath: detectedFastMath) }
-        set { (detectedDXVK, detectedFastMath) = (newValue.dxvk, newValue.fastMath) }
+        get { DetectedGraphics.Found(dxvk: detectedDXVK, legacyMetal: detectedLegacyMetal, fastMath: detectedFastMath) }
+        set { (detectedDXVK, detectedLegacyMetal, detectedFastMath) = (newValue.dxvk, newValue.legacyMetal, newValue.fastMath) }
     }
 
     /// Whether faster x87 is on for a program, by itself or by hand.
@@ -155,9 +169,15 @@ extension PfanneSettings {
         programs[name] = settings
     }
 
-    /// Whether the program draws with LegacyMetal: it was chosen, and the Pfanne has a version of it.
+    /// Whether the program draws with LegacyMetal, by itself or chosen, and the Pfanne has a version of it.
     public func drawsWithLegacyMetal(_ program: String) -> Bool {
-        graphicsChoice(for: program) == .legacyMetal && pins.legacyMetal != nil
+        effectivePrograms[ProgramSettings.key(for: program)]?.usesLegacyMetal == true && pins.legacyMetal != nil
+    }
+
+    /// Whether old games in this Pfanne get LegacyMetal by themselves: it has a version of it, the
+    /// games can reach it, and nobody chose WineD3D or DXVK for everything.
+    var usesLegacyMetalByItself: Bool {
+        pins.legacyMetal != nil && graphics.layer != .wineD3D && graphics.layer != .dxvk && legacyMetalReachesSteamGames
     }
 
     /// Whether LegacyMetal also works for games that Steam or another launcher starts: with engines

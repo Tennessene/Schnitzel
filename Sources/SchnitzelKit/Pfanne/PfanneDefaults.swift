@@ -57,7 +57,8 @@ public enum PfanneDefaults {
             dxmt: preferred(.dxmt, among: installed(.dxmt))?.version,
             d3dMetal: preferred(.d3dMetal, among: installed(.d3dMetal))?.version,
             libraries: needsLibraries(engine: engine, engines: installed(.engine))
-                ? preferred(.libraries, among: installed(.libraries))?.version : nil)
+                ? preferred(.libraries, among: installed(.libraries))?.version : nil,
+            legacyMetal: preferred(.legacyMetal, among: installed(.legacyMetal))?.version)
     }
 
     /// High Resolution Mode of a new Pfanne: on if the main display is a Retina one. On any
