@@ -4,16 +4,16 @@ winemac: show each frame for several refreshes of the display.
 
 D3DMetal treats every sync interval above 1 as 1, so a game's "half" VSync (GTA V) runs at the full
 rate. SCHNITZEL_FRAME_DIVISOR=2 gives every program that draws with Metal every second refresh, up to 4 for
-every fourth, evenly and without frames queueing up. It keeps the display sync on (patch 0006).
+every fourth, evenly and with little queueing. It keeps the display sync on (patch 0006).
 
-Measured with a native test (60 Hz, uneven load of 4 to 26 ms): every frame stays for exactly two
-refreshes, 66 ms from input to screen instead of 58 at the full rate.
+Measured with engines/test-programs/schnitzel-frame-pacing.c and D3DMetal 3.0 at 60 Hz: 30 frames a second,
+each for two refreshes, except about one in 200, also with 24 ms of graphics work per frame.
 
 Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
 
 --- a/dlls/winemac.drv/d3dmetal_objc.m
 +++ b/dlls/winemac.drv/d3dmetal_objc.m
-@@ -35,8 +35,104 @@
+@@ -35,8 +35,135 @@
  #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
  
  
@@ -21,8 +21,9 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
 + *
 + * With SCHNITZEL_FRAME_DIVISOR=2 (up to 4) a program gets every second refresh, evenly: 30 frames per second on
 + * a 60 Hz display. Meant for games whose own "half" VSync D3DMetal ignores, and for those that can't hold the full
-+ * rate. macOS does the spacing (presentAfterMinimumDuration:), and nextDrawable waits until the last frame is on
-+ * the screen, so that frames don't queue up and add delay. */
++ * rate. macOS does the spacing (presentAfterMinimumDuration:). By itself that lets frames queue up and adds delay,
++ * so nextDrawable waits until one refresh before the last frame should be on the screen. Waiting until it is there
++ * would be quicker still, but leaves too little time: some frames then stay a refresh too long. */
 +static int schnitzel_frame_divisor(void)
 +{
 +    static int divisor;
@@ -63,33 +64,63 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
 +        schnitzel_original_present(self, cmd);
 +}
 +
++@interface SchnitzelFrame : NSObject
++{
++@public
++    dispatch_semaphore_t shown;  /* signaled when the frame is on the screen */
++    CFTimeInterval time;         /* when that was, 0 if it never got there */
++}
++@end
++
++@implementation SchnitzelFrame
++
++    - (id) init
++    {
++        if ((self = [super init])) shown = dispatch_semaphore_create(0);
++        return self;
++    }
++
++    - (void) dealloc
++    {
++        dispatch_release(shown);
++        [super dealloc];
++    }
++
++@end
++
  @implementation WineMetalLayer
 +{
-+    dispatch_semaphore_t schnitzel_last_frame;  /* signaled when the last frame is on the screen */
++    SchnitzelFrame *schnitzel_frames[2];  /* the last one and the one before */
 +}
  
 +    - (void) dealloc
 +    {
-+        if (schnitzel_last_frame) dispatch_release(schnitzel_last_frame);
++        [schnitzel_frames[0] release];
++        [schnitzel_frames[1] release];
 +        [super dealloc];
 +    }
 +
 +    - (id<CAMetalDrawable>) schnitzelNextDrawable
 +    {
 +        static dispatch_once_t once;
-+        dispatch_semaphore_t last, shown;
++        CFTimeInterval period = schnitzel_refresh_period(), delay;
++        SchnitzelFrame *frame;
 +        id<CAMetalDrawable> drawable;
 +
 +        @synchronized(self)
 +        {
-+            last = schnitzel_last_frame;
-+            schnitzel_last_frame = NULL;
++            frame = schnitzel_frames[1];
++            schnitzel_frames[1] = nil;
 +        }
-+        if (last)
++        if (frame)
 +        {
 +            /* not forever: a program may throw a drawable away */
-+            dispatch_semaphore_wait(last, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
-+            dispatch_release(last);
++            if (!dispatch_semaphore_wait(frame->shown, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC)) && frame->time)
++            {
++                delay = frame->time + (schnitzel_frame_divisor() - 1) * period - CACurrentMediaTime();
++                if (delay > 0 && delay < 4 * period) usleep(delay * 1000000);
++            }
++            [frame release];
 +        }
 +
 +        if (!(drawable = [super nextDrawable])) return nil;
@@ -101,16 +132,16 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
 +            method_setImplementation(method, (IMP)schnitzel_present);
 +        });
 +
-+        shown = dispatch_semaphore_create(0);
-+        dispatch_retain(shown);
-+        [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
-+            dispatch_semaphore_signal(shown);
-+            dispatch_release(shown);
++        frame = [[SchnitzelFrame alloc] init];
++        [drawable addPresentedHandler:^(id<MTLDrawable> presented) {  /* keeps the frame until then */
++            frame->time = presented.presentedTime;
++            dispatch_semaphore_signal(frame->shown);
 +        }];
 +        @synchronized(self)
 +        {
-+            if (schnitzel_last_frame) dispatch_release(schnitzel_last_frame);
-+            schnitzel_last_frame = shown;
++            [schnitzel_frames[1] release];
++            schnitzel_frames[1] = schnitzel_frames[0];
++            schnitzel_frames[0] = frame;
 +        }
 +        return drawable;
 +    }
@@ -118,7 +149,7 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
      /* Extend [CAMetalLayer nextDrawable] so client_surface_present() can be
       * called for the corresponding client_surface.
       */
-@@ -67,6 +163,7 @@
+@@ -67,6 +194,7 @@
              }
          }
  
@@ -126,7 +157,7 @@ Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
          return [super nextDrawable];
      }
  
-@@ -78,7 +175,7 @@
+@@ -78,7 +206,7 @@
       * looks uneven. SCHNITZEL_DISPLAY_SYNC=0 leaves the choice to the program. */
      - (void) setDisplaySyncEnabled:(BOOL)enabled
      {
