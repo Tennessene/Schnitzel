@@ -11,6 +11,10 @@ Schnitzel is a free, open-source Mac app for running Windows games with Wine. Ea
 > [!NOTE]
 > Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. Game presets, graphics chosen per game and a component updater are in. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for where it stands and what's next.
 
+## Download
+
+**[Schnitzel 0.1.0](https://github.com/Tennessene/Schnitzel/releases/tag/v0.1.0)** is the first test version. macOS blocks it the first time; that page says how to open it. The `engine-*` releases are Wine engines, which the app downloads itself.
+
 ## Using Schnitzel
 
 - **Sidebar:** your Pfannen, each with its installed games and programs under it. Components and Install are at the bottom.
