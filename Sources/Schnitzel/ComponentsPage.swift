@@ -203,10 +203,10 @@ private struct ComponentKindView: View {
     private var purpose: String {
         switch kind {
         case .engine: "Wine, which runs Windows programs on your Mac. Every \(SchnitzelInfo.pfanneSingular) needs one."
-        case .d3dMetal: "Apple's graphics for newer 64-bit games: DirectX 11 and 12."
+        case .d3dMetal: "Apple's graphics for the newest games: DirectX 12."
         case .legacyMetal: "Graphics for old games: DirectX up to 9 and 3dfx Glide, straight to Metal. Those games use it by themselves."
-        case .dxmt: "Another way to draw DirectX 10 and 11 games, for when D3DMetal has trouble with one."
-        case .dxvk: "Draws DirectX 9 to 11 games through Vulkan. Games that need DirectX 10 get it by themselves."
+        case .dxmt: "Graphics for DirectX 10 and 11 games, straight to Metal. Those games use it by themselves."
+        case .dxvk: "Draws DirectX 9 to 11 games through Vulkan. For when a game has trouble with its usual graphics."
         case .libraries: "Left over from an older engine. Schnitzel's own engines don't need them."
         }
     }

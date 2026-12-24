@@ -50,6 +50,10 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// Run the program with LegacyMetal's DLLs (DirectDraw for now) in place of Wine's own. By file
     /// name only. Which version is pinned in the Pfanne; see `WineRuntime.legacyMetalEnvironment`.
     public var usesLegacyMetal: Bool?
+    /// Run the program with DXMT's DLLs (DirectX 10 and 11 straight with Metal) in a Pfanne that uses
+    /// something else. By file name only; needs an engine with Wine patch 0009
+    /// (`WineRuntime.dllPathEnvironment`).
+    public var usesDXMT: Bool?
     /// Calculate the old floating point of 32-bit programs (x87) fast. Rosetta does it in software; how
     /// it gets faster is the engine's business (`WineRuntime.fastMathEnvironment`). By file name only.
     /// 32-bit programs have it on by themselves (`DetectedGraphics.fastMathPrograms`); `false` turns it off.
@@ -58,13 +62,15 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, fastMath: Bool? = nil, reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, usesDXMT: Bool? = nil,
+                fastMath: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
         self.avoidsDXVK = avoidsDXVK
         self.usesDXVK = usesDXVK
         self.usesLegacyMetal = usesLegacyMetal
+        self.usesDXMT = usesDXMT
         self.fastMath = fastMath
         self.reason = reason
     }
@@ -77,6 +83,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
                         usesDXVK: usesDXVK ?? other?.usesDXVK,
                         usesLegacyMetal: usesLegacyMetal ?? other?.usesLegacyMetal,
+                        usesDXMT: usesDXMT ?? other?.usesDXMT,
                         fastMath: fastMath ?? other?.fastMath,
                         reason: reason ?? other?.reason)
     }
@@ -149,6 +156,11 @@ public enum ProgramDefaults {
     /// The programs that use LegacyMetal, as Wine reads them from its variable.
     public static func legacyMetalList(_ programs: [String: ProgramSettings]) -> String {
         programs.keys.sorted().filter { programs[$0]?.usesLegacyMetal == true && isListable($0) }.joined(separator: ";")
+    }
+
+    /// The programs that use DXMT for themselves, as Wine reads them from its variable.
+    public static func dxmtList(_ programs: [String: ProgramSettings]) -> String {
+        programs.keys.sorted().filter { programs[$0]?.usesDXMT == true && isListable($0) }.joined(separator: ";")
     }
 
     /// The programs with `fastMath`, as Wine patch 0020 reads them.

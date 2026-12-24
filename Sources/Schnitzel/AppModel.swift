@@ -1009,6 +1009,7 @@ final class AppModel {
         guard let executable = program.executable else { return pfanne.graphicsInUse }
         let settings = settingsAtNextStart(of: pfanne)
         if settings.drawsWithLegacyMetal(executable.lastPathComponent) { return ComponentKind.legacyMetal.displayName }
+        if settings.drawsWithDXMT(executable.lastPathComponent) { return ComponentKind.dxmt.displayName }
         return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
     }
 

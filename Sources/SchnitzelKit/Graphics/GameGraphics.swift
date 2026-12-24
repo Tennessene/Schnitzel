@@ -76,6 +76,13 @@ public struct GameGraphics: Equatable, Sendable {
         return found.isDisjoint(with: [.d3d10, .d3d11, .d3d12, .vulkan]) && !isOpenGL
     }
 
+    /// Whether DXMT draws the game by itself: DirectX 10 or 11 and no sign of 12, which D3DMetal draws
+    /// (Anston, December 24, 2026). GTA V names 12 as well and stays with D3DMetal.
+    public var prefersDXMT: Bool {
+        let found = imported.union(mentioned)
+        return !found.isDisjoint(with: [.d3d10, .d3d11]) && !found.contains(.d3d12)
+    }
+
     /// Whether one of `dlls` (base names, such as LegacyMetal's "ddraw") is for a game like this.
     /// Yes if the files show nothing at all: old games often hide what they use.
     public func couldUse(_ dlls: [String]) -> Bool {

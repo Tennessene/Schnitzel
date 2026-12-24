@@ -239,8 +239,8 @@ import Testing
         try #require(!runtime.wineGraphicsEnvironment.isEmpty)
         // The Rockstar launcher keeps Wine's own graphics DLLs.
         #expect(runtime.environment()["SCHNITZEL_WINE_GRAPHICS_PROGRAMS"] == #"Rockstar Games\Launcher\Launcher.exe"#)
-        #expect(runtime.legacyMetalEnvironment(launched: "steam.exe").isEmpty && !pfanne.settings.legacyMetalReachesSteamGames)
-        #expect(runtime.legacyMetalEnvironment(launched: "StarCraft.exe")
+        #expect(runtime.dllPathEnvironment(launched: "steam.exe").isEmpty && !pfanne.settings.legacyMetalReachesSteamGames)
+        #expect(runtime.dllPathEnvironment(launched: "StarCraft.exe")
             == ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": build.root.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": "starcraft.exe"])
     }
 

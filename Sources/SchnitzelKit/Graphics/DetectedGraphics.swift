@@ -9,12 +9,13 @@ import Foundation
 import os
 
 /// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 10
-/// without 11 or 12 (`GameGraphics.prefersDXVK`), the older ones, which get LegacyMetal
-/// (`prefersLegacyMetal`), and the 32-bit ones, which get faster x87. The results go into
-/// `PfanneSettings.detectedDXVK`, `detectedLegacyMetal` and `detectedFastMath`.
+/// without 11 or 12 (`GameGraphics.prefersDXVK`), the ones for DirectX 10 and 11, which get DXMT
+/// where possible (`prefersDXMT`), the older ones, which get LegacyMetal (`prefersLegacyMetal`), and the 32-bit ones, which get faster x87. The results go into
+/// `PfanneSettings.detectedDXVK`, `detectedDXMT`, `detectedLegacyMetal` and `detectedFastMath`.
 public enum DetectedGraphics {
     public struct Found: Equatable, Sendable {
         public var dxvk: [String: Bool]
+        public var dxmt: Set<String>
         public var legacyMetal: Set<String>
         public var fastMath: Set<String>
     }
@@ -42,16 +43,17 @@ public enum DetectedGraphics {
 
     public static func find(among programs: [InstalledProgram], known: Found) -> Found {
         Found(dxvk: dxvkPrograms(among: programs, known: known.dxvk),
-              legacyMetal: legacyMetalPrograms(among: programs, known: known.legacyMetal),
+              dxmt: games(among: programs, known: known.dxmt, where: \.prefersDXMT),
+              legacyMetal: games(among: programs, known: known.legacyMetal, where: \.prefersLegacyMetal),
               fastMath: fastMathPrograms(among: programs, known: known.fastMath))
     }
 
-    /// The file names of games that LegacyMetal draws by itself. Two games with the same name have
-    /// to agree. Entries of programs that aren't there any more or can't be read stay.
-    public static func legacyMetalPrograms(among programs: [InstalledProgram], known: Set<String>) -> Set<String> {
+    /// The file names of games that suit a graphics layer. Two games with the same name have to
+    /// agree. Entries of programs that aren't there any more or can't be read stay.
+    static func games(among programs: [InstalledProgram], known: Set<String>, where suits: (GameGraphics) -> Bool) -> Set<String> {
         var result = known
         for (name, programs) in byFileName(programs) {
-            let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!)?.prefersLegacyMetal }
+            let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!).map(suits) }
             if answers.contains(false) { result.remove(name) } else if !answers.contains(nil) { result.insert(name) }
         }
         return result
@@ -125,6 +127,7 @@ public enum ProgramGraphics: String, Codable, Sendable {
     case own
     case dxvk
     case legacyMetal
+    case dxmt
 }
 
 extension PfanneSettings {
@@ -133,6 +136,7 @@ extension PfanneSettings {
         let key = ProgramSettings.key(for: program)
         guard let settings = programs.first(where: { ProgramSettings.key(for: $0.key) == key })?.value else { return nil }
         if settings.usesLegacyMetal == true { return .legacyMetal }
+        if settings.usesDXMT == true { return .dxmt }
         return settings.usesDXVK.map { $0 ? .dxvk : .own }
     }
 
@@ -141,9 +145,10 @@ extension PfanneSettings {
         let key = ProgramSettings.key(for: program)
         let name = programs.keys.first { ProgramSettings.key(for: $0) == key } ?? key
         var settings = programs[name] ?? ProgramSettings()
-        // With LegacyMetal the rest is Wine's own, not DXVK.
+        // LegacyMetal and DXMT leave the rest to the Pfanne, not to DXVK.
         settings.usesDXVK = choice.map { $0 == .dxvk }
         settings.usesLegacyMetal = choice == .legacyMetal ? true : nil
+        settings.usesDXMT = choice == .dxmt ? true : nil
         programs[name] = settings == ProgramSettings() ? nil : settings
         // Without any entry, the registry would keep what the old choice wrote.
         if choice == nil, detectedDXVK[key] == nil { detectedDXVK[key] = false }
@@ -151,8 +156,11 @@ extension PfanneSettings {
 
     /// What Schnitzel found by itself in the Pfanne's programs.
     public var detected: DetectedGraphics.Found {
-        get { DetectedGraphics.Found(dxvk: detectedDXVK, legacyMetal: detectedLegacyMetal, fastMath: detectedFastMath) }
-        set { (detectedDXVK, detectedLegacyMetal, detectedFastMath) = (newValue.dxvk, newValue.legacyMetal, newValue.fastMath) }
+        get { DetectedGraphics.Found(dxvk: detectedDXVK, dxmt: detectedDXMT, legacyMetal: detectedLegacyMetal, fastMath: detectedFastMath) }
+        set {
+            (detectedDXVK, detectedDXMT) = (newValue.dxvk, newValue.dxmt)
+            (detectedLegacyMetal, detectedFastMath) = (newValue.legacyMetal, newValue.fastMath)
+        }
     }
 
     /// Whether faster x87 is on for a program, by itself or by hand.
@@ -180,6 +188,22 @@ extension PfanneSettings {
         pins.legacyMetal != nil && graphics.layer != .wineD3D && graphics.layer != .dxvk && legacyMetalReachesSteamGames
     }
 
+    /// Whether the program draws with DXMT for itself, chosen or by itself.
+    public func drawsWithDXMT(_ program: String) -> Bool {
+        effectivePrograms[ProgramSettings.key(for: program)]?.usesDXMT == true && canGiveDXMTToPrograms
+    }
+
+    /// Whether single programs can get DXMT: a version of it and an engine with Wine patch 0009.
+    public var canGiveDXMTToPrograms: Bool {
+        pins.dxmt != nil && pins.engine.map(WineRuntime.readsDLLPaths(engine:)) == true
+    }
+
+    /// Whether games for DirectX 10 and 11 get DXMT by themselves. Not where someone chose WineD3D or
+    /// DXVK for everything, or DXMT, which they then have anyway.
+    var usesDXMTByItself: Bool {
+        canGiveDXMTToPrograms && ![.wineD3D, .dxvk, .dxmt].contains(graphics.layer)
+    }
+
     /// Whether LegacyMetal also works for games that Steam or another launcher starts: with engines
     /// that have Wine patch 0009, or where nothing else needs patch 0002's one folder.
     public var legacyMetalReachesSteamGames: Bool {
@@ -192,7 +216,7 @@ extension PfanneSettings {
     public func drawsWithDXVK(_ program: String) -> Bool? {
         guard let graphics = try? ResolvedGraphics.resolve(layer: self.graphics.layer, pins: pins) else { return nil }
         let key = ProgramSettings.key(for: program), programs = effectivePrograms
-        return graphics.defaultSlot == .native ? programs[key]?.avoidsDXVK != true && programs[key]?.usesLegacyMetal != true
+        return graphics.defaultSlot == .native ? programs[key]?.avoidsDXVK != true && programs[key]?.usesLegacyMetal != true && programs[key]?.usesDXMT != true
             : ProgramDefaults.usesDXVK(key, programs, graphics: graphics)
     }
 }

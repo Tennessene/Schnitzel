@@ -170,6 +170,8 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// Games Schnitzel found to be for DirectX 10, not 11 or 12, which then use DXVK (see
     /// `DetectedGraphics`). By file name; false for one that no longer is.
     public var detectedDXVK: [String: Bool] = [:]
+    /// The games for DirectX 10 and 11, not 12, which DXMT draws (`ProgramSettings.usesDXMT`). By file name.
+    public var detectedDXMT: Set<String> = []
     /// The games for DirectX 1 to 9, DirectDraw or Glide Schnitzel found, which LegacyMetal draws
     /// (`ProgramSettings.usesLegacyMetal`). By file name.
     public var detectedLegacyMetal: Set<String> = []
@@ -189,6 +191,11 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// this Pfanne's own (from the user or a preset).
     public var effectivePrograms: [String: ProgramSettings] {
         var result = ProgramDefaults.effective(programs)
+        // Before DXVK, which only gets what DXMT can't have here.
+        for program in detectedDXMT where usesDXMTByItself && graphicsChoice(for: program) == nil {
+            let found = ProgramSettings(usesDXVK: false, usesDXMT: true)
+            result[program] = result[program]?.filled(from: found) ?? found
+        }
         for (program, detected) in detectedDXVK {
             // Someone who chose WineD3D for the Pfanne means it.
             let found = ProgramSettings(usesDXVK: detected && graphics.layer != .wineD3D
@@ -226,6 +233,7 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.skippedUpdate = try container.decodeIfPresent(ComponentPins.self, forKey: .skippedUpdate)
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
         self.detectedDXVK = try container.decodeIfPresent([String: Bool].self, forKey: .detectedDXVK) ?? [:]
+        self.detectedDXMT = try container.decodeIfPresent(Set<String>.self, forKey: .detectedDXMT) ?? []
         self.detectedLegacyMetal = try container.decodeIfPresent(Set<String>.self, forKey: .detectedLegacyMetal) ?? []
         self.detectedFastMath = try container.decodeIfPresent(Set<String>.self, forKey: .detectedFastMath) ?? []
         self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()

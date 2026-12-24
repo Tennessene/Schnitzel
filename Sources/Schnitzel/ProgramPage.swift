@@ -89,6 +89,8 @@ struct ProgramPage: View {
             else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
             else if choice == .dxvk, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
             else if choice == nil, usesLegacyMetal { "Old games get LegacyMetal. If something looks wrong, choose \(own) and report it." }
+            else if choice == .dxmt, !settings.canGiveDXMTToPrograms { "DXMT for a single \(kind) needs a version of it and engine 26.3.0-12 or newer." }
+            else if choice == nil, settings.graphics.layer != .dxmt, inUse == ComponentKind.dxmt.displayName { "This \(kind) is for DirectX 10 or 11, so it gets DXMT." }
             else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10, so it gets DXVK." }
             else { nil }
         return SettingRow(title: "Graphics", note: note) {
@@ -98,19 +100,32 @@ struct ProgramPage: View {
                 Button("Report a Problem") { NSWorkspace.shared.open(LegacyMetalImport.reportPage) }.buttonStyle(.pill)
             }
             let offersLegacyMetal = choice == .legacyMetal || model.offersLegacyMetal(for: program, in: pfanne)
+            let offersDXMT = choice == .dxmt || settings.graphics.layer != .dxmt && settings.canGiveDXMTToPrograms
+            let options = graphicsOptions(choice: choice, own: own, isAllDXVK: isAllDXVK, hasDXVK: hasDXVK,
+                                          offersLegacyMetal: offersLegacyMetal, offersDXMT: offersDXMT)
             if !isAllDXVK || offersLegacyMetal {
                 if choice != nil {
                     Button("Reset to Auto") { setChoice(nil, for: file) }.buttonStyle(.pill)
                 }
                 PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
-                      options: [(nil, "Auto")]
-                          + (isAllDXVK ? [] : [(.own, own)])
-                          + (!isAllDXVK && hasDXVK || choice == .dxvk ? [(.dxvk, "DXVK")] : [])
-                          + (isAllDXVK && choice == .own ? [(.own, "\(SchnitzelInfo.pfanneSingular)'s own")] : [])
-                          + (offersLegacyMetal ? [(.legacyMetal, "LegacyMetal")] : []))
-                    .help("Auto uses LegacyMetal for a \(kind) up to DirectX 9 or Glide, DXVK for one that needs DirectX 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
+                      options: options)
+                    .help("Auto uses LegacyMetal for a \(kind) up to DirectX 9 or Glide, DXMT for DirectX 10 and 11, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
             }
         }
+    }
+
+    private func graphicsOptions(choice: ProgramGraphics?, own: String, isAllDXVK: Bool, hasDXVK: Bool,
+                                 offersLegacyMetal: Bool, offersDXMT: Bool) -> [(value: ProgramGraphics?, name: String)] {
+        var options: [(value: ProgramGraphics?, name: String)] = [(nil, "Auto")]
+        if !isAllDXVK {
+            options.append((.own, own))
+        } else if choice == .own {
+            options.append((.own, "\(SchnitzelInfo.pfanneSingular)'s own"))
+        }
+        if offersDXMT { options.append((.dxmt, ComponentKind.dxmt.displayName)) }
+        if offersLegacyMetal { options.append((.legacyMetal, ComponentKind.legacyMetal.displayName)) }
+        if !isAllDXVK && hasDXVK || choice == .dxvk { options.append((.dxvk, "DXVK")) }
+        return options
     }
 
     /// Faster x87 for old 32-bit games. The page doesn't say how; that depends on the engine.

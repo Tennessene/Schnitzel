@@ -29,7 +29,8 @@ needs before reading it; the reasons live in the plan. Don't copy plan content i
 - Windows-side files are built only with the pinned MinGW-w64 GCC 13.2, never Clang or
   llvm-mingw. (Toolchain)
 - DXVK stays on 1.10.x, never 2.x. (Phase 3: the component table)
-- Auto graphics never picks DXMT. (Architecture)
+- Auto graphics, per game: DirectX 1 to 9 and Glide LegacyMetal, 10 and 11 DXMT, 12 D3DMetal. Never DXMT
+  for a whole Pfanne by itself. (Architecture)
 - Engine releases stay drafts until Anston has tested them. (Ground rules: Branches and releases)
 - Work on copies of his Pfannen and logs, never the originals. (Ground rules: Diagnosing)
 - Don't run the Rockstar Games Launcher in CrossOver and Schnitzel at the same time.

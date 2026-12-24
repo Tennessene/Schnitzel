@@ -74,6 +74,9 @@ public enum RunLog {
             if settings.effectivePrograms[program]?.usesLegacyMetal == true {
                 header += "Program setting: \(program) uses LegacyMetal \(runtime.legacyMetal?.version ?? "(no version chosen)")\n"
             }
+            if settings.effectivePrograms[program]?.usesDXMT == true, let dxmt = runtime.dxmt {
+                header += "Program setting: \(program) uses DXMT \(dxmt.version)\n"
+            }
             if settings.effectivePrograms[program]?.fastMath == true {
                 header += "Program setting: \(program) gets faster x87\(runtime.fastMathEnvironment.isEmpty ? " (not with this engine)" : "")\n"
             }

@@ -34,6 +34,8 @@ public struct WineRuntime: Sendable {
     public let libraries: InstalledComponent?
     /// Set only if a program in the Pfanne uses it.
     public let legacyMetal: InstalledComponent?
+    /// Set only if a program uses it for itself; `overlay` is the one for the whole Pfanne.
+    public let dxmt: InstalledComponent?
 
     /// Resolves a Pfanne's pins against the store and builds the engine assembly if needed.
     public static func prepare(for pfanne: Pfanne, store: ComponentStore) throws -> WineRuntime {
@@ -51,12 +53,16 @@ public struct WineRuntime: Sendable {
         let wantsLegacyMetal = !ProgramDefaults.legacyMetalList(pfanne.settings.effectivePrograms).isEmpty
         let legacyMetal = try wantsLegacyMetal ? pins.legacyMetal.map { try store.require(.legacyMetal, $0) } : nil
 
+        let wantsDXMT = graphics.provider != .dxmt && pfanne.settings.canGiveDXMTToPrograms
+            && !ProgramDefaults.dxmtList(pfanne.settings.effectivePrograms).isEmpty
+        let dxmt = try wantsDXMT ? pins.dxmt.map { try store.require(.dxmt, $0) } : nil
+
         let root = try store.engineRoot(engine: engine, provider: graphics.provider, overlay: overlay)
         let binary = root.appending(path: engine.manifest.wineBinary ?? "bin/wine")
         return WineRuntime(
             pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
             wineserverBinary: root.appending(path: "bin/wineserver"),
-            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal)
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal, dxmt: dxmt)
     }
 
     /// The same with the engine in another folder, for joining programs that run from there.
@@ -66,7 +72,7 @@ public struct WineRuntime: Sendable {
         return WineRuntime(
             pfanne: pfanne, engine: engine, engineRoot: root, wineBinary: binary,
             wineserverBinary: root.appending(path: "bin/wineserver"),
-            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal)
+            graphics: graphics, dxvk: dxvk, overlay: overlay, libraries: libraries, legacyMetal: legacyMetal, dxmt: dxmt)
     }
 
     /// The environment for Wine processes in this Pfanne.
@@ -101,7 +107,7 @@ public struct WineRuntime: Sendable {
         }
         env.merge(graphicsEnvironment) { $1 }
         env.merge(wineGraphicsEnvironment) { $1 }
-        env.merge(legacyMetalEnvironment()) { $1 }
+        env.merge(dllPathEnvironment()) { $1 }
         env.merge(fastMathEnvironment) { $1 }
         env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
@@ -145,21 +151,27 @@ public struct WineRuntime: Sendable {
             && version.dropFirst(prefix.count).compare("26.3.0-12", options: .numeric) != .orderedAscending
     }
 
-    /// Points the programs that use LegacyMetal to its folder, which Wine then searches before its
-    /// own for builtin DLLs, in those programs only.
+    /// Points the programs that use LegacyMetal or DXMT for themselves to its folder, which Wine then
+    /// searches before its own for builtin DLLs, in those programs only. The numbers have no gaps:
+    /// Wine stops at the first one that's missing.
     ///
     /// Older engines know only one such folder (Wine patch 0002), and it holds Wine's own d3d DLLs
     /// when something in the Pfanne needs those. LegacyMetal can then only have it when the user
     /// starts the game itself: pass that program's file name as `launched`. A game started by Steam
     /// needs an engine with patch 0009 there.
-    func legacyMetalEnvironment(launched: String? = nil) -> [String: String] {
+    func dllPathEnvironment(launched: String? = nil) -> [String: String] {
         let effective = pfanne.settings.effectivePrograms
         let programs = ProgramDefaults.legacyMetalList(effective)
+        if Self.readsDLLPaths(engine: engine.version) {
+            let folders = [(legacyMetal, programs), (dxmt, ProgramDefaults.dxmtList(effective))]
+                .compactMap { component, programs in component.map { ($0.root.path, programs) } }.filter { !$0.1.isEmpty }
+            return folders.enumerated().reduce(into: [:]) { env, item in
+                env["SCHNITZEL_DLLPATH_\(item.offset + 1)"] = item.element.0
+                env["SCHNITZEL_DLLPATH_\(item.offset + 1)_PROGRAMS"] = item.element.1
+            }
+        }
         guard let legacyMetal, !programs.isEmpty else { return [:] }
         let folder = legacyMetal.root.path
-        if Self.readsDLLPaths(engine: engine.version) {
-            return ["SCHNITZEL_DLLPATH_1": folder, "SCHNITZEL_DLLPATH_1_PROGRAMS": programs]
-        }
         let isLaunched = launched.map { effective[ProgramSettings.key(for: $0)]?.usesLegacyMetal == true } ?? false
         guard isLaunched || wineGraphicsEnvironment.isEmpty else { return [:] }
         return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
@@ -212,6 +224,7 @@ public struct WineRuntime: Sendable {
                     return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
                         + (program?.usesDXVK.map { ":usesDXVK=\($0)" } ?? "")
                         + (program?.usesLegacyMetal == true ? ":usesLegacyMetal" : "")
+                        + (program?.usesDXMT == true ? ":usesDXMT" : "")
                 }.joined(separator: ",")
         ] + (placeholders.isEmpty ? [] : ["placeholders=" + placeholders.joined(separator: ",")])
         return parts.joined(separator: ";")
