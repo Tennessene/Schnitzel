@@ -49,7 +49,6 @@ programs=("$@")
 (( ${#programs[@]} )) || programs=(rockstar steam)
 # The graphics components a user downloads in Components. Pinned here so a new upstream
 # release can't change a check's result without a commit.
-# From 0.81 on the Rockstar launcher draws with DXMT, so this checks that too.
 dxmt_version="dxmt-v0.81"
 rockstar_url="https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
 steam_url="https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"

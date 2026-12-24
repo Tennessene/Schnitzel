@@ -59,20 +59,18 @@ import Testing
         #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics).split(separator: ";").contains("ten.exe"))
     }
 
-    /// Tested December 24, 2026: the launcher's window is the same with DXMT 0.81 as with WineD3D.
-    @Test func theRockstarLauncherGetsDXMTFrom081On() throws {
+    /// Its loading window is black with DXMT 0.81 (December 24, 2026).
+    @Test func theRockstarLauncherStaysOnWineD3D() throws {
         let launcher = #"Rockstar Games\Launcher\Launcher.exe"#
-        for (dxmt, gets) in [("dxmt-v0.80", false), ("dxmt-v0.81", true), ("dxmt-v0.100", true), ("mullion-v0.5.1", false)] {
-            var settings = PfanneSettings(name: "P")
-            settings.pins = Self.pins
-            settings.pins.dxmt = dxmt
-            // By its path: other programs are called launcher.exe too.
-            #expect(ProgramDefaults.dxmtList(settings.effectivePrograms) == (gets ? launcher : ""), "\(dxmt)")
-            let graphics = try ResolvedGraphics.resolve(layer: .auto, pins: settings.pins)
-            #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics) == launcher)
-            settings.graphics.layer = .wineD3D
-            #expect(ProgramDefaults.dxmtList(settings.effectivePrograms).isEmpty)
-        }
+        var settings = PfanneSettings(name: "P")
+        settings.pins = Self.pins
+        settings.pins.dxmt = "dxmt-v0.81"
+        #expect(ProgramDefaults.dxmtList(settings.effectivePrograms).isEmpty)
+        let graphics = try ResolvedGraphics.resolve(layer: .auto, pins: settings.pins)
+        #expect(ProgramDefaults.wineGraphicsList(settings.effectivePrograms, graphics: graphics) == launcher)
+        // Chosen by hand it goes by its path: other programs are called launcher.exe too.
+        settings.setGraphicsChoice(.dxmt, for: "launcher.exe")
+        #expect(ProgramDefaults.dxmtList(settings.effectivePrograms) == launcher)
     }
 
     @Test func wineGetsItsFolderBesideLegacyMetals() async throws {

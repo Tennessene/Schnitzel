@@ -121,7 +121,7 @@ public enum ProgramDefaults {
             commandLineAppend: "--in-process-gpu --disable-gpu --disable-gpu-compositing",
             avoidsDXVK: true,
             reason: "Rockstar's launcher and Social Club overlay need these on Wine for macOS"),
-        // With DXMT 0.81 or newer in the Pfanne it gets that instead (`PfanneSettings.effectivePrograms`).
+        // Not DXMT either: with 0.81 its loading window stays black (December 24, 2026).
         // The Rockstar Games Launcher draws with Direct2D, which needs a Direct3D 10.1 device;
         // D3DMetal's dxgi doesn't implement that, so the launcher fails to initialize.
         // CrossOver 26.3 gives this launcher Wine's own d3d DLLs and Social Club D3DMetal's
