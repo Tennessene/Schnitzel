@@ -8,7 +8,7 @@
 import Foundation
 import os
 
-/// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 10
+/// Finds what the installed games should use by themselves: DXVK as the fallback for DirectX 10
 /// without 11 or 12 (`GameGraphics.prefersDXVK`), the ones for DirectX 10 and 11, which get DXMT
 /// where possible (`prefersDXMT`), the older ones, which get LegacyMetal (`prefersLegacyMetal`), and the 32-bit ones, which get faster x87. The results go into
 /// `PfanneSettings.detectedDXVK`, `detectedDXMT`, `detectedLegacyMetal` and `detectedFastMath`.

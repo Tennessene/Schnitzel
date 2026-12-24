@@ -85,13 +85,13 @@ struct ProgramPage: View {
             else if choice == .legacyMetal, program.isSteamGame, !settings.legacyMetalReachesSteamGames {
                 "Steam starts this game, and LegacyMetal then needs a newer engine (26.3.0-12)."
             }
-            else if choice == .legacyMetal { "For old games with DirectDraw, Direct3D up to 9 or Glide. If something looks wrong, choose \(own) and report it." }
+            else if choice == .legacyMetal { "For games with DirectX 1 to 9, DirectDraw or Glide. If something looks wrong, choose \(own) and report it." }
             else if isAllDXVK { "Chosen for the whole \(SchnitzelInfo.pfanneSingular)." }
             else if choice == .dxvk, !hasDXVK { "DXVK isn't installed in this \(SchnitzelInfo.pfanneSingular)." }
-            else if choice == nil, usesLegacyMetal { "Old games get LegacyMetal. If something looks wrong, choose \(own) and report it." }
+            else if choice == nil, usesLegacyMetal { "This \(kind) is for DirectX 1 to 9, DirectDraw or Glide, so it gets LegacyMetal. If something looks wrong, choose \(own) and report it." }
             else if choice == .dxmt, !settings.canGiveDXMTToPrograms { "DXMT for a single \(kind) needs a version of it and engine 26.3.0-12 or newer." }
             else if choice == nil, settings.graphics.layer != .dxmt, inUse == ComponentKind.dxmt.displayName { "This \(kind) is for DirectX 10 or 11, so it gets DXMT." }
-            else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10, so it gets DXVK." }
+            else if choice == nil, inUse == "DXVK" { "This \(kind) is for DirectX 10. It gets DXVK, because DXMT isn't possible in this \(SchnitzelInfo.pfanneSingular)." }
             else { nil }
         return SettingRow(title: "Graphics", note: note) {
             // With a choice made, the menu itself says it.
@@ -109,7 +109,7 @@ struct ProgramPage: View {
                 }
                 PopUp(title: "Graphics", selection: Binding(get: { choice }, set: { setChoice($0, for: file) }),
                       options: options)
-                    .help("Auto uses LegacyMetal for a \(kind) up to DirectX 9 or Glide, DXMT for DirectX 10 and 11, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
+                    .help("Auto uses LegacyMetal for DirectX 1 to 9, DirectDraw and Glide, DXMT for DirectX 10 and 11, and D3DMetal for DirectX 12. DXVK and WineD3D are the fallbacks.")
             }
         }
     }
@@ -144,7 +144,7 @@ struct ProgramPage: View {
 
     private var settingsSummary: String {
         let settings = pfanne.settings
-        let layer = settings.graphics.layer == .auto ? "Auto graphics\(pfanne.graphicsSummary.dropFirst("Auto".count))" : "\(settings.graphics.layer.pretty()) graphics"
+        let layer = "\(settings.graphics.layer.pretty()) graphics"
         return [layer, settings.wine.windowsVersion.pretty(),
                 settings.wine.enhancedSync == .none ? "Sync off" : settings.wine.enhancedSync.pretty(),
                 "High Resolution Mode \(settings.wine.highResolutionMode ? "on" : "off")",

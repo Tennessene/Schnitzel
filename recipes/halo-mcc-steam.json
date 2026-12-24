@@ -8,7 +8,7 @@
   "summary": "Campaign and offline play, without anti-cheat. Not tested in Schnitzel yet.",
   "settings": {
     "windowsVersion": "win10",
-    "graphics": "d3dMetal",
+    "graphics": "auto",
     "sync": "msync"
   },
   "installs": ["steam"],
@@ -19,7 +19,7 @@
   ],
   "notes": [
     "Without anti-cheat only the campaign and offline modes work.",
-    "If it doesn't start, set the Pfanne's graphics to DXVK."
+    "If it doesn't start, try other graphics on the game's page: D3DMetal, then DXVK."
   ],
   "tested": {}
 }

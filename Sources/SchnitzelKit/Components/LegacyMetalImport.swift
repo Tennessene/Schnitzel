@@ -20,6 +20,7 @@ public enum LegacyMetalImport {
     /// `ComponentManifest.sourceID` of imported versions.
     public static let sourceID = "legacymetal-folder"
     static let versionPrefix = "legacymetal"
+    public static let downloadPage = URL(string: "https://github.com/Tennessene/LegacyMetal/releases")!
     /// Where problems with it are reported.
     public static let reportPage = URL(string: "https://github.com/Tennessene/LegacyMetal/issues/new")!
 
@@ -45,7 +46,7 @@ public enum LegacyMetalImport {
     public static func importLegacyMetal(from folder: URL, store: ComponentStore) async throws -> InstalledComponent {
         guard let source = componentFolder(in: folder) else {
             throw ComponentError.unrecognizedContents(
-                .legacyMetal, "choose LegacyMetal's folder after building it with “make component”, or its build/component folder")
+                .legacyMetal, "choose LegacyMetal's unpacked folder, or its build/component folder after “make component”")
         }
         let version = try versionName(of: source)
         if let existing = store.component(.legacyMetal, version) { return existing }

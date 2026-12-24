@@ -37,8 +37,18 @@ enum AboutPanel {
                url: "https://github.com/Whisky-App/Whisky"),
         Credit(name: "Wine", note: "runs Windows programs",
                url: "https://www.winehq.org"),
+        Credit(name: "CodeWeavers", note: "whose open-source Wine, DXVK and MoltenVK the engine is built from",
+               url: "https://www.codeweavers.com"),
+        Credit(name: "LegacyMetal", note: "DirectX 1 to 9 and Glide through Metal",
+               url: "https://github.com/Tennessene/LegacyMetal"),
         Credit(name: "DXMT", note: "DirectX 10 and 11 through Metal",
                url: "https://github.com/3Shain/dxmt"),
+        Credit(name: "DXVK", note: "DirectX 9 to 11 through Vulkan, as a fallback",
+               url: "https://github.com/doitsujin/dxvk"),
+        Credit(name: "Alloy", note: "ten fixes for Wine",
+               url: "https://github.com/FlakeIdea/alloy"),
+        Credit(name: "x87sidecar", note: "Faster math for old 32-bit games",
+               url: "https://github.com/athei/x87sidecar"),
         Credit(name: "Gcenx", note: "Wine builds for macOS",
                url: "https://github.com/Gcenx")
     ]

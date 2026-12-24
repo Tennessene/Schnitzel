@@ -264,9 +264,10 @@ struct PfannePage: View {
         VStack(alignment: .leading, spacing: 9) {
             PageSection(title: "Settings") {
                 SettingRow(title: "Graphics", note: graphicsNote) {
-                    if let inUse = pfanne.graphicsInUse { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
+                    // On Auto every game has its own; its page says which.
+                    if pfanne.settings.graphics.layer != .auto, let inUse = pfanne.graphicsInUse { Text("Using \(inUse)").font(.system(size: 13)).foregroundStyle(Palette.secondary) }
                     PopUp(title: "Graphics", selection: binding(\.graphics.layer), options: GraphicsLayer.allCases.map { ($0, $0.pretty()) })
-                        .help("Auto uses D3DMetal if it's installed, otherwise WineD3D.")
+                        .help("Auto is best for nearly everything. A single game can be changed on its own page.")
                 }
                 SettingRow(title: "Sync") {
                     Segments(title: "Sync", selection: binding(\.wine.enhancedSync), options: [.msync, .esync, .none].map { ($0, $0.pretty()) })
@@ -371,8 +372,16 @@ struct PfannePage: View {
 
     private var graphicsNote: String? {
         if pfanne.graphicsInUse == nil { return "A component is missing. Choose a version under Versions." }
-        return pfanne.settings.graphics.layer == .dxmt
-            ? "Fast in many games, but breaks some launchers, such as the Rockstar Games Launcher." : nil
+        switch pfanne.settings.graphics.layer {
+        case .auto:
+            return "Every game gets what suits it: LegacyMetal for DirectX 1 to 9 and Glide, DXMT for 10 and 11, D3DMetal for 12. If one isn't installed, DXVK or WineD3D."
+        case .d3dMetal:
+            return "For DirectX 12 and whatever Schnitzel can't tell. Games for older versions still get LegacyMetal or DXMT."
+        case .dxmt:
+            return "For everything. Auto already gives DXMT to the games it's for."
+        case .dxvk, .wineD3D:
+            return "For everything. Meant for when a game has trouble with its usual graphics."
+        }
     }
 
     private func binding<Value: Equatable>(_ keyPath: WritableKeyPath<PfanneSettings, Value>) -> Binding<Value> {
@@ -409,12 +418,8 @@ extension Pfanne {
         return name
     }
 
-    /// Short form: "Auto (D3DMetal)" or the chosen layer.
-    var graphicsSummary: String {
-        guard settings.graphics.layer == .auto else { return settings.graphics.layer.pretty() }
-        guard let resolved = try? ResolvedGraphics.resolve(layer: .auto, pins: settings.pins) else { return "Auto" }
-        return "Auto (\(resolved.provider.pretty()))"
-    }
+    /// "Auto", where every game gets its own, or the chosen layer.
+    var graphicsSummary: String { settings.graphics.layer.pretty() }
 }
 
 /// A program the user hid, with the button to show it again.
