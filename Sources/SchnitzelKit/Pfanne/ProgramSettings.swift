@@ -98,7 +98,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
 /// Program settings every Pfanne gets, for programs known to need them on Wine for macOS.
 ///
 /// Each entry except `avoidsDXVK` and Social Club's options was observed in CrossOver 26.3 (November
-/// 2026), which adds the same options through its closed compatibility layer; see SCHNITZEL_PLAN.md, "Program settings".
+/// 2026), which adds the same options through its closed compatibility layer; see docs/findings.md, "Program settings".
 public enum ProgramDefaults {
     public static let builtIn: [String: ProgramSettings] = [
         // Steam's interface is a Chromium browser. On Wine for macOS its sandbox and its

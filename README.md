@@ -9,15 +9,15 @@
 Schnitzel is a free, open-source Mac app for running Windows games with Wine. Each game setup lives in a **Pfanne** (plural **Pfannen**): a self-contained Windows environment with its own settings, Wine engine version and graphics layer.
 
 > [!NOTE]
-> Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. Game presets, graphics chosen per game and a component updater are in. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for the roadmap.
+> Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. Game presets, graphics chosen per game and a component updater are in. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for where it stands and what's next.
 
 ## Using Schnitzel
 
 - **Sidebar:** your Pfannen, each with its installed games and programs under it. Components and Install are at the bottom.
-- **Install:** install a program from its installer into a new or an existing Pfanne. Game presets will be listed here.
-- **Components:** download Wine engines, DXVK and DXMT, and import D3DMetal. New Pfannen use the versions marked Recommended: Schnitzel's own engine and DXVK.
+- **Install:** install a program from its installer into a new or an existing Pfanne, or choose a game preset, which sets everything up.
+- **Components:** download Schnitzel's Wine engine, DXVK and DXMT, and import D3DMetal or LegacyMetal. New Pfannen use the versions marked Recommended.
 - **A Pfanne's page:** launch its programs and change its settings: graphics (Auto, D3DMetal, DXMT, DXVK or WineD3D), sync method, Windows version, High Resolution Mode, Force VSync, DLSS, the Metal HUD and component versions (with Roll Back). The toolbar opens its C: drive and its log, and stops what runs in it.
-- **A program's page:** a big Launch button and that program's settings. Steam games show Steam's own artwork.
+- **A program's page:** a big Launch button and that program's settings: its graphics, and Faster math for 32-bit games. Steam games show Steam's own artwork.
 
 ## Requirements
 
@@ -50,7 +50,7 @@ To also check that every download source still lists versions on GitHub (needs i
 SCHNITZEL_NETWORK_TESTS=1 scripts/test.sh
 ```
 
-Schnitzel's Wine engine and DXVK are built by GitHub Actions from CodeWeavers' source and published as `engine-*` releases of this repository; how is in [engines/](engines/) and in the plan's "Own engine builds".
+Schnitzel's Wine engine and DXVK are built by GitHub Actions from CodeWeavers' source and published as `engine-*` releases of this repository; how is in [engines/](engines/) and [docs/engine.md](docs/engine.md).
 
 The app icon is an original illustration drawn in code. After changing [scripts/make-icon.swift](scripts/make-icon.swift), run `swift scripts/make-icon.swift` to regenerate `Resources/AppIcon.icns`.
 
@@ -58,8 +58,9 @@ The app icon is an original illustration drawn in code. After changing [scripts/
 
 | Setting | What it's for |
 |---|---|
-| **Auto** | D3DMetal if it's installed, otherwise WineD3D. The default. |
+| **Auto** | The default. Every game gets what suits it: LegacyMetal for DirectX 1 to 9 and Glide, DXMT for 10 and 11, D3DMetal for 12. Without those, DXVK or WineD3D. |
 | **D3DMetal** | Apple's DirectX 11 and 12. |
+| **LegacyMetal** | DirectX 1 to 9, DirectDraw and 3dfx Glide through Metal. Early; chosen per game. |
 | **DXMT** | DirectX 10 and 11 through Metal, open source. |
 | **DXVK** | DirectX 9, 10 and 11 through Vulkan and MoltenVK, open source. |
 | **WineD3D** | Wine's own. Works with the most old programs, slowest for games. |

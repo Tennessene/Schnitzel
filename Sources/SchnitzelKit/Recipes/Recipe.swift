@@ -40,7 +40,7 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         case game, launcher
     }
 
-    /// Plain labels (SCHNITZEL_PLAN.md, Phase 4: Install).
+    /// Plain labels (docs/findings.md, Phase 4: Install).
     public enum Rating: String, Codable, Sendable, CaseIterable {
         case works, worksWithExtraSteps, doesntWork, notTested
 
@@ -202,7 +202,7 @@ public struct RecipeBook: Sendable, Equatable {
             guard let launcher = self.recipe(id) else { problems.append("installs \(id), which doesn't exist"); continue }
             if launcher.kind != .launcher { problems.append("installs \(id), which isn't a launcher") }
         }
-        // SCHNITZEL_PLAN.md, Phase 6: DXMT stops the Rockstar Games Launcher.
+        // docs/findings.md, Phase 6: DXMT stops the Rockstar Games Launcher.
         if recipe.settings.graphics == .dxmt,
            (recipe.installs + [recipe.id]).contains(where: { self.recipe($0)?.blocksDXMT == true }) {
             problems.append("DXMT can't be used with the Rockstar Games Launcher")
@@ -218,7 +218,7 @@ public struct RecipeBook: Sendable, Equatable {
 }
 
 extension Recipe {
-    /// Launchers that DXMT stops (SCHNITZEL_PLAN.md, "Rockstar Games Launcher with 26.3.0-3").
+    /// Launchers that DXMT stops (docs/findings.md, "Rockstar Games Launcher with 26.3.0-3").
     var blocksDXMT: Bool { id == "rockstar-games-launcher" }
 
     /// The component a preset's graphics need before it can be installed: D3DMetal, which
