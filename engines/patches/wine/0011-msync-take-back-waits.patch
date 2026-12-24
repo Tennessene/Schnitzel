@@ -1,0 +1,55 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0015 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+Alloy: msync: take a thread's wait back out of the server's lists when it stops waiting early.
+
+A wait on several objects (WaitForMultipleObjects, and any alertable wait, which also waits on the thread's APC
+object) sends its registration to the wineserver and spins until the server has handled it. If one of the objects is
+signalled during that spin, ntdll returned to try the objects again without telling the server. The server still
+handled the registration afterwards and put the thread on each object's wait list, and nothing took those entries out
+again. A program that waits like this often fills the server's 524288-entry pool, after which every new entry is a
+separate allocation and a "msync: warn: node memory pool exhausted" line on stderr: millions of lines, lists that grow
+without end and a server that gets slower at every wait. ntdll now sends the same removal it sends after a normal
+wake.
+
+The server also missed the first object when it found the second one already signalled ("i > 1" instead of "i > 0").
+
+A stress test (4 threads on an auto-reset event, alternating WaitForMultipleObjects and alertable waits, 30 seconds)
+printed 3073123 of those lines before and none after, and completed 3058345 waits instead of 1239620. Semaphore,
+mutex and APC checks give the same results as before.
+
+diff --git a/dlls/ntdll/unix/msync.c b/dlls/ntdll/unix/msync.c
+--- a/dlls/ntdll/unix/msync.c
++++ b/dlls/ntdll/unix/msync.c
+@@ -377,15 +377,10 @@
+     {
+         if (check_shm_contention( objs_shm, alert_obj_shm, count, tid ))
+         {
+-            int i;
+-            for (i = 0; i < count; i++)
+-            {
+-                struct event *obj = (struct event *)objs_shm[i];
+-
+-                int refs = __atomic_sub_fetch( &obj->multiple_waiters, 1, __ATOMIC_SEQ_CST);
+-                if (refs < 0)
+-                    __atomic_store_n( &obj->multiple_waiters, 0, __ATOMIC_SEQ_CST);
+-            }
++            /* The server has not handled the registration yet and will still add this thread to the objects'
++             * wait lists, so take it back out. Otherwise those entries are never freed, and a program that waits
++             * like this often fills the server's node pool ("node memory pool exhausted") and keeps going. */
++            server_remove_wait( msgh_id, objs, objs_shm, alert_obj, alert_obj_shm, count );
+             return STATUS_PENDING;
+         }
+     }
+diff --git a/server/msync.c b/server/msync.c
+--- a/server/msync.c
++++ b/server/msync.c
+@@ -508,7 +508,7 @@
+             val = __atomic_load_n( &obj->low, __ATOMIC_SEQ_CST );
+             if ((is_mutex && (val == 0 || val == ~0 || val == tid)) || (!is_mutex && val != 0))
+             {
+-                if (i > 1) unregister_wait( &receive_message, tid, i );
++                if (i > 0) unregister_wait( &receive_message, tid, i );
+                 wake_tid( tid );
+                 break;
+             }

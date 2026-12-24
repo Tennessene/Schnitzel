@@ -1,0 +1,42 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0039 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+From: Alloy <alloy@flake.co.in>
+Subject: [PATCH] ntdll: a thread that runs out of stack ends the process, not only itself.
+
+When a thread has no stack left to report its overflow, Wine ended that thread and left the process running.
+If the thread held the loader lock, every other thread then waited on it for ever: "stack overflow N bytes"
+followed by "loader_section wait timed out ... blocked by" the dead thread, and a frozen game (Grand Theft
+Auto: San Andreas, Diablo II Resurrected reports). Windows ends the process in this case, which is what a
+player and Alloy can see and report. The same for a fault on the signal stack, which also left an empty shell.
+
+Test: Tests/engine/stackend.c (64- and 32-bit): before, the process is still alive ("RESULT: FAIL"); after, it
+ends.
+
+Wine is LGPL 2.1+; this patch is under the same licence.
+---
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -4640,7 +4640,9 @@
+         if (is_inside_signal_stack( stack ))
+         {
+             ERR( "nested exception on signal stack addr %p stack %p\n", rec->ExceptionAddress, stack );
+-            abort_thread(1);
++            /* Alloy: ending only this thread left the process as an empty shell that never closes (a frozen
++             * window, "still running" for ever). There is nothing to return to, so the process ends. */
++            abort_process(1);
+         }
+         WARN( "exception outside of stack limits addr %p stack %p (%p-%p-%p)\n",
+               rec->ExceptionAddress, stack, NtCurrentTeb()->DeallocationStack,
+@@ -4656,7 +4658,10 @@
+         UINT diff = stack_info.start + host_page_size - stack;
+         ERR( "stack overflow %u bytes addr %p stack %p (%p-%p-%p)\n",
+              diff, rec->ExceptionAddress, stack, stack_info.start, stack_info.limit, stack_info.end );
+-        abort_thread(1);
++        /* Alloy: Windows ends the process when a thread runs out of stack with no room left to report it.
++         * Ending only the thread froze the game when that thread held the loader lock ("loader_section wait
++         * timed out ... blocked by" the dead thread: GTA San Andreas, Diablo II Resurrected reports). */
++        abort_process(1);
+     }
+     else if (stack < stack_info.limit)
+     {

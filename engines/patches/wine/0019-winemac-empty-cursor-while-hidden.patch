@@ -1,0 +1,79 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0044 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+From: Alloy <alloy@flake.co.in>
+Subject: [PATCH] winemac: an empty cursor picture while the cursor is hidden.
+
+Patch 0006 hides a hidden cursor again every quarter second while the mouse moves, with an unhide/hide pair, because
+macOS can show it without telling the app. When the cursor was hidden all along, the pair can itself show it for one
+frame (a report of the Mac pointer coming through over F.E.A.R. while moving). CGCursorIsVisible() cannot tell the
+two cases apart: on current macOS it always answers yes.
+
+While the game wants the cursor hidden, the cursor is now also set to an empty picture, so there is nothing to see
+in that frame, nor when macOS shows the cursor by itself. The game's picture is set again when the game shows its
+cursor, and the arrow when the pointer leaves the game's window.
+
+Not confirmed in the game (no copy). Applies after 0006. Wine is LGPL 2.1+; this patch is under the same licence.
+---
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1052,6 +1052,23 @@
+     - (BOOL) areDisplaysCaptured
+     {
+         return ([originalDisplayModes count] > 0 || displaysCapturedForFullscreen);
++    }
++
++    /* Alloy: a cursor with nothing in it, used while the game wants the cursor hidden. */
++    static NSCursor* alloy_blank_cursor(void)
++    {
++        static NSCursor* blank;
++        if (!blank)
++        {
++            NSImage* image = [[NSImage alloc] initWithSize:NSMakeSize(16, 16)];
++            [image lockFocus];
++            [[NSColor clearColor] set];
++            NSRectFill(NSMakeRect(0, 0, 16, 16));
++            [image unlockFocus];
++            blank = [[NSCursor alloc] initWithImage:image hotSpot:NSZeroPoint];
++            [image release];
++        }
++        return blank;
+     }
+ 
+     /* Alloy: when the cursor was last hidden again (see updateCursor:). */
+@@ -1070,6 +1087,11 @@
+                 NSTimeInterval now = [[NSProcessInfo processInfo] systemUptime];
+                 if (now - lastCursorRehide > 0.25)
+                 {
++                    /* The pair below can show the cursor for one frame when it was hidden all along (F.E.A.R.: the
++                       Mac pointer came through now and then while the mouse moved). With an empty picture as the
++                       cursor there is nothing to see in that frame, nor when macOS shows the cursor by itself. */
++                    [alloy_blank_cursor() set];
++                    cursorIsCurrent = FALSE;
+                     [NSCursor unhide];
+                     [NSCursor hide];
+                     lastCursorRehide = now;
+@@ -1080,9 +1102,12 @@
+             {
+                 [NSCursor hide];
+                 cursorHidden = TRUE;
++                [alloy_blank_cursor() set];
++                cursorIsCurrent = FALSE;
+             }
+ 
+-            if (!cursorIsCurrent)
++            /* Alloy: the game's cursor picture comes back when the game shows its cursor again. */
++            if (!cursorIsCurrent && !clientWantsCursorHidden)
+             {
+                 [cursor set];
+                 cursorIsCurrent = TRUE;
+@@ -1096,7 +1121,8 @@
+         }
+         else
+         {
+-            if (cursorIsCurrent)
++            /* Alloy: also when the empty cursor of a hidden cursor is set, so the arrow is back outside the game. */
++            if (cursorIsCurrent || cursorHidden)
+             {
+                 [[NSCursor arrowCursor] set];
+                 cursorIsCurrent = FALSE;
