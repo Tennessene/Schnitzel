@@ -385,6 +385,8 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - **With D3DMetal that wasn't enough** (same day, a copy of -14 with the patch, throwaway Pfanne): 30 frames a second, but in about one run of three every fifth or sixth frame stayed a refresh too long, because the next one started too late. Now it starts one refresh earlier, about 17 ms more delay by calculation.
 - **Result:** 30 frames a second whether the program asks for interval 0, 1 or 2, in a window and full screen; about 10 of 1,750 frames off beat. At a graphics load like GTA V's and above (10 to 25 ms a frame) 1 of about 350. A program that needs 22 ms a frame jumps between one and two refreshes with Force VSync on, and is even with Half.
 - **Not tried yet:** GTA V, other layers than D3DMetal, a display with another rate than 60 Hz.
+- **Goal since (Anston, same day): the game's own setting should be enough, and Force VSync go** once Half works by itself. A probe in a throwaway Pfanne (engine -14) shows that the interval can be read in front of D3DMetal with DirectX's public functions: the factory is one object per process, however a program gets it, and a table of our own in that object and the swap chain sees every `Present` (0, 1 and 2 counted right, `ResizeBuffers` fine). Nothing of Apple's is changed on disk or in its code; the license forbids modifying it. Open: Rockstar's overlay, Direct3D 12, telling the Mac driver. Not built.
+- **DXMT honours the interval itself** (v0.81's source, `d3d11_swapchain.cpp`: the time a frame stays is interval / refresh rate; not measured). So a game on DXMT needs none of this.
 
 ### Building with the Command Line Tools 27 (December 21, 2026)
 

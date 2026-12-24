@@ -5,6 +5,7 @@ What could come after the steps in [SCHNITZEL_PLAN.md](../SCHNITZEL_PLAN.md), sp
 - [Launchers drawn by the graphics chip](#launchers-drawn-by-the-graphics-chip) (Anston's goal, next in line)
 - [KosmicKrisp instead of MoltenVK](#kosmickrisp-instead-of-moltenvk)
 - [ARM64 engine](#arm64-engine-without-rosetta), without Rosetta
+- [Without D3DMetal](#without-d3dmetal)
 - [Smaller ideas](#smaller-ideas)
 
 More fixes from Alloy that could be taken when a game or store needs them are listed in [engine.md](engine.md#fixes-from-alloy).
@@ -45,6 +46,16 @@ More fixes from Alloy that could be taken when a game or store needs them are li
     - **Old Macs:** both engines side by side; macOS 14 to 26 keep x86_64 with Rosetta.
     - **Conclusion:** possible, not useful before CodeWeavers' ARM source is out. What can be decided earlier is the paid account.
   - *Upstream news (December 2026, from WineHQ's release notes):* Wine 11.23 (development release, November 27) added support for ARM64 macOS, and Wine 12.0-rc1 (December 4) starts the code freeze for Wine 12.0. This doesn't change the current plan: upstream Wine lacks CodeWeavers' changes Schnitzel depends on (MSync, the D3DMetal hooks, the per-program fixes), and running x86 Windows games on ARM64 Wine still needs an x86 emulator. It does make it likely that CrossOver 27's ARM64 build is based on Wine 12, which is what the ARM64 milestone will follow once that drop is out.
+
+## Without D3DMetal
+
+Anston's question, December 24, 2026: replace D3DMetal with an open layer of our own, with help from DXMT and Mullion? Nothing decided.
+
+- **Mullion** (`dttdrv/mullion`, LGPL-2.1, a DXMT fork; what its README says, not checked by us): Direct3D 12 up to feature level 12_2 with ray tracing and mesh shaders, 11_1, and DLSS on MetalFX; 444 of 575 vkd3d-proton test functions pass. **It welcomes changes made with AI,** DXMT refuses them. Already a source in Components; v0.5.1 drew our small Direct3D 10 and 11 programs on engine -7 and set up Direct3D 12 ([findings.md](findings.md)), no real game tried.
+- **Catch:** its main branch is now for ARM64 Wine on macOS 27, which waits for our ARM64 engine. Whether new x86_64 releases follow is open.
+- **DXMT** has unfinished Direct3D 12 branches (`feat/d3d12-11`, last change December 16, 2026), nothing released.
+- **So:** no layer from scratch; try Mullion with real games, and help there. D3DMetal stays until something else runs the same games.
+- **GTA V** draws with Direct3D 11, so DXMT v0.81 or Mullion could take it over if the white picture of v0.80 is gone.
 
 ## Smaller ideas
 
