@@ -51,12 +51,12 @@ public enum Wine {
     /// Starts a Wine process. Its output goes to a new log file for this run.
     public static func runWineProcess(
         _ arguments: [String], runtime: WineRuntime, logName: String,
-        environment: [String: String] = [:], currentDirectory: URL? = nil
+        environment: [String: String] = [:], currentDirectory: URL? = nil, launched: String? = nil
     ) throws -> Run {
         let process = Process()
         process.executableURL = runtime.wineBinary
         process.arguments = arguments
-        process.environment = runtime.environment(extra: environment)
+        process.environment = runtime.environment(extra: environment, launched: launched)
         // drive_c doesn't exist until wineboot has created it, and macOS refuses to start a
         // process in a folder that doesn't exist. So setup commands start in the Pfanne's folder.
         let driveC = runtime.pfanne.driveC
@@ -165,7 +165,7 @@ public enum Wine {
             launchArguments(for: file) + arguments, runtime: runtime,
             logName: logName ?? file.deletingPathExtension().lastPathComponent,
             environment: names.merging(environment) { $1 },
-            currentDirectory: file.deletingLastPathComponent())
+            currentDirectory: file.deletingLastPathComponent(), launched: file.lastPathComponent)
     }
 
     // MARK: Registry

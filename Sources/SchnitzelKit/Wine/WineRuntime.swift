@@ -80,7 +80,10 @@ public struct WineRuntime: Sendable {
     /// Built from scratch rather than inherited, so the user's shell settings can't change
     /// how games run. `WINEDLLOVERRIDES` is only ever set through `extra`, and never for
     /// graphics DLLs (see `PfanneRegistry`).
-    public func environment(extra: [String: String] = [:]) -> [String: String] {
+    ///
+    /// `launched` is the file name of the program about to start. Only engines without Wine patch 0021
+    /// need it: with them, its own variables (`ProgramEnvironment`) are set here.
+    public func environment(extra: [String: String] = [:], launched: String? = nil) -> [String: String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var env: [String: String] = [
             "HOME": home,
@@ -112,6 +115,12 @@ public struct WineRuntime: Sendable {
         env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
         env.merge(extra) { $1 }
+        let changes = pfanne.settings.environmentChanges
+        if ProgramEnvironment.isRead(byEngine: engine.version) {
+            env.merge(ProgramEnvironment.lists(changes, environment: env)) { $1 }
+        } else if let launched, let own = changes[ProgramSettings.key(for: launched)] {
+            for (name, value) in own { env[name] = value }
+        }
         return env
     }
 
@@ -145,10 +154,12 @@ public struct WineRuntime: Sendable {
     }
 
     /// Whether the engine reads `SCHNITZEL_DLLPATH_1` and so on (Wine patch 0009).
-    static func readsDLLPaths(engine version: String) -> Bool {
+    static func readsDLLPaths(engine version: String) -> Bool { isSchnitzelEngine(version, atLeast: "26.3.0-12") }
+
+    static func isSchnitzelEngine(_ version: String, atLeast oldest: String) -> Bool {
         let prefix = "schnitzel-engine-"
         return version.hasPrefix(prefix)
-            && version.dropFirst(prefix.count).compare("26.3.0-12", options: .numeric) != .orderedAscending
+            && version.dropFirst(prefix.count).compare(oldest, options: .numeric) != .orderedAscending
     }
 
     /// Points the programs that use LegacyMetal or DXMT for themselves to its folder, which Wine then

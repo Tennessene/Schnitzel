@@ -80,6 +80,11 @@ public enum RunLog {
             if settings.effectivePrograms[program]?.fastMath == true {
                 header += "Program setting: \(program) gets faster x87\(runtime.fastMathEnvironment.isEmpty ? " (not with this engine)" : "")\n"
             }
+            // Names only: a value is the user's own and may be private.
+            if let changes = settings.environmentChanges[program] {
+                let reach = settings.environmentReachesSteamGames ? "" : " (with this engine only when started from Schnitzel)"
+                header += "Program setting: \(program) has its own \(changes.keys.sorted().joined(separator: ", "))\(reach)\n"
+            }
             if settings.effectivePrograms[program]?.avoidsDXVK == true, runtime.graphics.defaultSlot == .native {
                 header += "Program setting: \(program) doesn't use DXVK\n"
             }

@@ -58,12 +58,21 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// it gets faster is the engine's business (`WineRuntime.fastMathEnvironment`). By file name only.
     /// 32-bit programs have it on by themselves (`DetectedGraphics.fastMathPrograms`); `false` turns it off.
     public var fastMath: Bool?
+    /// The Pfanne's switches of the same name (`PfanneMetalConfig`), for this program alone. Nil: as
+    /// the Pfanne has it. By file name only; see `PfanneSettings.environmentChanges`.
+    public var dlss: Bool?
+    public var forceVSync: Bool?
+    public var metalHud: Bool?
+    /// More environment variables for this program alone; an empty value removes one. Names that
+    /// `ProgramEnvironment.isAllowed` refuses are left out. By file name only.
+    public var environment: [String: String]?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
                 avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, usesDXMT: Bool? = nil,
-                fastMath: Bool? = nil, reason: String? = nil) {
+                fastMath: Bool? = nil, dlss: Bool? = nil, forceVSync: Bool? = nil, metalHud: Bool? = nil,
+                environment: [String: String]? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
@@ -72,6 +81,10 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
         self.usesLegacyMetal = usesLegacyMetal
         self.usesDXMT = usesDXMT
         self.fastMath = fastMath
+        self.dlss = dlss
+        self.forceVSync = forceVSync
+        self.metalHud = metalHud
+        self.environment = environment
         self.reason = reason
     }
 
@@ -85,6 +98,10 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         usesLegacyMetal: usesLegacyMetal ?? other?.usesLegacyMetal,
                         usesDXMT: usesDXMT ?? other?.usesDXMT,
                         fastMath: fastMath ?? other?.fastMath,
+                        dlss: dlss ?? other?.dlss,
+                        forceVSync: forceVSync ?? other?.forceVSync,
+                        metalHud: metalHud ?? other?.metalHud,
+                        environment: environment.map { $0.merging(other?.environment ?? [:]) { own, _ in own } } ?? other?.environment,
                         reason: reason ?? other?.reason)
     }
 
@@ -177,7 +194,7 @@ public enum ProgramDefaults {
         programs.keys.sorted().filter { programs[$0]?.fastMath == true && isListable($0) }.joined(separator: ";")
     }
 
-    private static func isListable(_ entry: String) -> Bool {
+    static func isListable(_ entry: String) -> Bool {
         !entry.contains(";") && entry.allSatisfy(\.isASCII)
     }
 
