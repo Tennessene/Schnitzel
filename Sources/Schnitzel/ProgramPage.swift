@@ -24,6 +24,7 @@ struct ProgramPage: View {
     @Environment(AppModel.self) private var model
     let program: InstalledProgram
     let pfanne: Pfanne
+    @State private var editingVariables = false
 
     var body: some View {
         let busy = model.busy[pfanne.id]
@@ -36,6 +37,10 @@ struct ProgramPage: View {
                     PageSection(title: program.isSteamGame ? "This game" : "This program") {
                         graphicsRow(executable.lastPathComponent)
                         if model.offersFastMath(for: program, in: pfanne) { fastMathRow(executable.lastPathComponent) }
+                        ownRows(executable.lastPathComponent)
+                    }
+                    .sheet(isPresented: $editingVariables) {
+                        VariablesSheet(program: program, file: executable.lastPathComponent, pfanne: pfanne)
                     }
                 }
                 PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
@@ -138,6 +143,33 @@ struct ProgramPage: View {
         }
     }
 
+    /// The Pfanne's switches for this program alone, and any other environment variables.
+    @ViewBuilder
+    private func ownRows(_ file: String) -> some View {
+        let settings = pfanne.settings
+        if program.isSteamGame, !settings.environmentReachesSteamGames {
+            // Steam starts the game and would pass on its own variables.
+            SettingRow(title: "Own DLSS, VSync and Metal HUD", note: "Steam starts this game, and that needs a newer engine (26.3.0-14).") {}
+        } else {
+            if settings.pins.d3dMetal != nil { ownSwitch("DLSS", \.dlss, pfannes: settings.metal.dlssEnabled, file) }
+            ownSwitch("Force VSync", \.forceVSync, pfannes: settings.metal.forceVSync, file)
+            ownSwitch("Metal HUD", \.metalHud, pfannes: settings.metal.metalHud, file)
+            let names = settings.ownSettings(of: file).environment?.keys.sorted() ?? []
+            SettingRow(title: "Environment variables", note: names.isEmpty ? nil : names.joined(separator: ", ")) {
+                Button("Edit…") { editingVariables = true }.buttonStyle(.pill)
+            }
+        }
+    }
+
+    private func ownSwitch(_ title: String, _ keyPath: WritableKeyPath<ProgramSettings, Bool?>, pfannes: Bool, _ file: String) -> some View {
+        SettingRow(title: title) {
+            PopUp(title: title, selection: Binding(
+                get: { pfanne.settings.ownSettings(of: file)[keyPath: keyPath] },
+                set: { value in model.update(pfanne) { $0.changeSettings(of: file) { $0[keyPath: keyPath] = value } } }
+            ), options: [(nil, "As in the \(SchnitzelInfo.pfanneSingular) (\(pfannes ? "on" : "off"))"), (true, "On"), (false, "Off")])
+        }
+    }
+
     private func setChoice(_ choice: ProgramGraphics?, for file: String) {
         model.setGraphicsChoice(choice, for: file, in: pfanne)
     }
@@ -154,6 +186,47 @@ struct ProgramPage: View {
     private var lastStarted: String {
         guard let date = program.lastStarted else { return "Not started yet" }
         return "Last started \(date.formatted(.relative(presentation: .named)))"
+    }
+}
+
+/// A program's own environment variables, one per line.
+private struct VariablesSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let program: InstalledProgram
+    let file: String
+    let pfanne: Pfanne
+    @State private var text = ""
+
+    var body: some View {
+        let (variables, refused) = ProgramEnvironment.parse(text)
+        DesignSheet(title: "Environment variables for \(program.name)") {
+            Text("One per line, for example DXVK_HUD=fps. Nothing after the = removes a variable. They take effect the next time it starts; if a launcher such as Steam starts it, quit the launcher first.")
+                .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            PageSection {
+                TextEditor(text: $text)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(Palette.text)
+                    .scrollContentBackground(.hidden)
+                    .autocorrectionDisabled()
+                    .padding(10)
+                    .frame(height: 180)
+                    .accessibilityLabel("Environment variables")
+            }
+            if let line = refused.first {
+                Text("“\(line)” can't be used. It has to be NAME=value, and names Wine and Schnitzel need themselves aren't possible.")
+                    .font(.system(size: 12)).foregroundStyle(Palette.amber).fixedSize(horizontal: false, vertical: true)
+            }
+        } buttons: {
+            Button("Cancel") { dismiss() }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
+            Button("Save") {
+                model.update(pfanne) { $0.changeSettings(of: file) { $0.environment = variables.isEmpty ? nil : variables } }
+                dismiss()
+            }
+            .buttonStyle(.primaryPill)
+            .disabled(!refused.isEmpty)
+        }
+        .onAppear { text = ProgramEnvironment.text(pfanne.settings.ownSettings(of: file).environment ?? [:]) }
     }
 }
 
