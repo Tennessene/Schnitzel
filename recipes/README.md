@@ -3,6 +3,9 @@
 Each file here is a preset: the settings that were tested for one game or launcher, and what
 Schnitzel installs for it. They appear on the Install page. Add one by pull request.
 
+The easy way: get the game running, then choose **Make Report…** on its page. That makes such a file from
+your settings, to save or to paste into an issue. Check it before adding it here: the steps are only a start.
+
 One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`).
 `scripts/test.sh` checks every file here.
 
@@ -23,7 +26,7 @@ One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`
 | `dependencies` | yes | Winetricks verbs installed first, in order (for example `["vcrun2022", "corefonts"]`). `[]` for none. Needs an engine with `cabextract` (26.3.0-9 or later). |
 | `steps` | yes | What the user does after Schnitzel is done, in order. |
 | `notes` | yes | Limits and workarounds worth knowing. |
-| `tested` | yes | `date` (`YYYY-MM-DD`), `engine`, `graphics` and `mac` it was tested with. `{}` if untested. |
+| `tested` | yes | `date` (`YYYY-MM-DD`), `engine`, `graphics`, `mac` and `macOS` it was tested with. `{}` if untested. |
 
 ### `settings`
 
@@ -33,6 +36,7 @@ One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`
 | `graphics` | `auto`, `d3dMetal`, `dxmt`, `dxvk`, `wineD3D`. Use `auto` unless the game was tested and needs something else: every game then gets LegacyMetal (DirectX 1 to 9, Glide), DXMT (10 and 11) or D3DMetal (12). `d3dMetal` needs D3DMetal installed (it comes with the app). Never `dxmt` with the Rockstar Games Launcher. |
 | `sync` | `msync`, `esync`, `none` |
 | `highResolutionMode`, `dlss`, `forceVSync`, `metalHud` | `true` or `false` |
+| `programs` | Settings for single programs, by file name (`"game.exe"`): `dlss`, `forceVSync`, `metalHud`, `environment` (variables), `commandLineAppend`, `fastMath`, and the graphics choices `usesDXVK`, `usesDXMT`, `usesLegacyMetal`. Only what the game really needs. |
 
 ### `installer`
 
