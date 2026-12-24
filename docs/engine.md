@@ -25,6 +25,7 @@ Details and history behind [SCHNITZEL_PLAN.md](../SCHNITZEL_PLAN.md), split off 
 | wine/0009 | Any number of DLL folders with their own programs (LegacyMetal, DXMT per game) | -12 |
 | wine/0010 to 0019 | Ten fixes from Alloy: registry save, MSync, stack overflow, sound priority, Windows Runtime, mouse | -12 |
 | wine/0020 | Starts 32-bit programs through x87sidecar | -13 |
+| wine/0021 | Environment variables for single programs | -14 (not built yet) |
 | moltenvk/0001 | DirectX 9 textures through DXVK | -11 |
 | glib/0001, gcc/0001 | Build fixes only | |
 

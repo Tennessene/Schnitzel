@@ -61,7 +61,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
   - *DXVK* is copied into `system32` and `syswow64` and switched on per program or for the Pfanne with registry overrides. Its `dxgi` is never used, Wine's is, as in CrossOver. `d3d9`, `d3d10core`, `d3d11`, `d3d12` and `dxgi` always have explicit Pfanne-wide overrides, never a global `WINEDLLOVERRIDES`, which would beat the per-game ones.
 - **Faster math:** 32-bit programs run through x87sidecar by default (engine 26.3.0-13; a switch on the game's page turns it off), because Rosetta calculates their old floating point in software.
 - **Program settings** (`ProgramSettings`, `ProgramDefaults`): what single programs need, such as Steam's browser drawing in software. Built-in ones, then what was detected, then the user's or a preset's.
-- **Environment variables** (MSync, Metal HUD, D3DMetal options) are per Pfanne. MSync is on by default.
+- **Environment variables** (Metal HUD, DLSS, Force VSync, others) are per Pfanne, and a game can have its own (`ProgramEnvironment`): with Wine patch 0021 (engine 26.3.0-14 on) also when Steam starts it. MSync, on by default, is only per Pfanne.
 
 ---
 
@@ -79,13 +79,13 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 2. **Reports about 0.1.0** from other people, as they come in.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
 4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
-5. **Then, from the ideas list** (Anston, December 24, 2026): a per-game launch shim for environment variables, compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
+5. **Then, from the ideas list** (Anston, December 24, 2026): environment variables per game (on branch `per-game-environment`: compiled and unit-tested, not run in Wine yet; needs engine 26.3.0-14), compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
 6. **KosmicKrisp,** if it can be built for x86_64 ([ideas.md](docs/ideas.md#kosmickrisp-instead-of-moltenvk)).
 7. **TrackMania against a real PC** (Anston's ThinkPad L15): same track, low resolution, same settings, VSync off.
 
 **LegacyMetal has a chat of its own** (`~/Documents/LegacyMetal`). It adds the license (GPL-3.0) and a download to Components. Until then other users' old games get WineD3D.
 
-**Waiting for Anston:** a paid Apple developer account (no warning on downloaded copies, and needed for an ARM64 engine); a self-signed certificate, so macOS stops asking for the microphone and Documents after every build; whether to report upstream the Wine deadlock (patch 0005), the Wine crash (0007) and the MoltenVK bug; whether he has a game controller, for Alloy's controller fixes; switching `~/Documents/Schnitzel` from the old `legacymetal` branch to `main`.
+**Waiting for Anston:** a paid Apple developer account (no warning on downloaded copies, and needed for an ARM64 engine); a self-signed certificate, so macOS stops asking for the microphone and Documents after every build; whether to report upstream the Wine deadlock (patch 0005), the Wine crash (0007) and the MoltenVK bug; whether he has a game controller, for Alloy's controller fixes.
 
 ---
 

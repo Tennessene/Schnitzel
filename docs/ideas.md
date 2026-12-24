@@ -53,7 +53,7 @@ More fixes from Alloy that could be taken when a game or store needs them are li
 - **OpenAL Soft for old games** (Anston, December 21, 2026: yes; not needed since Faster math, December 23, 2026, unless a game shows otherwise): many games of that time bring Creative's OpenAL (`OpenAL32.dll` with `wrap_oal.dll`), whose x87 mixer needs up to a whole core under Rosetta (TrackMania). Schnitzel could swap in OpenAL Soft per game by itself: a component from `kcat/openal-soft`'s releases with its license; only for a 32-bit game with both files in its folder, and only if the new file has every function the game imports; the old file is kept, a switch on the game's page takes it back; checked again before each start, because Steam's file check restores the original. To test first: a second game, and 3D sound.
 
 - **Next, on Anston's word (December 24, 2026): the following four.**
-- Per-game launch shim for game-specific env vars.
+- Per-game launch shim for game-specific env vars: being built, as a Wine patch ([findings.md](findings.md#environment-variables-per-program-december-24-2026)).
 - Compatibility reports: one click to export a recipe from a working Pfanne.
 - Import existing Sikarugir wrappers and CrossOver bottles as Pfannen.
 
