@@ -13,7 +13,7 @@ Schnitzel is a free, open-source Mac app for running Windows games with Wine. Ea
 
 ## Download
 
-**[Schnitzel 0.1.0](https://github.com/Tennessene/Schnitzel/releases/tag/v0.1.0)** is the first test version. macOS blocks it the first time; that page says how to open it. The `engine-*` releases are Wine engines, which the app downloads itself.
+**[Schnitzel 0.1.1](https://github.com/Tennessene/Schnitzel/releases/tag/v0.1.1)** is the newest test version. macOS blocks it the first time; that page says how to open it. The `engine-*` releases are Wine engines, which the app downloads itself.
 
 ## Using Schnitzel
 
