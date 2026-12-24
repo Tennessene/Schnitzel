@@ -52,6 +52,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     public var usesLegacyMetal: Bool?
     /// Calculate the old floating point of 32-bit programs (x87) fast. Rosetta does it in software; how
     /// it gets faster is the engine's business (`WineRuntime.fastMathEnvironment`). By file name only.
+    /// 32-bit programs have it on by themselves (`DetectedGraphics.fastMathPrograms`); `false` turns it off.
     public var fastMath: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?

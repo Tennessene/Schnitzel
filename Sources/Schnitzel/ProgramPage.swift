@@ -109,11 +109,9 @@ struct ProgramPage: View {
 
     /// Faster x87 for old 32-bit games. The page doesn't say how; that depends on the engine.
     private func fastMathRow(_ file: String) -> some View {
-        SettingRow(title: "Faster math", note: model.engineHasFastMath(pfanne)
-                   ? "Can help old games that lag or crackle. Experimental: turn it off if the game misbehaves."
-                   : "This \(SchnitzelInfo.pfanneSingular)'s engine can't do this. Pick a newer one under Versions.") {
+        SettingRow(title: "Faster math", note: "Helps old games that lag or crackle. Turn it off if this one misbehaves.") {
             Toggle("Faster math", isOn: Binding(
-                get: { pfanne.settings.hasFastMath(file) },
+                get: { model.hasFastMath(file, in: pfanne) },
                 set: { isOn in model.update(pfanne) { $0.setFastMath(isOn, for: file) } }
             )).toggleStyle(DesignSwitch())
         }

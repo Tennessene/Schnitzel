@@ -9,8 +9,14 @@ import Foundation
 import os
 
 /// Finds the installed games that should use DXVK by themselves (Phase 6): the ones for DirectX 10
-/// without 11 or 12 (`GameGraphics.prefersDXVK`). The result goes into `PfanneSettings.detectedDXVK`.
+/// without 11 or 12 (`GameGraphics.prefersDXVK`), and the 32-bit ones, which get faster x87. The
+/// results go into `PfanneSettings.detectedDXVK` and `detectedFastMath`.
 public enum DetectedGraphics {
+    public struct Found: Equatable, Sendable {
+        public var dxvk: [String: Bool]
+        public var fastMath: Set<String>
+    }
+
     /// Whether DXVK draws DirectX 9 textures right with this engine. Up to 26.3.0-10, MoltenVK
     /// translated most such shaders wrong, and what they draw was missing (TrackMania had no
     /// text; `engines/patches/moltenvk`). Choosing DXVK by hand stays possible.
@@ -24,12 +30,39 @@ public enum DetectedGraphics {
     /// programs run in it: new settings need everything closed, and nobody should have to stop
     /// their programs because Schnitzel noticed something. It then waits for the next start.
     /// Reads files and the process list, so it belongs off the main thread.
-    public static func refreshed(for pfanne: Pfanne) -> [String: Bool]? {
+    public static func refreshed(for pfanne: Pfanne) -> Found? {
         let running = PfanneActivity(processes: WineProcess.all(), programs: [], in: pfanne)
         guard !running.hasPrograms else { return nil }
-        let known = pfanne.settings.detectedDXVK
-        let found = dxvkPrograms(among: ProgramScanner.programs(in: pfanne), known: known)
+        let known = pfanne.settings.detected
+        let found = find(among: ProgramScanner.programs(in: pfanne), known: known)
         return found == known ? nil : found
+    }
+
+    public static func find(among programs: [InstalledProgram], known: Found) -> Found {
+        Found(dxvk: dxvkPrograms(among: programs, known: known.dxvk),
+              fastMath: fastMathPrograms(among: programs, known: known.fastMath))
+    }
+
+    /// The file names of 32-bit programs: only those calculate in x87. Not launchers: they gain
+    /// nothing, and it makes a program start slower. 64-bit programs of the same name are no
+    /// problem, because Wine leaves them alone. Entries of programs that aren't there any more stay.
+    public static func fastMathPrograms(among programs: [InstalledProgram], known: Set<String>) -> Set<String> {
+        var result = known
+        for (name, programs) in byFileName(programs) {
+            let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!)?.is32Bit }
+            if programs.contains(where: \.isLauncher) || !answers.contains(true) && !answers.contains(nil) {
+                result.remove(name)
+            } else if answers.contains(true) {
+                result.insert(name)
+            }
+        }
+        return result
+    }
+
+    private static func byFileName(_ programs: [InstalledProgram]) -> [String: [InstalledProgram]] {
+        Dictionary(grouping: programs.filter { $0.executable != nil && !$0.id.hasPrefix("path:c:\\windows\\") }) {
+            ProgramSettings.key(for: $0.executable!.lastPathComponent)
+        }
     }
 
     /// Per file name, as Wine's per-program settings work: true for a game that should use DXVK,
@@ -37,10 +70,7 @@ public enum DetectedGraphics {
     /// other programs are left out. Entries of programs that aren't there any more stay.
     public static func dxvkPrograms(among programs: [InstalledProgram], known: [String: Bool]) -> [String: Bool] {
         var result = known
-        let byName = Dictionary(grouping: programs.filter { $0.executable != nil && !$0.id.hasPrefix("path:c:\\windows\\") }) {
-            ProgramSettings.key(for: $0.executable!.lastPathComponent)
-        }
-        for (name, programs) in byName {
+        for (name, programs) in byFileName(programs) {
             // Two games can have the same file name; then both have to suit DXVK.
             let answers = programs.map { program in program.isLauncher ? false : graphics(of: program.executable!)?.prefersDXVK }
             // A file that can't be read (a drive that isn't connected) says nothing.
@@ -105,7 +135,13 @@ extension PfanneSettings {
         if choice == nil, detectedDXVK[key] == nil { detectedDXVK[key] = false }
     }
 
-    /// Whether faster x87 is on for a program.
+    /// What Schnitzel found by itself in the Pfanne's programs.
+    public var detected: DetectedGraphics.Found {
+        get { DetectedGraphics.Found(dxvk: detectedDXVK, fastMath: detectedFastMath) }
+        set { (detectedDXVK, detectedFastMath) = (newValue.dxvk, newValue.fastMath) }
+    }
+
+    /// Whether faster x87 is on for a program, by itself or by hand.
     public func hasFastMath(_ program: String) -> Bool {
         effectivePrograms[ProgramSettings.key(for: program)]?.fastMath == true
     }
@@ -114,8 +150,9 @@ extension PfanneSettings {
         let key = ProgramSettings.key(for: program)
         let name = programs.keys.first { ProgramSettings.key(for: $0) == key } ?? key
         var settings = programs[name] ?? ProgramSettings()
-        settings.fastMath = isOn ? true : nil
-        programs[name] = settings == ProgramSettings() ? nil : settings
+        // "Off" is kept too: 32-bit games have it on by themselves.
+        settings.fastMath = isOn
+        programs[name] = settings
     }
 
     /// Whether the program draws with LegacyMetal: it was chosen, and the Pfanne has a version of it.

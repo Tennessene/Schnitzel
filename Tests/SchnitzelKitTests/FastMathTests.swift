@@ -20,7 +20,34 @@ import Testing
         let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
         #expect(copy == settings)
         settings.setFastMath(false, for: "old.exe")
-        #expect(settings.programs.isEmpty && !settings.hasFastMath("old.exe"))
+        #expect(!settings.hasFastMath("old.exe"))
+    }
+
+    @Test func programsWith32BitsHaveItOnUntilItIsTurnedOff() throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        func installed(_ name: String, is32Bit: Bool?, isLauncher: Bool = false, id: String? = nil) throws -> InstalledProgram {
+            let file = scratch.url.appending(path: (id ?? "") + name)
+            if let is32Bit { try PEBuilder.make(pe32Plus: !is32Bit, importTable: (0, 0)).write(to: file) }
+            return InstalledProgram(id: id ?? name, name: name, launch: .file(file), executable: file, isLauncher: isLauncher)
+        }
+        let programs = [try installed("Old.exe", is32Bit: true), try installed("new.exe", is32Bit: false),
+                        try installed("launcher.exe", is32Bit: true, isLauncher: true), try installed("away.exe", is32Bit: nil)]
+        #expect(DetectedGraphics.fastMathPrograms(among: programs, known: []) == ["old.exe"])
+        // One that became 64-bit or a launcher loses it; one that's gone or can't be read keeps it.
+        #expect(DetectedGraphics.fastMathPrograms(among: programs, known: ["new.exe", "launcher.exe", "away.exe", "gone.exe"])
+            == ["old.exe", "away.exe", "gone.exe"])
+
+        var settings = PfanneSettings(name: "P")
+        settings.detected = DetectedGraphics.find(among: programs, known: settings.detected)
+        #expect(settings.hasFastMath("OLD.exe") && !settings.hasFastMath("new.exe"))
+        #expect(ProgramDefaults.fastMathList(settings.effectivePrograms) == "old.exe")
+        settings.setFastMath(false, for: "Old.exe")
+        settings.detected = DetectedGraphics.find(among: programs, known: settings.detected)
+        #expect(!settings.hasFastMath("old.exe"))
+        let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
+        #expect(copy == settings && !copy.hasFastMath("old.exe"))
+        settings.setFastMath(true, for: "old.exe")
+        #expect(settings.hasFastMath("old.exe"))
     }
 
     @Test func wineHearsOfItOnlyWithAnEngineThatCanDoIt() async throws {

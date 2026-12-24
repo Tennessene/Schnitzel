@@ -47,7 +47,7 @@ final class AppModel {
     /// The programs found in each Pfanne, hidden ones included.
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
     /// Which of them should use DXVK by themselves, as the next start will find it.
-    private var detectedDXVK: [Pfanne.ID: [String: Bool]] = [:]
+    private var detected: [Pfanne.ID: DetectedGraphics.Found] = [:]
     /// What the files of each game say about its graphics.
     private var gameGraphics: [URL: GameGraphics] = [:]
     /// What runs in each Pfanne, from the process list.
@@ -699,9 +699,9 @@ final class AppModel {
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
-            // Older games get DXVK by themselves.
+            // Older games get DXVK and faster x87 by themselves.
             if let detected = await Task.detached(operation: { DetectedGraphics.refreshed(for: pfanne) }).value {
-                update(pfanne) { $0.detectedDXVK = detected }
+                update(pfanne) { $0.detected = detected }
             }
             let pfanne = self.pfanne(pfanne.id) ?? pfanne
             try await makeRoomForChanges(in: pfanne)
@@ -965,7 +965,7 @@ final class AppModel {
         let (found, graphics) = await Task.detached(priority: .userInitiated) {
             let found = Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
                 let programs = ProgramScanner.programs(in: pfanne)
-                return (pfanne.id, (programs, DetectedGraphics.dxvkPrograms(among: programs, known: pfanne.settings.detectedDXVK)))
+                return (pfanne.id, (programs, DetectedGraphics.find(among: programs, known: pfanne.settings.detected)))
             })
             let files = Set(found.values.flatMap(\.0).filter { !$0.isLauncher }.compactMap(\.executable))
             return (found, files.reduce(into: [URL: GameGraphics]()) { $0[$1] = DetectedGraphics.graphics(of: $1) })
@@ -974,7 +974,7 @@ final class AppModel {
         guard pfannen == self.pfannen else { return }
         let programs = found.mapValues(\.0), detected = found.mapValues(\.1)
         if programs != self.programs { self.programs = programs }
-        if detected != detectedDXVK { detectedDXVK = detected }
+        if detected != self.detected { self.detected = detected }
         if graphics != gameGraphics { gameGraphics = graphics }
         if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
             selection = .pfanne(reference.pfanne)
@@ -990,11 +990,17 @@ final class AppModel {
         if hidden, selection == .program(ProgramReference(pfanne: pfanne.id, program: program.id)) { selection = .pfanne(pfanne.id) }
     }
 
+    /// The Pfanne's settings with what was found in its programs since they were last saved.
+    private func settingsAtNextStart(of pfanne: Pfanne) -> PfanneSettings {
+        var settings = pfanne.settings
+        if let detected = detected[pfanne.id] { settings.detected = detected }
+        return settings
+    }
+
     /// What a program draws with the next time it starts, or nil if a component is missing.
     func graphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
         guard let executable = program.executable else { return pfanne.graphicsInUse }
-        var settings = pfanne.settings
-        if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
+        let settings = settingsAtNextStart(of: pfanne)
         if settings.drawsWithLegacyMetal(executable.lastPathComponent) { return ComponentKind.legacyMetal.displayName }
         return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
     }
@@ -1011,8 +1017,11 @@ final class AppModel {
     /// Whether to offer faster x87 for a program: a 32-bit one, and an engine that can do it.
     func offersFastMath(for program: InstalledProgram, in pfanne: Pfanne) -> Bool {
         guard let file = program.executable else { return false }
-        if pfanne.settings.hasFastMath(file.lastPathComponent) { return true }
-        return gameGraphics[file]?.is32Bit == true && engineHasFastMath(pfanne)
+        return engineHasFastMath(pfanne) && (gameGraphics[file]?.is32Bit == true || hasFastMath(file.lastPathComponent, in: pfanne))
+    }
+
+    func hasFastMath(_ file: String, in pfanne: Pfanne) -> Bool {
+        settingsAtNextStart(of: pfanne).hasFastMath(file)
     }
 
     func engineHasFastMath(_ pfanne: Pfanne) -> Bool {

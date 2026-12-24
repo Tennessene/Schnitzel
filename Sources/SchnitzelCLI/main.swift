@@ -132,7 +132,7 @@ func run(_ arguments: [String]) async throws -> Int32 {
         // The same steps as the app's Run: look for games that need DXVK, apply changed
         // settings, then start the program.
         if let detected = DetectedGraphics.refreshed(for: pfanne) {
-            pfanne.settings.detectedDXVK = detected
+            pfanne.settings.detected = detected
             try pfanne.save()
         }
         let runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
