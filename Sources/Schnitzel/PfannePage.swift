@@ -285,7 +285,7 @@ struct PfannePage: View {
                     WarningRow("\(missing) isn't installed. Choose another version under Versions, or install it in Components.")
                 }
                 if pfanne.settings.pins.libraries == nil && model.needsLibraries(engine: pfanne.settings.pins.engine) {
-                    WarningRow("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work. Choose them under Versions.")
+                    WarningRow("Without runtime libraries, text, HTTPS, Vulkan and controllers won't work. Choose one of Schnitzel's engines under Versions.")
                 }
                 versionsRow
                 if showingVersions { versions }
@@ -387,10 +387,9 @@ struct PfannePage: View {
         let current = pfanne.settings.pins.version(of: kind)
         var options: [(value: String?, name: String)] = []
         if allowNone || current == nil { options.append((nil, "None")) }
-        if let current, !installed.contains(where: { $0.version == current }) { options.append((current, "\(current) (missing)")) }
+        if let current, !installed.contains(where: { $0.version == current }) { options.append((current, "\(ComponentUpdates.title(current, kind: kind)) (missing)")) }
         options += installed.map { component in
-            (component.version, component.componentSource?.isTemporaryReference == true
-                ? "\(component.version) (temporary reference)" : component.version)
+            (component.version, ComponentUpdates.title(component.version, kind: kind))
         }
         return SettingRow(title: title) {
             PopUp(title: title, selection: Binding(

@@ -367,8 +367,8 @@ private struct InstallSheet: View {
                 if destination == nil {
                     SettingRow(title: "Name") { DesignField(title: "Name", prompt: "For example: Rockstar", text: $name) }
                     if nameInUse { WarningRow("A \(SchnitzelInfo.pfanneSingular) with this name already exists.") }
-                    if model.installed(.libraries).isEmpty && model.needsLibraries(engine: engine) {
-                        WarningRow("No runtime libraries installed: text, HTTPS, Vulkan and controllers won't work. Download them in Components first.")
+                    if engine != nil, model.installed(.libraries).isEmpty, model.needsLibraries(engine: engine) {
+                        WarningRow("This engine has no runtime libraries: text, HTTPS, Vulkan and controllers won't work. Choose one of Schnitzel's engines.")
                     }
                 } else if let destination, let pfanne = model.pfanne(destination) {
                     if model.busy[destination] != nil {

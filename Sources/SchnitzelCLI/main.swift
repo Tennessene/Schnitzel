@@ -36,7 +36,8 @@ let usage = """
                                          the same with WINEDEBUG or other variables changed (for diagnosis only;
                                          KEY= sets it empty, which Wine treats like unset for its own variables)
       set NAME graphics LAYER            change the graphics layer as the app's setting does (auto, d3dMetal, dxmt, dxvk, wineD3D)
-      set NAME program EXE CHOICE        one program's graphics, as on its page (auto, own, dxvk, legacyMetal)
+      set NAME program EXE CHOICE        one program's graphics, as on its page (auto, own, dxvk, legacyMetal);
+                                         or fastmath, nofastmath
       set NAME legacymetal VERSION       the LegacyMetal version its programs use
       winetricks SCRIPT NAME VERB...     install Winetricks verbs as the app does (SCRIPT: Resources/winetricks/winetricks)
       programs NAME                      list the programs the app shows for NAME (reads files only)
@@ -131,7 +132,7 @@ func run(_ arguments: [String]) async throws -> Int32 {
         // The same steps as the app's Run: look for games that need DXVK, apply changed
         // settings, then start the program.
         if let detected = DetectedGraphics.refreshed(for: pfanne) {
-            pfanne.settings.detectedDXVK = detected
+            pfanne.settings.detected = detected
             try pfanne.save()
         }
         let runtime = try await PfanneSetup(store: componentStore).applyIfNeeded(to: pfanne)
@@ -173,6 +174,13 @@ func run(_ arguments: [String]) async throws -> Int32 {
         print("\(pfanne.name): LegacyMetal \(rest[2])")
 
     case ("set", 4) where rest[1] == "program":
+        if let on = ["fastmath": true, "nofastmath": false][rest[3]] {
+            var pfanne = try pfanne(named: rest[0])
+            pfanne.settings.setFastMath(on, for: rest[2])
+            try pfanne.save()
+            print("\(pfanne.name): \(rest[2]) \(rest[3])")
+            return 0
+        }
         let choice = ProgramGraphics(rawValue: rest[3])
         guard choice != nil || rest[3] == "auto" else { throw Failure(description: "unknown graphics \(rest[3])") }
         var pfanne = try pfanne(named: rest[0])

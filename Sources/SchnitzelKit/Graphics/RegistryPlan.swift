@@ -122,9 +122,10 @@ public enum PfanneRegistry {
         // Wine prefers a program's own DllOverrides to the Pfanne-wide ones above.
         for program in programs.keys.sorted() {
             guard let settings = programs[program], settings.avoidsDXVK != nil || settings.usesDXVK != nil || settings.usesLegacyMetal != nil
+                || settings.usesDXMT != nil
             else { continue }
-            // LegacyMetal's DLLs are builtin ones, which a "native" DXVK would come before.
-            let builtin = (settings.avoidsDXVK == true || settings.usesLegacyMetal == true) && graphics.defaultSlot == .native
+            // LegacyMetal's and DXMT's DLLs are builtin ones, which a "native" DXVK would come before.
+            let builtin = (settings.avoidsDXVK == true || settings.usesLegacyMetal == true || settings.usesDXMT == true) && graphics.defaultSlot == .native
             let native = ProgramDefaults.usesDXVK(program, programs, graphics: graphics)
             for dll in all {
                 let value: RegistryValue = native && dxvk.contains(dll) ? .string("native,builtin")

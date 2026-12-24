@@ -1,0 +1,43 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0040 at commit fc6c8a2, unchanged.
+License: the zlib license, like FAudio. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+From: Alloy <alloy@flake.co.in>
+Subject: [PATCH] faudio: the mixing and streaming threads get their priorities.
+
+FAudio (Wine's XAudio2 and XACT) starts the thread that mixes the sound with CreateThread and left it at normal
+priority, and FAudio_PlatformThreadPriority() was an empty function, so XACT's streaming thread never got the
+high priority it asks for either. A busy game (loading, compiling shaders) then starved the sound: stutter, and
+looping when the buffer ran dry. Wine's DirectSound and audio-client threads already run time-critical; the
+mixing thread now does too, and the priority call maps to Windows thread priorities.
+
+Test: Tests/engine/xaprio.cpp (64- and 32-bit): the thread named FAudio_AudioClientThread ran at priority 0;
+now 15.
+
+FAudio is under the zlib licence; this patch is under the same licence.
+---
+--- a/libs/faudio/src/FAudio_platform_win32.c
++++ b/libs/faudio/src/FAudio_platform_win32.c
+@@ -158,6 +158,11 @@
+ 	UINT frames, padding = 0;
+ 
+ 	FAudio_set_thread_name(__func__);
++
++	/* Alloy: the thread that mixes the sound ran at normal priority, so anything busy on the same cores
++	 * (shader compiling, loading) made it late and the sound stuttered or looped. Wine's own DirectSound
++	 * and audio-client threads run at this priority too. */
++	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+ 
+ 	hr = IAudioClient_GetService(
+ 		args->client,
+@@ -734,7 +739,10 @@
+ 
+ void FAudio_PlatformThreadPriority(FAudioThreadPriority priority)
+ {
+-	/* FIXME */
++	/* Alloy: was empty, so XACT's streaming thread (the one that feeds music) never got its high priority. */
++	int value = priority == FAUDIO_THREAD_PRIORITY_HIGH ? THREAD_PRIORITY_HIGHEST
++		: priority == FAUDIO_THREAD_PRIORITY_LOW ? THREAD_PRIORITY_BELOW_NORMAL : THREAD_PRIORITY_NORMAL;
++	SetThreadPriority(GetCurrentThread(), value);
+ }
+ 
+ uint64_t FAudio_PlatformGetThreadID(void)

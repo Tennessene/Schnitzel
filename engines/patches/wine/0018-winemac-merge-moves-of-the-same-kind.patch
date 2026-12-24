@@ -1,0 +1,45 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0018 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+Alloy: winemac.drv: only merge queued mouse moves of the same kind.
+
+Looking around in a game could stop at an edge ("can't turn further") when the game's frame rate was low, and work
+again when it was high. A game with a hidden cursor that it does not put back in the middle (Unreal Engine 4 with raw
+input) lets the cursor reach the edge of the screen; from there Wine sends the mouse's own motion as relative moves.
+Moves waiting in the event queue are merged, and a relative move was merged with an absolute one: an absolute move
+that came after it replaced it, and one that came before it took the motion as a position past the edge, where it is
+cut off. Either way the motion was lost. A game reads the queue once a frame, so at a low frame rate (more so with
+frame generation, which holds the game's present call) several moves are merged every frame; at a high frame rate
+each move is read on its own and nothing is lost.
+
+Relative moves are now only merged with relative ones and absolute moves with absolute ones; a move of the other
+kind is queued after, in order.
+
+Licence: LGPL-2.1-or-later, like Wine.
+
+--- a/dlls/winemac.drv/cocoa_event.m
++++ b/dlls/winemac.drv/cocoa_event.m
+@@ -213,7 +213,14 @@
+              lastEvent->event->type == MOUSE_MOVED_ABSOLUTE) &&
+             lastEvent->event->deliver == INT_MAX &&
+             lastEvent->event->window == event->event->window &&
+-            lastEvent->event->mouse_moved.drag == event->event->mouse_moved.drag)
++            lastEvent->event->mouse_moved.drag == event->event->mouse_moved.drag &&
++            /* Alloy: only moves of the same kind are merged. A relative move is the mouse's own motion while the
++               cursor is held at an edge (of the screen or of the rect a game confines it to). Merged with an absolute
++               move it was lost: an absolute move that came after it replaced it, and one that came before it took the
++               motion as a position past the edge, where it is cut off. A game that reads its events once a frame
++               gets several moves merged when its frame rate is low, so looking around stopped at the edge ("can't
++               turn further") while it worked at a high frame rate, where each move is read on its own. */
++            lastEvent->event->type == event->event->type)
+         {
+             if (event->event->type == MOUSE_MOVED_RELATIVE)
+             {
+@@ -222,7 +229,6 @@
+             }
+             else
+             {
+-                lastEvent->event->type = MOUSE_MOVED_ABSOLUTE;
+                 lastEvent->event->mouse_moved.x = event->event->mouse_moved.x;
+                 lastEvent->event->mouse_moved.y = event->event->mouse_moved.y;
+             }

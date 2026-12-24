@@ -9,7 +9,7 @@
 Schnitzel is a free, open-source Mac app for running Windows games with Wine. Each game setup lives in a **Pfanne** (plural **Pfannen**): a self-contained Windows environment with its own settings, Wine engine version and graphics layer.
 
 > [!NOTE]
-> Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. One-click game presets come next. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for the roadmap.
+> Schnitzel is in early development. It runs Steam, the Rockstar Games Launcher and GTA V Legacy on Apple Silicon, with its own Wine engine built from CodeWeavers' open source. Game presets, graphics chosen per game and a component updater are in. See [SCHNITZEL_PLAN.md](SCHNITZEL_PLAN.md) for the roadmap.
 
 ## Using Schnitzel
 
@@ -88,6 +88,8 @@ Schnitzel builds on the work of these projects and people:
 - [Whisky](https://github.com/Whisky-App/Whisky) by Isaac Marovitz and contributors. Parts of WhiskyKit are reused in Schnitzel under the GPL-3.0; those files keep their original copyright headers and note Schnitzel's changes.
 - [Wine](https://www.winehq.org), which does the actual work of running Windows programs.
 - [CodeWeavers](https://www.codeweavers.com), whose open-source Wine, DXVK, MoltenVK and vkd3d changes Schnitzel's own engine is built from. They also sponsor and write much of Wine. CrossOver is their trademark.
+- [Alloy](https://github.com/FlakeIdea/alloy) by Flake, a Mac app for Windows games. Ten of its fixes for Wine are in Schnitzel's engine; each patch says so.
+- [x87sidecar](https://github.com/athei/x87sidecar), which speeds up the math of old 32-bit games under Rosetta.
 - [Gcenx](https://github.com/Gcenx), who maintains the Wine builds for macOS, DXVK-macOS and much more.
 
 Schnitzel is not affiliated with or endorsed by any of these projects.

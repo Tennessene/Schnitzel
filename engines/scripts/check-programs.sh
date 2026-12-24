@@ -49,7 +49,7 @@ programs=("$@")
 (( ${#programs[@]} )) || programs=(rockstar steam)
 # The graphics components a user downloads in Components. Pinned here so a new upstream
 # release can't change a check's result without a commit.
-dxmt_version="dxmt-v0.80"
+dxmt_version="dxmt-v0.81"
 rockstar_url="https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
 steam_url="https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"
 # The installer matches short flags anywhere in its command line: /s (silent) and /f (force).

@@ -79,6 +79,15 @@ import Testing
         #expect(found.prefersDXVK)
     }
 
+    /// As in Unreal Tournament: the program shows nothing, and nothing points to its renderers.
+    @Test func aProgramThatShowsNothingIsJudgedByTheDLLsNextToIt() throws {
+        let found = try detect(["game.exe": program(imports: ["core.dll"]), "core.dll": program(),
+                                "glidedrv.dll": program(imports: ["glide2x.dll"]), "ddraw.dll": program(imports: ["d3d11.dll"])])
+        #expect(found == GameGraphics(imported: [.glide]) && found.prefersLegacyMetal)
+        #expect(try detect(["game.exe": program(imports: ["d3d8.dll"]), "other.dll": program(imports: ["d3d11.dll"])])
+            == GameGraphics(imported: [.d3d8]))
+    }
+
     @Test func survivesDamagedAndEmptyFiles() throws {
         #expect(try detect(["game.exe": Data()]) == GameGraphics())
         #expect(try detect(["game.exe": Data("MZ not a program".utf8)]) == GameGraphics())

@@ -47,7 +47,7 @@ final class AppModel {
     /// The programs found in each Pfanne, hidden ones included.
     private(set) var programs: [Pfanne.ID: [InstalledProgram]] = [:]
     /// Which of them should use DXVK by themselves, as the next start will find it.
-    private var detectedDXVK: [Pfanne.ID: [String: Bool]] = [:]
+    private var detected: [Pfanne.ID: DetectedGraphics.Found] = [:]
     /// What the files of each game say about its graphics.
     private var gameGraphics: [URL: GameGraphics] = [:]
     /// What runs in each Pfanne, from the process list.
@@ -299,8 +299,8 @@ final class AppModel {
         defer { downloads[component.id] = nil }
         let id = component.id
         do {
-            _ = try await ComponentDownloader(store: componentStore).download(component) { progress in
-                Task { @MainActor [weak self] in
+            _ = try await ComponentDownloader(store: componentStore).download(component) { [weak self] progress in
+                Task { @MainActor in
                     if self?.downloads[id] != nil { self?.downloads[id] = progress }
                 }
             }
@@ -397,8 +397,15 @@ final class AppModel {
 
     func importLegacyMetal(from folder: URL) async {
         do {
-            _ = try await LegacyMetalImport.importLegacyMetal(from: folder, store: componentStore)
+            let isFirst = installed(.legacyMetal).isEmpty
+            let imported = try await LegacyMetalImport.importLegacyMetal(from: folder, store: componentStore)
             reload()
+            // Old games use it by themselves from now on. Later versions are chosen under Versions.
+            if isFirst {
+                for pfanne in pfannen where pfanne.settings.pins.legacyMetal == nil {
+                    update(pfanne) { $0.pins.legacyMetal = imported.version }
+                }
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -614,8 +621,8 @@ final class AppModel {
             }
             for (launcher, installer) in recipes.installers(for: preset) {
                 presetProgress[pfanne.id] = "Downloading \(launcher.name)…"
-                let file = try await PresetInstall.download(installer) { fraction in
-                    Task { @MainActor [weak self] in
+                let file = try await PresetInstall.download(installer) { [weak self] fraction in
+                    Task { @MainActor in
                         guard self?.presetProgress[pfanne.id]?.hasPrefix("Downloading") == true else { return }
                         self?.presetProgress[pfanne.id] = "Downloading \(launcher.name)… \(Int(fraction * 100))%"
                     }
@@ -699,9 +706,9 @@ final class AppModel {
         let runtime: WineRuntime
         do {
             defer { busy[pfanne.id] = nil }
-            // Older games get DXVK by themselves.
+            // Older games get DXVK and faster x87 by themselves.
             if let detected = await Task.detached(operation: { DetectedGraphics.refreshed(for: pfanne) }).value {
-                update(pfanne) { $0.detectedDXVK = detected }
+                update(pfanne) { $0.detected = detected }
             }
             let pfanne = self.pfanne(pfanne.id) ?? pfanne
             try await makeRoomForChanges(in: pfanne)
@@ -965,7 +972,7 @@ final class AppModel {
         let (found, graphics) = await Task.detached(priority: .userInitiated) {
             let found = Dictionary(uniqueKeysWithValues: pfannen.map { pfanne in
                 let programs = ProgramScanner.programs(in: pfanne)
-                return (pfanne.id, (programs, DetectedGraphics.dxvkPrograms(among: programs, known: pfanne.settings.detectedDXVK)))
+                return (pfanne.id, (programs, DetectedGraphics.find(among: programs, known: pfanne.settings.detected)))
             })
             let files = Set(found.values.flatMap(\.0).filter { !$0.isLauncher }.compactMap(\.executable))
             return (found, files.reduce(into: [URL: GameGraphics]()) { $0[$1] = DetectedGraphics.graphics(of: $1) })
@@ -974,7 +981,7 @@ final class AppModel {
         guard pfannen == self.pfannen else { return }
         let programs = found.mapValues(\.0), detected = found.mapValues(\.1)
         if programs != self.programs { self.programs = programs }
-        if detected != detectedDXVK { detectedDXVK = detected }
+        if detected != self.detected { self.detected = detected }
         if graphics != gameGraphics { gameGraphics = graphics }
         if case .program(let reference) = selection, program(reference) == nil || program(reference)?.isHidden == true {
             selection = .pfanne(reference.pfanne)
@@ -990,12 +997,19 @@ final class AppModel {
         if hidden, selection == .program(ProgramReference(pfanne: pfanne.id, program: program.id)) { selection = .pfanne(pfanne.id) }
     }
 
+    /// The Pfanne's settings with what was found in its programs since they were last saved.
+    private func settingsAtNextStart(of pfanne: Pfanne) -> PfanneSettings {
+        var settings = pfanne.settings
+        if let detected = detected[pfanne.id] { settings.detected = detected }
+        return settings
+    }
+
     /// What a program draws with the next time it starts, or nil if a component is missing.
     func graphics(of program: InstalledProgram, in pfanne: Pfanne) -> String? {
         guard let executable = program.executable else { return pfanne.graphicsInUse }
-        var settings = pfanne.settings
-        if let detected = detectedDXVK[pfanne.id] { settings.detectedDXVK = detected }
+        let settings = settingsAtNextStart(of: pfanne)
         if settings.drawsWithLegacyMetal(executable.lastPathComponent) { return ComponentKind.legacyMetal.displayName }
+        if settings.drawsWithDXMT(executable.lastPathComponent) { return ComponentKind.dxmt.displayName }
         return settings.drawsWithDXVK(executable.lastPathComponent) == true ? "DXVK" : ownGraphics(of: program, in: pfanne)
     }
 
@@ -1006,6 +1020,20 @@ final class AppModel {
         let component = installed.first { $0.version == pfanne.settings.pins.legacyMetal } ?? installed.first
         guard let dlls = component?.manifest.dlls else { return false }
         return program.executable.flatMap { gameGraphics[$0] }?.couldUse(dlls) ?? true
+    }
+
+    /// Whether to offer faster x87 for a program: a 32-bit one, and an engine that can do it.
+    func offersFastMath(for program: InstalledProgram, in pfanne: Pfanne) -> Bool {
+        guard let file = program.executable else { return false }
+        return engineHasFastMath(pfanne) && (gameGraphics[file]?.is32Bit == true || hasFastMath(file.lastPathComponent, in: pfanne))
+    }
+
+    func hasFastMath(_ file: String, in pfanne: Pfanne) -> Bool {
+        settingsAtNextStart(of: pfanne).hasFastMath(file)
+    }
+
+    func engineHasFastMath(_ pfanne: Pfanne) -> Bool {
+        installed(.engine).first { $0.version == pfanne.settings.pins.engine }?.hasFastMath == true
     }
 
     /// Sets a program's graphics. The first one that gets LegacyMetal also gives the Pfanne its

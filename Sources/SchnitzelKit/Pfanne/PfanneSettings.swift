@@ -170,6 +170,13 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// Games Schnitzel found to be for DirectX 10, not 11 or 12, which then use DXVK (see
     /// `DetectedGraphics`). By file name; false for one that no longer is.
     public var detectedDXVK: [String: Bool] = [:]
+    /// The games for DirectX 10 and 11, not 12, which DXMT draws (`ProgramSettings.usesDXMT`). By file name.
+    public var detectedDXMT: Set<String> = []
+    /// The games for DirectX 1 to 9, DirectDraw or Glide Schnitzel found, which LegacyMetal draws
+    /// (`ProgramSettings.usesLegacyMetal`). By file name.
+    public var detectedLegacyMetal: Set<String> = []
+    /// The 32-bit programs Schnitzel found, which get faster x87 (`ProgramSettings.fastMath`). By file name.
+    public var detectedFastMath: Set<String> = []
     /// The user's changes to the list of installed programs (hidden, added by hand, …).
     public var programList = ProgramListSettings()
     /// The preset this Pfanne was made from (its `id`), so its page can show the preset's
@@ -184,10 +191,24 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
     /// this Pfanne's own (from the user or a preset).
     public var effectivePrograms: [String: ProgramSettings] {
         var result = ProgramDefaults.effective(programs)
+        // Before DXVK, which only gets what DXMT can't have here.
+        for program in detectedDXMT where usesDXMTByItself && graphicsChoice(for: program) == nil {
+            let found = ProgramSettings(usesDXVK: false, usesDXMT: true)
+            result[program] = result[program]?.filled(from: found) ?? found
+        }
         for (program, detected) in detectedDXVK {
             // Someone who chose WineD3D for the Pfanne means it.
             let found = ProgramSettings(usesDXVK: detected && graphics.layer != .wineD3D
                 && DetectedGraphics.isSupported(byEngine: pins.engine))
+            result[program] = result[program]?.filled(from: found) ?? found
+        }
+        // A choice for the program itself, "the Pfanne's own" included, was made as `usesDXVK`.
+        for program in detectedLegacyMetal where usesLegacyMetalByItself && graphicsChoice(for: program) == nil {
+            let found = ProgramSettings(usesLegacyMetal: true)
+            result[program] = result[program]?.filled(from: found) ?? found
+        }
+        for program in detectedFastMath {
+            let found = ProgramSettings(fastMath: true)
             result[program] = result[program]?.filled(from: found) ?? found
         }
         return result
@@ -212,6 +233,9 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         self.skippedUpdate = try container.decodeIfPresent(ComponentPins.self, forKey: .skippedUpdate)
         self.programs = try container.decodeIfPresent([String: ProgramSettings].self, forKey: .programs) ?? [:]
         self.detectedDXVK = try container.decodeIfPresent([String: Bool].self, forKey: .detectedDXVK) ?? [:]
+        self.detectedDXMT = try container.decodeIfPresent(Set<String>.self, forKey: .detectedDXMT) ?? []
+        self.detectedLegacyMetal = try container.decodeIfPresent(Set<String>.self, forKey: .detectedLegacyMetal) ?? []
+        self.detectedFastMath = try container.decodeIfPresent(Set<String>.self, forKey: .detectedFastMath) ?? []
         self.programList = try container.decodeIfPresent(ProgramListSettings.self, forKey: .programList) ?? ProgramListSettings()
         self.preset = try container.decodeIfPresent(String.self, forKey: .preset)
         self.presetCollapsed = try container.decodeIfPresent(Bool.self, forKey: .presetCollapsed) ?? false

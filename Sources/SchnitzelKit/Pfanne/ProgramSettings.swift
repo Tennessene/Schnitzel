@@ -50,17 +50,28 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// Run the program with LegacyMetal's DLLs (DirectDraw for now) in place of Wine's own. By file
     /// name only. Which version is pinned in the Pfanne; see `WineRuntime.legacyMetalEnvironment`.
     public var usesLegacyMetal: Bool?
+    /// Run the program with DXMT's DLLs (DirectX 10 and 11 straight with Metal) in a Pfanne that uses
+    /// something else. By file name only; needs an engine with Wine patch 0009
+    /// (`WineRuntime.dllPathEnvironment`).
+    public var usesDXMT: Bool?
+    /// Calculate the old floating point of 32-bit programs (x87) fast. Rosetta does it in software; how
+    /// it gets faster is the engine's business (`WineRuntime.fastMathEnvironment`). By file name only.
+    /// 32-bit programs have it on by themselves (`DetectedGraphics.fastMathPrograms`); `false` turns it off.
+    public var fastMath: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, usesDXMT: Bool? = nil,
+                fastMath: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
         self.avoidsDXVK = avoidsDXVK
         self.usesDXVK = usesDXVK
         self.usesLegacyMetal = usesLegacyMetal
+        self.usesDXMT = usesDXMT
+        self.fastMath = fastMath
         self.reason = reason
     }
 
@@ -72,6 +83,8 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
                         usesDXVK: usesDXVK ?? other?.usesDXVK,
                         usesLegacyMetal: usesLegacyMetal ?? other?.usesLegacyMetal,
+                        usesDXMT: usesDXMT ?? other?.usesDXMT,
+                        fastMath: fastMath ?? other?.fastMath,
                         reason: reason ?? other?.reason)
     }
 
@@ -108,6 +121,7 @@ public enum ProgramDefaults {
             commandLineAppend: "--in-process-gpu --disable-gpu --disable-gpu-compositing",
             avoidsDXVK: true,
             reason: "Rockstar's launcher and Social Club overlay need these on Wine for macOS"),
+        // Not DXMT either: with 0.81 its loading window stays black (December 24, 2026).
         // The Rockstar Games Launcher draws with Direct2D, which needs a Direct3D 10.1 device;
         // D3DMetal's dxgi doesn't implement that, so the launcher fails to initialize.
         // CrossOver 26.3 gives this launcher Wine's own d3d DLLs and Social Club D3DMetal's
@@ -119,16 +133,22 @@ public enum ProgramDefaults {
 
     /// The programs that use Wine's own graphics DLLs, as patch 0002 reads them from
     /// `SCHNITZEL_WINE_GRAPHICS_PROGRAMS` (`;`-separated path endings or file names). Those that
-    /// get DXVK for themselves are among them.
+    /// get DXVK or DXMT for themselves are among them: DXMT has no `d3d10.dll`, and D3DMetal's can't
+    /// create a device. Wine searches DXMT's folder first.
     public static func wineGraphicsList(_ programs: [String: ProgramSettings], graphics: ResolvedGraphics) -> String {
         programs.keys.sorted().compactMap { key -> String? in
             guard let settings = programs[key] else { return nil }
             if usesDXVK(key, programs, graphics: graphics) { return key }
-            guard settings.usesWineGraphics == true else { return nil }
-            let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
-            let entry = ending.isEmpty ? key : ending
-            return isListable(entry) ? entry : nil
+            return settings.usesWineGraphics == true || settings.usesDXMT == true ? listEntry(key, settings) : nil
         }.joined(separator: ";")
+    }
+
+    /// How Wine's lists name a program: by the end of its path if it has one, else by file name.
+    /// Nil for a name the lists can't hold.
+    private static func listEntry(_ key: String, _ settings: ProgramSettings) -> String? {
+        let ending = settings.pathEnding?.trimmingCharacters(in: .whitespaces) ?? ""
+        let entry = ending.isEmpty ? key : ending
+        return isListable(entry) ? entry : nil
     }
 
     /// Whether `program` gets DXVK for itself, in a Pfanne that doesn't use it for everything.
@@ -143,6 +163,18 @@ public enum ProgramDefaults {
     /// The programs that use LegacyMetal, as Wine reads them from its variable.
     public static func legacyMetalList(_ programs: [String: ProgramSettings]) -> String {
         programs.keys.sorted().filter { programs[$0]?.usesLegacyMetal == true && isListable($0) }.joined(separator: ";")
+    }
+
+    /// The programs that use DXMT for themselves, as Wine reads them from its variable.
+    public static func dxmtList(_ programs: [String: ProgramSettings]) -> String {
+        programs.keys.sorted().compactMap { key in
+            programs[key].flatMap { $0.usesDXMT == true ? listEntry(key, $0) : nil }
+        }.joined(separator: ";")
+    }
+
+    /// The programs with `fastMath`, as Wine patch 0020 reads them.
+    public static func fastMathList(_ programs: [String: ProgramSettings]) -> String {
+        programs.keys.sorted().filter { programs[$0]?.fastMath == true && isListable($0) }.joined(separator: ";")
     }
 
     private static func isListable(_ entry: String) -> Bool {

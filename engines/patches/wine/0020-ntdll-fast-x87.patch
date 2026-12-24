@@ -1,0 +1,196 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll: start chosen 32-bit programs through x87sidecar.
+
+Rosetta calculates x87 floating point in software, and 32-bit Windows programs use a lot of it.
+x87sidecar (https://github.com/athei/x87sidecar, MIT) replaces that part of Rosetta's translation in
+a running process. In its cooperative mode it needs no special rights: Wine starts it instead of the
+loader, it starts the loader in the same process, and the loader hands it its task port and waits
+until it is done.
+
+SCHNITZEL_FAST_X87 is the path of x87sidecar, SCHNITZEL_FAST_X87_PROGRAMS the programs to use it for,
+a list as in patch 0002. If x87sidecar isn't there, doesn't know the installed Rosetta or fails, the
+program runs as always. ROSETTA_DISABLE_AOT, which x87sidecar needs in the program itself, isn't passed
+on to programs it starts.
+
+Measured by engines/test-programs/schnitzel-x87-check.c: the same results at 53 bits, which
+Windows programs use, and a filter loop 20 times faster.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -71,6 +71,8 @@
+ # include <pthread.h>
+ # include <mach/mach.h>
+ # include <mach/mach_error.h>
++# include <servers/bootstrap.h>       /* Schnitzel: fast x87 */
++# include <libkern/OSCacheControl.h>
+ # include <mach-o/getsect.h>
+ # include <crt_externs.h>
+ # ifndef _POSIX_SPAWN_DISABLE_ASLR
+@@ -870,8 +872,134 @@
+     }
+ }
+ #endif
++
++
++#ifdef __APPLE__
++/* Schnitzel: fast x87.
++ *
++ * Rosetta calculates x87 floating point in software, and 32-bit Windows programs use a lot of it. x87sidecar
++ * (https://github.com/athei/x87sidecar) replaces that part of the translation in a running process. It has to be
++ * started first and then starts the program itself; the program hands it its task port and waits until it is done.
++ *
++ * SCHNITZEL_FAST_X87 is the path of x87sidecar, SCHNITZEL_FAST_X87_PROGRAMS a list as in schnitzel_program_matches()
++ * of the 32-bit programs to use it for. Without it, or if anything goes wrong, they run as always.
++ *
++ * Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later). */
++static const char *schnitzel_x87_sidecar;  /* set in the process that is about to become the program */
++
++static void schnitzel_choose_fast_x87( const char *image_path )
++{
++    const char *sidecar = getenv( "SCHNITZEL_FAST_X87" ), *programs = getenv( "SCHNITZEL_FAST_X87_PROGRAMS" );
++    size_t i, len = image_path ? strlen( image_path ) : 0;
++    char *list, *entry, *next;
++    WCHAR *path;
++
++    if (!len || !sidecar || !*sidecar || !programs || !*programs) return;
++    if (!(path = malloc( (len + 1) * sizeof(*path) ))) return;
++    /* the entries are ASCII, so comparing bytes is enough */
++    for (i = 0; i <= len; i++) path[i] = (unsigned char)image_path[i];
++    if ((list = strdup( programs )))
++    {
++        for (entry = list; entry; entry = next)
++        {
++            if ((next = strchr( entry, ';' ))) *next++ = 0;
++            if (schnitzel_program_matches( path, entry )) schnitzel_x87_sidecar = sidecar;
++        }
++        free( list );
++    }
++    free( path );
++}
+ 
++/* start the loader through x87sidecar; returns only if that failed */
++static void schnitzel_exec_fast_x87( char **argv )
++{
++    static char cooperative[] = "--cooperative";
++    int count = 0;
++    char **args;
+ 
++    /* loader_exec() first tries a 32-bit loader that isn't there; x87sidecar couldn't come back from that */
++    if (!schnitzel_x87_sidecar || access( argv[0], X_OK ) || access( schnitzel_x87_sidecar, X_OK )) return;
++    while (argv[count]) count++;
++    if (!(args = malloc( (count + 3) * sizeof(*args) ))) return;
++    args[0] = (char *)schnitzel_x87_sidecar;
++    args[1] = cooperative;
++    memcpy( args + 2, argv, (count + 1) * sizeof(*args) );
++    execv( args[0], args );
++    ERR( "could not start %s: %s\n", debugstr_a(args[0]), strerror( errno ));
++    free( args );
++}
++
++/* The program's side of x87sidecar's handshake (its rosetta_loader/src/coop_proto.h, MIT license). */
++#define X87_COOP_ENV "X87_SIDECAR_BOOTSTRAP"
++#define X87_COOP_MSGH_ID 0x78383721
++
++static void schnitzel_x87_handshake(void)
++{
++    struct
++    {
++        mach_msg_header_t header;
++        mach_msg_body_t body;
++        mach_msg_port_descriptor_t task_port;
++        mach_msg_port_descriptor_t thread_port;
++    } request;
++    struct
++    {
++        mach_msg_header_t header;
++        uint64_t icache_addr[2];
++        uint64_t icache_len[2];
++        char trailer[128];
++    } reply;
++    const char *name = getenv( X87_COOP_ENV ), *dot;
++    mach_port_t bootstrap = MACH_PORT_NULL, service = MACH_PORT_NULL, port = MACH_PORT_NULL;
++    mach_port_t thread;
++    int i;
++
++    /* the name ends with the pid it is for */
++    if (!name || !(dot = strrchr( name, '.' )) || atoi( dot + 1 ) != getpid()) return;
++
++    if (!task_get_bootstrap_port( mach_task_self(), &bootstrap ) &&
++        !bootstrap_look_up( bootstrap, name, &service ) &&
++        !mach_port_allocate( mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port ))
++    {
++        thread = mach_thread_self();
++        memset( &request, 0, sizeof(request) );
++        request.header.msgh_bits = MACH_MSGH_BITS( MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE ) |
++                                   MACH_MSGH_BITS_COMPLEX;
++        request.header.msgh_size = sizeof(request);
++        request.header.msgh_remote_port = service;
++        request.header.msgh_local_port = port;
++        request.header.msgh_id = X87_COOP_MSGH_ID;
++        request.body.msgh_descriptor_count = 2;
++        request.task_port.name = mach_task_self();
++        request.task_port.disposition = MACH_MSG_TYPE_COPY_SEND;
++        request.task_port.type = MACH_MSG_PORT_DESCRIPTOR;
++        request.thread_port.name = thread;
++        request.thread_port.disposition = MACH_MSG_TYPE_COPY_SEND;
++        request.thread_port.type = MACH_MSG_PORT_DESCRIPTOR;
++        memset( &reply, 0, sizeof(reply) );
++        if (!mach_msg( &request.header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof(request), 0, MACH_PORT_NULL,
++                       10000, MACH_PORT_NULL ) &&
++            !mach_msg( &reply.header, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof(reply), port, 30000, MACH_PORT_NULL ) &&
++            reply.header.msgh_id == X87_COOP_MSGH_ID + 1 &&
++            reply.header.msgh_size == offsetof( typeof(reply), trailer ))
++        {
++            /* it changed code this process has already run; only the process itself can flush that reliably */
++            for (i = 0; i < 2; i++)
++                if (reply.icache_len[i])
++                    sys_icache_invalidate( (void *)(ULONG_PTR)reply.icache_addr[i], reply.icache_len[i] );
++        }
++        mach_port_deallocate( mach_task_self(), thread );
++    }
++    if (port) mach_port_mod_refs( mach_task_self(), port, MACH_PORT_RIGHT_RECEIVE, -1 );
++    if (service) mach_port_deallocate( mach_task_self(), service );
++
++    /* x87sidecar set both for this process; programs it starts must not inherit them */
++    unsetenv( X87_COOP_ENV );
++    unsetenv( "ROSETTA_DISABLE_AOT" );
++}
++#endif  /* __APPLE__ */
++
++
+ static void preloader_exec( char **argv, const char *image_path )
+ {
+ #ifdef HAVE_WINE_PRELOADER
+@@ -904,6 +1032,9 @@
+         replace_wineloader_path_with_link( &(argv[1]), image_path );
+ #endif
+ 
++#ifdef __APPLE__
++    schnitzel_exec_fast_x87( argv + 1 );  /* Schnitzel */
++#endif
+     execv( argv[1], argv + 1 );
+ }
+ 
+@@ -946,6 +1077,9 @@
+     putenv( preloader_reserve );
+     putenv( socket_env );
+ 
++#ifdef __APPLE__
++    if (machine == IMAGE_FILE_MACHINE_I386) schnitzel_choose_fast_x87( image_path );  /* Schnitzel */
++#endif
+     return loader_exec( argv, machine, image_path );
+ }
+ 
+@@ -2838,6 +2972,9 @@
+     main_argc = argc;
+     main_argv = argv;
+ 
++#ifdef __APPLE__
++    schnitzel_x87_handshake();  /* Schnitzel */
++#endif
+     init_paths();
+     if (!getenv( "WINELOADERNOEXEC" ) || argc <= 1) check_command_line( argc, argv );
+     unsetenv( "WINELOADERNOEXEC" );

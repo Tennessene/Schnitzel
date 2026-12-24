@@ -20,8 +20,8 @@ import Foundation
 
 /// The shared libraries Wine loads at runtime but engines don't contain.
 ///
-/// TEMPORARY: until the "Own engine builds" phase builds them, they come from Sikarugir's
-/// Template download. Only the open-source libraries on the list below are kept. Sikarugir's
+/// Only for Pfannen that still use an older engine; Schnitzel's own bring them. They came from
+/// Sikarugir's Template download, which Schnitzel no longer offers. Only the open-source libraries on the list below are kept. Sikarugir's
 /// launcher, its SDK, Apple's D3DMetal and everything else in the download are deleted
 /// during install and never used.
 public enum RuntimeLibraries {

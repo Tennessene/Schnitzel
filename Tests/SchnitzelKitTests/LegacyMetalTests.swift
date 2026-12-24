@@ -93,6 +93,40 @@ import Testing
         #expect(GameGraphics(imported: [.d3d11], mentioned: [.directDraw]).builtin(for: .d3dMetal) == .d3dMetal)
     }
 
+    @Test func drawsOldGamesByItselfUnlessSomethingElseWasChosen() throws {
+        for api in [GameGraphics.API.d3d9, .d3d8, .directDraw, .glide] {
+            #expect(GameGraphics(imported: [api]).prefersLegacyMetal && GameGraphics(mentioned: [api]).prefersLegacyMetal)
+            // GTA V imports DirectX 9 and names 11.
+            #expect(!GameGraphics(imported: [api], mentioned: [.d3d11]).prefersLegacyMetal)
+        }
+        #expect(!GameGraphics().prefersLegacyMetal && !GameGraphics(imported: [.d3d9], mentioned: [.d3d10]).prefersLegacyMetal)
+        #expect(!GameGraphics(imported: [.openGL], mentioned: [.directDraw]).prefersLegacyMetal)
+        #expect(GameGraphics(imported: [.openGL, .glide]).prefersLegacyMetal)
+
+        var settings = PfanneSettings(name: "P")
+        settings.pins = ComponentPins(engine: "schnitzel-engine-26.3.0-12", dxvk: "x", d3dMetal: "m", legacyMetal: "l")
+        settings.detectedLegacyMetal = ["old.exe"]
+        #expect(settings.drawsWithLegacyMetal("Old.exe") && settings.drawsWithDXVK("old.exe") == false)
+        #expect(ProgramDefaults.legacyMetalList(settings.effectivePrograms) == "old.exe")
+        let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
+        #expect(copy == settings)
+        for choice in [ProgramGraphics.own, .dxvk] {
+            settings.setGraphicsChoice(choice, for: "old.exe")
+            #expect(!settings.drawsWithLegacyMetal("old.exe") && settings.drawsWithDXVK("old.exe") == (choice == .dxvk))
+        }
+        settings.setGraphicsChoice(nil, for: "old.exe")
+        #expect(settings.drawsWithLegacyMetal("old.exe"))
+        // Chosen for the whole Pfanne, an engine that can't give it to Steam's games, or no version of it.
+        for layer in [GraphicsLayer.wineD3D, .dxvk] {
+            var other = settings; other.graphics.layer = layer
+            #expect(!other.drawsWithLegacyMetal("old.exe"))
+        }
+        var older = settings; older.pins.engine = "schnitzel-engine-26.3.0-11"
+        var without = settings; without.pins.legacyMetal = nil
+        #expect(!older.drawsWithLegacyMetal("old.exe") && !without.drawsWithLegacyMetal("old.exe"))
+        #expect(ProgramDefaults.legacyMetalList(without.effectivePrograms).isEmpty)
+    }
+
     @Test func recognizesGlideGames() {
         let glide = GameGraphics(imported: [.glide], is32Bit: true)
         #expect(glide.couldUse(["ddraw", "glide2x"]) && !glide.couldUse(["ddraw"]) && glide.builtin(for: .d3dMetal) == .wineD3D)
@@ -205,8 +239,8 @@ import Testing
         try #require(!runtime.wineGraphicsEnvironment.isEmpty)
         // The Rockstar launcher keeps Wine's own graphics DLLs.
         #expect(runtime.environment()["SCHNITZEL_WINE_GRAPHICS_PROGRAMS"] == #"Rockstar Games\Launcher\Launcher.exe"#)
-        #expect(runtime.legacyMetalEnvironment(launched: "steam.exe").isEmpty && !pfanne.settings.legacyMetalReachesSteamGames)
-        #expect(runtime.legacyMetalEnvironment(launched: "StarCraft.exe")
+        #expect(runtime.dllPathEnvironment(launched: "steam.exe").isEmpty && !pfanne.settings.legacyMetalReachesSteamGames)
+        #expect(runtime.dllPathEnvironment(launched: "StarCraft.exe")
             == ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": build.root.path, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": "starcraft.exe"])
     }
 

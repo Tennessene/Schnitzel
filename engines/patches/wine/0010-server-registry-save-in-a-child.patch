@@ -1,0 +1,211 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0012 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+Alloy: server: save the registry from a child process, so programs don't stop while it is written (macOS).
+
+Every 30 seconds wineserver rewrites each registry branch that changed, the whole file, and it answers no request
+while it does. Every program in the prefix stops for that long: 26 to 27 ms with a 3.3 MB system.reg under
+Rosetta 2, three times in a 95 second test, and a prefix with Steam in it has a registry several times that size.
+In a game that is a dropped frame or a hitch twice a minute. (Found by the MacGamingFixes project, which holds the
+saves back with a wrapper around wineserver.)
+
+The periodic save now forks: the child writes the registry as it was at the fork and exits, and the server goes on.
+The server marks the saved branches clean at the fork, so changes made meanwhile go into the next save, and marks
+them dirty again if the child fails. Saving at exit waits for a child still writing, then saves as before, so the
+files on disk are never older than what a synchronous save would have left. A child still running after a whole
+period is killed and that save is done in the server.
+
+Measured with the same test: the stops are 7 ms for the first save and 2.7 ms after it (the fork itself).
+
+A child that is still writing after a whole period is stopped and the save is then done in the server itself (not in
+another child, which a slow disk would stop again every period); what it was writing is removed; and at shutdown the
+server waits ten seconds for a child, not for ever.
+
+--- a/server/mach.c
++++ b/server/mach.c
+@@ -53,7 +53,8 @@
+ 
+ void sigchld_callback(void)
+ {
+-    assert(0);  /* should never be called on MacOS */
++    /* the only child the server has on macOS is the one saving the registry */
++    reap_registry_save();
+ }
+ 
+ static void mach_set_error(kern_return_t mach_error)
+--- a/server/object.h
++++ b/server/object.h
+@@ -277,6 +277,9 @@
+ extern int wow64_using_32bit_prefix;
+ extern void init_registry(void);
+ extern void flush_registry(void);
++#ifdef __APPLE__
++extern void reap_registry_save(void);
++#endif
+ 
+ static inline int is_machine_32bit( unsigned short machine )
+ {
+--- a/server/registry.c
++++ b/server/registry.c
+@@ -36,6 +36,11 @@
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
++#include <dirent.h>
++#ifdef __APPLE__
++#include <signal.h>
++#include <sys/wait.h>
++#endif
+ 
+ #include "ntstatus.h"
+ #define WIN32_NO_STATUS
+@@ -2129,8 +2134,121 @@
+ done:
+     if (ret) make_clean( key );
+     return ret;
++}
++
++#ifdef __APPLE__
++
++/* Saving a branch rewrites its whole file, and the server answers no request while it does: every 30 seconds each
++ * program in the prefix stops for as long as that takes (27 ms for a 3 MB system.reg under Rosetta 2, and a prefix
++ * with Steam in it grows past 10 MB). The periodic save is done by a forked child instead, which writes the registry
++ * as it was at the fork while the server goes on. The server marks the branches clean at the fork, so changes made
++ * during the save are written by the next one, and marks them dirty again if the child fails. */
++
++static pid_t save_child;                  /* child process writing the registry, 0 if none */
++static unsigned int save_child_branches;  /* bit mask of the branches it is writing */
++
++/* the save child has ended */
++static void save_child_done( int failed )
++{
++    int i;
++
++    for (i = 0; failed && i < save_branch_count; i++)
++        if (save_child_branches & (1u << i)) save_branch_info[i].key->flags |= KEY_DIRTY;
++    save_child = 0;
++    save_child_branches = 0;
++}
++
++/* collect the save child if it has ended (SIGCHLD) */
++void reap_registry_save(void)
++{
++    int status;
++    pid_t ret;
++
++    if (!save_child) return;
++    ret = waitpid( save_child, &status, WNOHANG );
++    if (ret == save_child) save_child_done( !WIFEXITED(status) || WEXITSTATUS(status) );
++    else if (ret == -1 && errno != EINTR) save_child_done( 1 );
++}
++
++/* wait for the save child, so that a save that follows cannot be overwritten by its older copy; called with the
++ * registry files' directory as the current one. Returns 1 if the child had to be stopped (stuck, or not done in time) */
++static int wait_registry_save( int kill_it )
++{
++    int status, i;
++    pid_t ret = 0, child;
++    char prefix[32];
++    DIR *dir;
++    struct dirent *de;
++
++    reap_registry_save();  /* it may have ended already */
++    if (!save_child) return 0;
++    child = save_child;
++    if (!kill_it)
++    {
++        /* at shutdown: ten seconds, not for ever (with a child hung on I/O the server never exited) */
++        for (i = 0; i < 200; i++)
++        {
++            ret = waitpid( child, &status, WNOHANG );
++            if (ret == child || (ret == -1 && errno != EINTR)) break;
++            usleep( 50000 );
++        }
++        if (i < 200)
++        {
++            save_child_done( ret != child || !WIFEXITED(status) || WEXITSTATUS(status) );
++            return 0;
++        }
++    }
++    kill( child, SIGKILL );
++    while ((ret = waitpid( child, &status, 0 )) == -1 && errno == EINTR) /* nothing */;
++    /* the files it was writing (named in save_branch) would stay behind, a whole registry each */
++    snprintf( prefix, sizeof(prefix), "reg%lx", (long)child );
++    if ((dir = opendir( "." )))
++    {
++        while ((de = readdir( dir )))
++        {
++            size_t len = strlen( de->d_name );
++            if (len == strlen( prefix ) + 8 && !strncmp( de->d_name, prefix, strlen( prefix ) ) &&
++                !strcmp( de->d_name + len - 4, ".tmp" ))
++                unlink( de->d_name );
++        }
++        closedir( dir );
++    }
++    save_child_done( 1 );
++    return 1;
+ }
+ 
++/* start saving the dirty branches in a child process; returns 0 if it could not be started */
++static int save_in_background(void)
++{
++    static const int signals[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGIO, SIGCHLD, SIGALRM };
++    unsigned int mask = 0;
++    pid_t pid;
++    int i;
++
++    for (i = 0; i < save_branch_count; i++)
++        if (save_branch_info[i].key->flags & KEY_DIRTY) mask |= 1u << i;
++    if (!mask) return 1;
++
++    if ((pid = fork()) == -1) return 0;
++    if (!pid)
++    {
++        int ok = 1;
++
++        /* the server's handlers write to pipes the child shares with it */
++        for (i = 0; i < ARRAY_SIZE(signals); i++) signal( signals[i], SIG_DFL );
++        for (i = 0; i < save_branch_count; i++)
++            if (mask & (1u << i)) ok &= save_branch( save_branch_info[i].key, save_branch_info[i].filename );
++        _exit( !ok );  /* not exit(): the server's exit handlers remove its socket */
++    }
++    save_child = pid;
++    save_child_branches = mask;
++    for (i = 0; i < save_branch_count; i++)
++        if (mask & (1u << i)) make_clean( save_branch_info[i].key );
++    return 1;
++}
++
++#endif  /* __APPLE__ */
++
+ /* periodic saving of the registry */
+ static void periodic_save( void *arg )
+ {
+@@ -2138,6 +2256,17 @@
+ 
+     if (fchdir( config_dir_fd ) == -1) return;
+     save_timeout_user = NULL;
++#ifdef __APPLE__
++    /* a child still writing after a whole period is stuck: stop it and save here */
++    /* (after stopping one the save is done here, not in another child: a child that is always too slow was stopped
++     * and started again every period, and nothing reached the disk until a clean exit) */
++    if (!wait_registry_save( 1 ) && save_in_background())
++    {
++        if (fchdir( server_dir_fd ) == -1) fatal_error( "chdir to server dir: %s\n", strerror( errno ));
++        set_periodic_save_timer();
++        return;
++    }
++#endif
+     for (i = 0; i < save_branch_count; i++)
+         save_branch( save_branch_info[i].key, save_branch_info[i].filename );
+     if (fchdir( server_dir_fd ) == -1) fatal_error( "chdir to server dir: %s\n", strerror( errno ));
+@@ -2157,6 +2286,9 @@
+     int i;
+ 
+     if (fchdir( config_dir_fd ) == -1) return;
++#ifdef __APPLE__
++    wait_registry_save( 0 );
++#endif
+     for (i = 0; i < save_branch_count; i++)
+     {
+         if (!save_branch( save_branch_info[i].key, save_branch_info[i].filename ))

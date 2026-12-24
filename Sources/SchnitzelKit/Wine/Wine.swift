@@ -160,7 +160,7 @@ public enum Wine {
         logName: String? = nil, environment: [String: String] = [:]
     ) async throws -> Run {
         let names = ProgramNames.environment(for: runtime.pfanne)
-            .merging(runtime.legacyMetalEnvironment(launched: file.lastPathComponent)) { $1 }
+            .merging(runtime.dllPathEnvironment(launched: file.lastPathComponent)) { $1 }
         return try runWineProcess(
             launchArguments(for: file) + arguments, runtime: runtime,
             logName: logName ?? file.deletingPathExtension().lastPathComponent,

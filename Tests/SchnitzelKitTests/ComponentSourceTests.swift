@@ -11,6 +11,11 @@ import Testing
 @testable import SchnitzelKit
 
 @Suite struct ComponentSourceTests {
+    /// Not a real source any more; its release list has everything the catalog has to sort out.
+    static let example = ComponentSource(
+        id: "example", kind: .dxvk, displayName: "Example", summary: "", repository: "example/dxvk",
+        assetPattern: #"^dxvk-macOS-async-(.+)\.tar\.gz$"#, excludePattern: #"(builtin|CrossOver)"#, versionPrefix: "dxvk-macos")
+
     static let dxvkReleases = Data(#"""
     [
       {"tag_name": "v1.10.3-20230507-repack", "draft": false, "prerelease": false,
@@ -41,7 +46,7 @@ import Testing
     """#.utf8)
 
     @Test func keepsOnlyMatchingStableAssetsNewestFirst() throws {
-        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk)
+        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: Self.example)
         #expect(available.map(\.version) == [
             "dxvk-macos-v1.10.3-20230507-repack",
             "dxvk-macos-v1.10.3-20230402"
@@ -52,14 +57,7 @@ import Testing
     }
 
     @Test func sourcePatternsMatchRealAssetNames() {
-        #expect(ComponentSource.sikarugirEngines.matches(assetName: "WS12WineSikarugir11.0_1.tar.xz"))
-        #expect(!ComponentSource.sikarugirEngines.matches(assetName: "WS11WineCX21.2.0.tar.xz"))
-        #expect(ComponentSource.wineHQEngines.matches(assetName: "wine-staging-11.21-osx64.tar.xz"))
         #expect(ComponentSource.dxmt.matches(assetName: "dxmt-v0.80-builtin.tar.gz"))
-        #expect(ComponentSource.sikarugirEngines.version(fromAssetName: "WS12WineSikarugir11.0_1.tar.xz")
-                == "sikarugir-engine-WS12WineSikarugir11.0_1")
-        #expect(ComponentSource.wineHQEngines.version(fromAssetName: "wine-staging-11.21-osx64.tar.xz")
-                == "winehq-staging-11.21")
         #expect(ComponentSource.dxmt.version(fromAssetName: "dxmt-v0.80-builtin.tar.gz") == "dxmt-v0.80")
         // Renamed from 0.81 on.
         #expect(ComponentSource.dxmt.version(fromAssetName: "dxmt-v0.81.tar.gz") == "dxmt-v0.81")
@@ -68,9 +66,6 @@ import Testing
         #expect(ComponentSource.mullion.version(fromAssetName: "mullion-v0.5-alpha.4.tar.gz") == "mullion-v0.5-alpha.4")
         #expect(!ComponentSource.mullion.matches(assetName: "dxmt-v0.80-builtin.tar.gz"))
         #expect(!ComponentSource.dxmt.matches(assetName: "mullion-v0.5.1.tar.gz"))
-        #expect(ComponentSource.sikarugirTemplateLibraries.version(fromAssetName: "Template-1.0.27.tar.xz")
-                == "sikarugir-template-1.0.27")
-        #expect(!ComponentSource.sikarugirTemplateLibraries.matches(assetName: "Template-1.0.tar.xz"))
     }
 
     static let schnitzelReleases = Data(#"""
@@ -108,7 +103,7 @@ import Testing
         #expect(available[0].sha256 == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 + "aaaaaaaa")
         // Other sources still skip pre-releases.
-        #expect(try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk).allSatisfy { !$0.isPrerelease })
+        #expect(try ReleaseCatalog.parse(Self.dxvkReleases, source: Self.example).allSatisfy { !$0.isPrerelease })
     }
 
     @Test func schnitzelEnginesAreTheDefault() {
@@ -116,11 +111,9 @@ import Testing
         #expect(ComponentSource.sources(for: .engine).contains(.schnitzelEngines))
         #expect(ComponentSource.schnitzelEngines.isDefault)
         #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
-        #expect(!ComponentSource.sikarugirEngines.isDefault)
         // Schnitzel's engine brings its own libraries, so none are recommended.
         #expect(ComponentSource.defaultSource(for: .libraries) == nil)
-        #expect(!ComponentSource.sikarugirTemplateLibraries.isDefault)
-        #expect(!ComponentSource.schnitzelEngines.isTemporaryReference)
+        #expect(ComponentSource.sources(for: .libraries).isEmpty)
         #expect(ComponentSource.schnitzelEngines.version(fromAssetName: "schnitzel-engine-26.3.0-1.tar.xz")
                 == "schnitzel-engine-26.3.0-1")
         #expect(!ComponentSource.schnitzelEngines.matches(assetName: "schnitzel-engine-26.3.0-1.tar.xz.sha256"))
@@ -135,10 +128,8 @@ import Testing
         #expect(ComponentSource.schnitzelDXVK.matches(tag: "engine-26.3.0-4"))
         #expect(!ComponentSource.schnitzelDXVK.matches(assetName: engine))
         #expect(!ComponentSource.schnitzelEngines.matches(assetName: dxvk))
-        #expect(!ComponentSource.dxvk.matches(assetName: dxvk))
         #expect(ComponentSource.sources(for: .dxvk).contains(.schnitzelDXVK))
         #expect(ComponentSource.defaultSource(for: .dxvk) == .schnitzelDXVK)
-        #expect(!ComponentSource.dxvk.isDefault)
     }
 
     @Test func versionNamesCannotClashBetweenSources() {
@@ -158,7 +149,6 @@ import Testing
         #expect(ComponentSource.defaultSource(for: .engine) == .schnitzelEngines)
         #expect(ComponentSource.defaultSource(for: .libraries) == nil) // Schnitzel's engine brings its own.
         #expect(ComponentSource.defaultSource(for: .d3dMetal) == nil) // Imported, never downloaded.
-        #expect(!ComponentSource.wineHQEngines.isDefault)
         for kind in ComponentKind.allCases {
             #expect(ComponentSource.sources(for: kind).filter(\.isDefault).count <= 1)
         }
@@ -172,37 +162,32 @@ import Testing
     }
 
     @Test func tagPrefixFiltersReleases() throws {
-        var source = ComponentSource.dxvk
+        var source = Self.example
         source.tagPrefix = "v1.10.3-20230402"
         let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: source)
         #expect(available.map(\.version) == ["dxvk-macos-v1.10.3-20230402"])
     }
 
-    @Test func supportedListDecidesOrderAndRecommendation() throws {
-        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk)
-        let ordered = ReleaseCatalog.order(available, supported: ["dxvk-macOS-async-v1.10.3-20230402", "missing"],
-                                           isDefaultSource: true)
-        #expect(ordered.map(\.version) == ["dxvk-macos-v1.10.3-20230402", "dxvk-macos-v1.10.3-20230507-repack"])
-        #expect(ordered[0].isRecommended && ordered[0].isSupported)
-        #expect(!ordered[1].isRecommended && !ordered[1].isSupported)
-
-        let unlisted = ReleaseCatalog.order(available, supported: nil, isDefaultSource: true)
-        #expect(unlisted[0].version == "dxvk-macos-v1.10.3-20230507-repack" && unlisted[0].isRecommended)
+    @Test func theNewestVersionOfTheDefaultSourceIsRecommended() throws {
+        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: Self.example)
+        let ordered = ReleaseCatalog.order(available, isDefaultSource: true)
+        #expect(ordered[0].version == "dxvk-macos-v1.10.3-20230507-repack" && ordered[0].isRecommended)
+        #expect(!ordered[1].isRecommended)
 
         // Only the default source of a kind gets a "Recommended" version.
-        let notDefault = ReleaseCatalog.order(available, supported: nil, isDefaultSource: false)
+        let notDefault = ReleaseCatalog.order(available, isDefaultSource: false)
         #expect(notDefault.allSatisfy { !$0.isRecommended })
     }
 
     @Test func aTestedVersionIsRecommendedOverANewerOne() throws {
-        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: .dxvk)
-        let ordered = ReleaseCatalog.order(available, supported: nil, isDefaultSource: true,
+        let available = try ReleaseCatalog.parse(Self.dxvkReleases, source: Self.example)
+        let ordered = ReleaseCatalog.order(available, isDefaultSource: true,
                                            testedVersion: "dxvk-macos-v1.10.3-20230402")
         // Still newest first, and exactly one is recommended.
         #expect(ordered[0].version == "dxvk-macos-v1.10.3-20230507-repack")
         #expect(ordered.filter(\.isRecommended).map(\.version) == ["dxvk-macos-v1.10.3-20230402"])
         // Not listed any more: the newest one, as usual.
-        let gone = ReleaseCatalog.order(available, supported: nil, isDefaultSource: true, testedVersion: "gone")
+        let gone = ReleaseCatalog.order(available, isDefaultSource: true, testedVersion: "gone")
         #expect(gone[0].isRecommended)
     }
 

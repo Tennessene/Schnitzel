@@ -304,6 +304,18 @@
       "license": "LGPL-2.1-or-later",
       "checksumSource": "computed on download; two separate downloads matched; the revision GLib 2.78.0 pins (glib/subprojects/gvdb.wrap)",
       "milestone": "M7"
+    },
+    {
+      "id": "x87sidecar",
+      "name": "x87sidecar (faster x87 for 32-bit programs under Rosetta)",
+      "version": "1.9.1",
+      "file": "x87sidecar-03581e1b.tar.gz",
+      "url": "https://github.com/athei/x87sidecar/archive/03581e1b5e8465c9e78cea7c20652736a0e02f0a.tar.gz",
+      "sha256": "4f28d8d7ea41dce0dcbe711554a8817630bb60b8f02577c35fde64aed8705236",
+      "size": 830881,
+      "license": "MIT",
+      "checksumSource": "computed on download; two separate downloads matched; the commit of upstream's tag v1.9.1",
+      "milestone": "M8"
     }
   ]
 }

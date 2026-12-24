@@ -137,6 +137,7 @@ public struct PfanneSetup: Sendable {
         if let overlay = runtime.overlay {
             try Self.addMissingDLLs(of: overlay, engineRoot: runtime.engineRoot, prefix: pfanne.prefixURL)
         }
+        if let dxmt = runtime.dxmt { try Self.addWineMetal(of: dxmt, prefix: pfanne.prefixURL) }
         try LegacyMetalPlaceholders.sync(runtime.legacyMetal, prefix: pfanne.prefixURL)
         let plan = PfanneRegistry.plan(
             graphics: runtime.graphics, dxvkDLLs: runtime.dxvk?.manifest.dlls ?? [],
@@ -168,6 +169,18 @@ public struct PfanneSetup: Sendable {
                     try fileManager.copyItem(at: file, to: destination)
                 }
             }
+        }
+    }
+
+    /// The same for DXMT in single programs. Only the DLL that nothing else has: its `nvapi64` would
+    /// tell every program in the Pfanne that there's an NVIDIA card.
+    static func addWineMetal(of dxmt: InstalledComponent, prefix: URL) throws {
+        for (arch, folder) in [("x86_64-windows", "system32"), ("i386-windows", "syswow64")] {
+            let source = dxmt.root.appending(path: "\(arch)/winemetal.dll")
+            let target = prefix.appending(path: "drive_c/windows/\(folder)"), destination = target.appending(path: "winemetal.dll")
+            guard ComponentInspector.isDirectory(target), ComponentInspector.isFile(source),
+                  !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            try FileManager.default.copyItem(at: source, to: destination)
         }
     }
 

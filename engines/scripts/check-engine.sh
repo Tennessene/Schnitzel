@@ -13,7 +13,7 @@
 #   - the macOS loader: the second stage lib/wine/x86_64-unix/wine has a 0x1000 __PAGEZERO,
 #     WINE_RESERVE at 0x1000 and WINE_TOP_DOWN at 0x7ff000000000 (see the 11.0_1 lesson
 #     in SCHNITZEL_PLAN.md);
-#   - every Mach-O file is x86_64 only, signed, and links only to the system or into the
+#   - every Mach-O file is x86_64 only (bin/x87sidecar: arm64 only), signed, and links only to the system or into the
 #     package (macho.py check);
 #   - every Windows-side (PE) file was built with the pinned MinGW-w64 GCC and nothing else
 #     (check-pe-compiler.py);
@@ -35,7 +35,7 @@ fail() { echo "error: $*" >&2; failed=1; }
 ok() { echo "ok      $*"; }
 
 echo "== Layout"
-for path in bin/wine bin/wineserver lib/wine/x86_64-unix/wine lib/wine/x86_64-unix/ntdll.so \
+for path in bin/wine bin/wineserver bin/x87sidecar LICENSES/x87sidecar-LICENSE lib/wine/x86_64-unix/wine lib/wine/x86_64-unix/ntdll.so \
     lib/wine/x86_64-unix/winemac.so lib/wine/x86_64-windows/ntdll.dll lib/wine/i386-windows/ntdll.dll \
     lib/wine/x86_64-windows/wineboot.exe lib/wine/i386-windows/kernel32.dll share/wine/wine.inf \
     BUILDINFO.json SOURCE.md version LICENSES/Wine-COPYING.LIB; do
@@ -146,6 +146,7 @@ for arch in x86_64-windows i386-windows; do
 done
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_WINE_GRAPHICS_PROGRAMS" "Wine's own graphics per program (patch 0002)"
 has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_PROGRAM_NAMES" "proper program names (patch 0004)"
+has_string lib/wine/x86_64-unix/ntdll.so "SCHNITZEL_FAST_X87_PROGRAMS" "faster x87 per program (patch 0020)"
 # Patch 0003: nothing users or macOS see names CodeWeavers or CrossOver. Only these files are
 # checked: credits, licenses and CodeWeavers' internal names elsewhere stay.
 name_check() {  # name_check FILE EXPECTED: FILE has EXPECTED and neither of the other names

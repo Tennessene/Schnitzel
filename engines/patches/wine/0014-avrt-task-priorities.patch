@@ -1,0 +1,121 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0042 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+From: Alloy <alloy@flake.co.in>
+Subject: [PATCH] avrt: threads that register a multimedia task get its priority.
+
+AvSetMmThreadCharacteristics, AvSetMmThreadPriority and AvRevertMmThreadCharacteristics were stubs. On Windows
+they are how an audio engine gets the thread that feeds the sound device above ordinary threads ("Pro Audio",
+"Audio", "Games", ...); as stubs they left it at normal priority, so a busy processor starved the sound. The
+handle now remembers the thread and its old priority; "Pro Audio", "Audio", "Capture" and "Playback" run time
+critical, other tasks above normal, and reverting puts the old priority back.
+
+Test: Tests/engine/avrtprio.c (64- and 32-bit): a thread registered as "Pro Audio" stayed at priority 0; now 15
+while registered and 0 again afterwards.
+
+Wine is LGPL 2.1+; this patch is under the same licence.
+---
+--- a/dlls/avrt/main.c
++++ b/dlls/avrt/main.c
+@@ -18,6 +18,8 @@
+  */
+ 
+ #include <stdarg.h>
++#include <stdlib.h>
++#include <wchar.h>
+ 
+ #include "windef.h"
+ #include "winbase.h"
+@@ -54,10 +56,35 @@
+     return ret;
+ }
+ 
++/* Alloy: Windows' multimedia scheduler raises the thread that registers a task ("Pro Audio", "Audio", "Games", ...)
++ * above ordinary threads, and audio engines count on it for the thread that feeds the sound device. As stubs these
++ * left that thread at normal priority, so a busy processor starved it and the sound ran dry (crackling; measured
++ * with winecoreaudio's dropout count). The handle now remembers the thread and its old priority, the task sets
++ * the new one, and reverting puts the old one back. */
++struct alloy_mm_task
++{
++    DWORD magic;
++    DWORD thread_id;
++    int old_priority;
++    int task_priority;
++};
++#define ALLOY_MM_TASK_MAGIC 0x414d4d54
++
++static int alloy_task_priority(const WCHAR *name)
++{
++    if (!wcsicmp(name, L"Pro Audio") || !wcsicmp(name, L"Audio") || !wcsicmp(name, L"Capture")
++        || !wcsicmp(name, L"Playback")) return THREAD_PRIORITY_TIME_CRITICAL;
++    if (!wcsicmp(name, L"Low Latency")) return THREAD_PRIORITY_HIGHEST;
++    return THREAD_PRIORITY_ABOVE_NORMAL;  /* Games, Distribution, Window Manager, DisplayPostProcessing */
++}
++
+ HANDLE WINAPI AvSetMmThreadCharacteristicsW(const WCHAR *name, DWORD *index)
+ {
+-    FIXME("(%s,%p): stub\n", debugstr_w(name), index);
++    struct alloy_mm_task *task;
++    int wanted;
+ 
++    TRACE("(%s,%p)\n", debugstr_w(name), index);
++
+     if (!name)
+     {
+         SetLastError(ERROR_INVALID_TASK_NAME);
+@@ -70,7 +97,15 @@
+         return NULL;
+     }
+ 
+-    return (HANDLE)0x12345678;
++    if (!(task = malloc(sizeof(*task)))) return (HANDLE)0x12345678;
++    task->magic = ALLOY_MM_TASK_MAGIC;
++    task->thread_id = GetCurrentThreadId();
++    task->old_priority = GetThreadPriority(GetCurrentThread());
++    wanted = alloy_task_priority(name);
++    if (task->old_priority == THREAD_PRIORITY_ERROR_RETURN) task->old_priority = THREAD_PRIORITY_NORMAL;
++    task->task_priority = max(wanted, task->old_priority);
++    SetThreadPriority(GetCurrentThread(), task->task_priority);
++    return task;
+ }
+ 
+ BOOL WINAPI AvQuerySystemResponsiveness(HANDLE AvrtHandle, ULONG *value)
+@@ -79,15 +114,36 @@
+     return FALSE;
+ }
+ 
++static struct alloy_mm_task *alloy_task(HANDLE handle)
++{
++    struct alloy_mm_task *task = handle;
++
++    if (!handle || handle == (HANDLE)0x12345678 || IsBadReadPtr(task, sizeof(*task))) return NULL;
++    return task->magic == ALLOY_MM_TASK_MAGIC ? task : NULL;
++}
++
+ BOOL WINAPI AvRevertMmThreadCharacteristics(HANDLE AvrtHandle)
+ {
+-    FIXME("(%p): stub\n", AvrtHandle);
++    struct alloy_mm_task *task = alloy_task(AvrtHandle);
++
++    TRACE("(%p)\n", AvrtHandle);
++    if (!task) return TRUE;
++    if (task->thread_id == GetCurrentThreadId()) SetThreadPriority(GetCurrentThread(), task->old_priority);
++    task->magic = 0;
++    free(task);
+     return TRUE;
+ }
+ 
+ BOOL WINAPI AvSetMmThreadPriority(HANDLE AvrtHandle, AVRT_PRIORITY prio)
+ {
+-    FIXME("(%p)->(%u) stub\n", AvrtHandle, prio);
++    struct alloy_mm_task *task = alloy_task(AvrtHandle);
++
++    TRACE("(%p)->(%u)\n", AvrtHandle, prio);
++    if (task && task->thread_id == GetCurrentThreadId())
++        /* the priority inside the task: never below what the task itself gives */
++        SetThreadPriority(GetCurrentThread(), prio == AVRT_PRIORITY_CRITICAL ? THREAD_PRIORITY_TIME_CRITICAL
++                          : prio == AVRT_PRIORITY_HIGH ? max(task->task_priority, THREAD_PRIORITY_HIGHEST)
++                          : task->task_priority);
+     return TRUE;
+ }
+ 

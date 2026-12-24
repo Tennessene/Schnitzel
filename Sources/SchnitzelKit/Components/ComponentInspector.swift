@@ -55,8 +55,7 @@ public enum ComponentInspector {
         let realFiles = names.filter { (try? FileManager.default.destinationOfSymbolicLink(atPath: lib.appending(path: $0).path)) == nil }
         return Findings(
             rootPath: "lib", wineBinary: nil, dlls: nil,
-            notes: ["Temporary reference: Schnitzel will build these libraries itself",
-                    "\(realFiles.count) open-source libraries: FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and their dependencies"])
+            notes: ["\(realFiles.count) open-source libraries: FreeType, GnuTLS, MoltenVK, Vulkan loader, SDL2 and their dependencies"])
     }
 
     // MARK: Engines

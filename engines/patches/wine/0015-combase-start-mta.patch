@@ -1,0 +1,36 @@
+Taken from Alloy by Flake (https://github.com/FlakeIdea/alloy), its patch 0031 at commit fc6c8a2, unchanged.
+License: LGPL-2.1-or-later, like Wine. Alloy's own description follows; patch numbers and test paths in it are Alloy's.
+
+From: Alloy <alloy@flake.co.in>
+Subject: [PATCH] combase: start the multithreaded apartment when a thread without COM asks for a Windows Runtime class.
+
+Marvel's Spider-Man 2 and Ghost of Tsushima (reports 505 and 518) ask for a Windows Runtime class on a thread that never
+called CoInitialize. On Windows the process already has the multithreaded apartment by then (system components start
+it), so the call succeeds; under Wine no component had, RoGetActivationFactory returned CO_E_NOTINITIALIZED
+("err:ole:ensure_mta Failed, hr 0x800401f0") and the game ended at once with c0000409. ensure_mta now starts the
+apartment in that case, as CoIncrementMTAUsage does, and a thread that already holds it is not counted again (each call
+from such a thread used to take one more reference that was never given back).
+
+Licence: LGPL-2.1-or-later, like Wine.
+---
+--- a/dlls/combase/apartment.c
++++ b/dlls/combase/apartment.c
+@@ -1331,10 +1331,15 @@
+         return S_OK;
+ 
+     EnterCriticalSection(&apt_cs);
+-    if (apt || mta)
+-        hr = apartment_increment_mta_usage(&data->implicit_mta_cookie);
++    /* Alloy: on Windows a game's process nearly always has the multithreaded apartment by the time it asks for a
++     * Windows Runtime class, because system components (audio, input, text services) start it. Under Wine nothing
++     * may have, and Nixxes games (Marvel's Spider-Man 2, Ghost of Tsushima) end at once (c0000409) when
++     * RoGetActivationFactory returns CO_E_NOTINITIALIZED on a thread without COM. Start the apartment then, as one of
++     * those components would have; a thread that already holds it is not counted again. */
++    if (!apt && data->implicit_mta_cookie)
++        hr = S_OK;
+     else
+-        hr = CO_E_NOTINITIALIZED;
++        hr = apartment_increment_mta_usage(&data->implicit_mta_cookie);
+     LeaveCriticalSection(&apt_cs);
+ 
+     if (FAILED(hr))
