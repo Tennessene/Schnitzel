@@ -36,6 +36,11 @@ check="$(mktemp -d)"
 trap 'rm -rf "$check"' EXIT
 ditto -x -k "$dist/$name.zip" "$check"
 codesign --verify --strict "$check/Schnitzel.app"
+# Nothing about the Mac that built it.
+if grep -rlaF "$HOME" "$check/Schnitzel.app"; then
+    echo "error: the files above contain the path of your home folder" >&2
+    exit 1
+fi
 if [[ -z "${WITHOUT_D3DMETAL:-}" ]]; then
     known="$PWD/scripts/d3dmetal/3.0.sha256"
     (cd "$check/Schnitzel.app/Contents/Resources/D3DMetal/3.0" && shasum -a 256 --check --quiet "$known")

@@ -35,6 +35,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 cp "$bin_dir/Schnitzel" "$app/Contents/MacOS/Schnitzel"
+# The compiler's debugging information names every source file with its path on this Mac, the
+# user's name included. Function names stay, so crash reports can be read.
+[[ "$configuration" == "debug" ]] || strip -S "$app/Contents/MacOS/Schnitzel"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp LICENSE "$app/Contents/Resources/LICENSE"
 # Presets (Install page): only the JSON files, which the app reads at start.
