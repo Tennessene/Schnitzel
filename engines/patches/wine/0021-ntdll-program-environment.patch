@@ -1,0 +1,133 @@
+Schnitzel patch for CodeWeavers' Wine (CrossOver 26.3.0 source drop)
+
+ntdll: environment variables for single programs.
+
+Metal's HUD, D3DMetal's options, DXVK's and others are environment variables. A program gets them
+from the one that starts it, so without this they can only be set for a whole Pfanne: a game that
+Steam starts has Steam's.
+
+SCHNITZEL_ENV_1 is NAME=value, or NAME to remove it, SCHNITZEL_ENV_1_PROGRAMS the programs it is for, a
+list as in patch 0002 (without one, every program); then _2 and so on. They are applied right before the
+program's process starts, and once more to its Windows environment.
+
+Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later).
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -1053,6 +1053,60 @@
+ }
+ 
+ 
++/* Schnitzel: environment variables for single programs.
++ *
++ * SCHNITZEL_ENV_1 is NAME=value, or only NAME to remove the variable. SCHNITZEL_ENV_1_PROGRAMS are the
++ * programs it is for, a list as in schnitzel_program_matches(); without it, every program. Then _2 and so
++ * on up to the first number that isn't set; a later one wins.
++ *
++ * This runs in the process that is about to become the program, because Rosetta and macOS read some
++ * variables before Wine does anything. A variable first gets its value for every program, so what one
++ * program has isn't passed on to those it starts. init_startup_info() copies the result into the
++ * Windows environment, which comes from the parent process.
++ *
++ * Written for Schnitzel; licensed like Wine (LGPL-2.1-or-later). */
++static void schnitzel_program_environment( const char *image_path )
++{
++    size_t i, len = image_path ? strlen( image_path ) : 0;
++    char name[48], *list, *entry, *next, *value;
++    const char *variable, *programs;
++    BOOL matches;
++    WCHAR *path;
++    int n;
++
++    if (!getenv( "SCHNITZEL_ENV_1" )) return;
++    if (!(path = malloc( (len + 1) * sizeof(*path) ))) return;
++    /* the entries are ASCII, so comparing bytes is enough */
++    for (i = 0; i < len; i++) path[i] = (unsigned char)image_path[i];
++    path[len] = 0;
++
++    for (n = 1; ; n++)
++    {
++        snprintf( name, sizeof(name), "SCHNITZEL_ENV_%d", n );
++        if (!(variable = getenv( name ))) break;
++        snprintf( name, sizeof(name), "SCHNITZEL_ENV_%d_PROGRAMS", n );
++        if ((programs = getenv( name )))
++        {
++            if (!(list = strdup( programs ))) continue;
++            matches = FALSE;
++            for (entry = list; entry && !matches; entry = next)
++            {
++                if ((next = strchr( entry, ';' ))) *next++ = 0;
++                matches = schnitzel_program_matches( path, entry );
++            }
++            free( list );
++            if (!matches) continue;
++        }
++        if (!(entry = strdup( variable ))) continue;
++        if ((value = strchr( entry, '=' ))) *value++ = 0;
++        if (value) setenv( entry, value, 1 );
++        else unsetenv( entry );
++        free( entry );
++    }
++    free( path );
++}
++
++
+ /***********************************************************************
+  *           exec_wineloader
+  *
+@@ -1076,6 +1130,7 @@
+ 
+     putenv( preloader_reserve );
+     putenv( socket_env );
++    schnitzel_program_environment( image_path );  /* Schnitzel */
+ 
+ #ifdef __APPLE__
+     if (machine == IMAGE_FILE_MACHINE_I386) schnitzel_choose_fast_x87( image_path );  /* Schnitzel */
+--- a/dlls/ntdll/unix/env.c
++++ b/dlls/ntdll/unix/env.c
+@@ -1061,6 +1061,37 @@
+ 
+     /* CW HACK 20810: Set this environment variable so PE code can look for it. */
+     if (wow64_using_32bit_prefix) append_envA( env, pos, size, "WINEWOW6432BPREFIXMODE", "1" );
++}
++
++
++/* Schnitzel: the Windows side of schnitzel_program_environment() in loader.c. The Windows environment comes
++ * from the parent process, so the variables named there are taken over from the Unix one. */
++static void schnitzel_add_program_environment( WCHAR **env, SIZE_T *pos, SIZE_T *size )
++{
++    const char *variable, *value;
++    WCHAR *nameW, *valueW;
++    char number[32], *name;
++    size_t len;
++    int n;
++
++    for (n = 1; ; n++)
++    {
++        snprintf( number, sizeof(number), "SCHNITZEL_ENV_%d", n );
++        if (!(variable = getenv( number ))) break;
++        if (!(len = strcspn( variable, "=" )) || !(name = strdup( variable ))) continue;
++        name[len] = 0;
++        valueW = NULL;
++        if ((value = getenv( name )) && (valueW = malloc( (strlen(value) + 1) * sizeof(WCHAR) )))
++            ntdll_umbstowcs( value, strlen(value) + 1, valueW, strlen(value) + 1 );
++        if ((nameW = malloc( (len + 1) * sizeof(WCHAR) )))
++        {
++            ascii_to_unicode( nameW, name, len + 1 );
++            set_env_var( env, pos, size, nameW, len, valueW );
++            free( nameW );
++        }
++        free( valueW );
++        free( name );
++    }
+ }
+ 
+ 
+@@ -2037,6 +2068,7 @@
+     memcpy( env, (char *)info + info_size, env_size * sizeof(WCHAR) );
+     env_pos = env_size - 1;
+     add_dynamic_environment( &env, &env_pos, &env_size );
++    schnitzel_add_program_environment( &env, &env_pos, &env_size );  /* Schnitzel */
+     is_prefix_bootstrap = !!find_env_var( env, env_pos, bootstrapW, ARRAY_SIZE(bootstrapW) );
+     env[env_pos++] = 0;
+ 
