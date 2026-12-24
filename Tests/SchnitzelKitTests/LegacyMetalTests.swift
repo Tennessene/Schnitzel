@@ -75,6 +75,69 @@ import Testing
         #expect(GameGraphics(imported: [.d3d11], mentioned: [.directDraw]).builtin(for: .d3dMetal) == .d3dMetal)
     }
 
+    @Test func recognizesGlideGames() {
+        let glide = GameGraphics(imported: [.glide], is32Bit: true)
+        #expect(glide.couldUse(["ddraw", "glide2x"]) && !glide.couldUse(["ddraw"]) && glide.builtin(for: .d3dMetal) == .wineD3D)
+        #expect(!glide.prefersDXVK)
+    }
+
+    static let placeholder = String(repeating: "x", count: 0x40) + "Wine placeholder DLL" + String(repeating: "y", count: 64)
+    static let glideBuild = build.merging([
+        "i386-windows/glide2x.dll": builtin, "x86_64-unix/glide2x.so": "mac", "i386-windows/glide3x.dll": builtin, "x86_64-unix/glide3x.so": "mac",
+        "placeholders/glide2x.dll": placeholder, "placeholders/glide3x.dll": placeholder, "placeholders/other.dll": "not a stand-in"
+    ]) { $1 }
+
+    @Test func glideGetsItsStandInsAndTheyGoAgain() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        let build = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "lm", Self.glideBuild), store: store)
+        #expect(build.manifest.dlls == ["ddraw", "glide2x", "glide3x"])
+        let prefix = try scratch.tree("prefix", ["drive_c/windows/syswow64/other.txt": "x"])
+        let system = prefix.appending(path: LegacyMetalPlaceholders.target)
+        func text(_ name: String) -> String? { try? String(contentsOf: system.appending(path: name), encoding: .utf8) }
+
+        // A Glide that a game installed stays.
+        try "3dfx".write(to: system.appending(path: "glide3x.dll"), atomically: true, encoding: .utf8)
+        try LegacyMetalPlaceholders.sync(build, prefix: prefix)
+        #expect(text("glide2x.dll") == Self.placeholder && text("glide3x.dll") == "3dfx" && text("other.dll") == nil)
+        #expect(LegacyMetalPlaceholders.record(prefix: prefix) == ["glide2x.dll"])
+        // Again: nothing changes, and a lost one comes back.
+        try FileManager.default.removeItem(at: system.appending(path: "glide2x.dll"))
+        try LegacyMetalPlaceholders.sync(build, prefix: prefix)
+        #expect(text("glide2x.dll") == Self.placeholder && LegacyMetalPlaceholders.record(prefix: prefix) == ["glide2x.dll"])
+
+        try LegacyMetalPlaceholders.sync(nil, prefix: prefix)
+        #expect(text("glide2x.dll") == nil && text("glide3x.dll") == "3dfx" && text("other.txt") == "x")
+        #expect(!ComponentInspector.isFile(prefix.appending(path: LegacyMetalPlaceholders.recordName)))
+
+        // One that a game's installer replaced meanwhile is the game's.
+        try LegacyMetalPlaceholders.sync(build, prefix: prefix)
+        try "3dfx".write(to: system.appending(path: "glide2x.dll"), atomically: true, encoding: .utf8)
+        try LegacyMetalPlaceholders.sync(nil, prefix: prefix)
+        #expect(text("glide2x.dll") == "3dfx")
+    }
+
+    @Test func onlyAPfanneThatNeedsStandInsIsSetUpAgain() async throws {
+        let scratch = try Scratch(); defer { scratch.remove() }
+        let store = ComponentStore(root: scratch.url.appending(path: "Components"))
+        let engine = "schnitzel-engine-26.3.0-12"
+        _ = try await store.install(.engine, version: engine, archive: try await scratch.archive(
+            try scratch.tree("e", ComponentStoreTests.sikarugirStyleEngine), name: "e.tar.gz"), source: "test")
+        let plain = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "plain"), store: store)
+        let glide = try await LegacyMetalImport.importLegacyMetal(from: repository(scratch, "glide", Self.glideBuild), store: store)
+        var pfanne = try PfanneStore(root: scratch.url.appending(path: "Pfannen")).create(name: "P", engine: engine)
+        pfanne.settings.graphics.layer = .wineD3D
+        func fingerprint(_ version: String) throws -> String {
+            pfanne.settings.pins.legacyMetal = version
+            return try WineRuntime.prepare(for: pfanne, store: store).appliedFingerprint
+        }
+        // Installed, but no game uses it.
+        #expect(try fingerprint(glide.version) == fingerprint(plain.version))
+        pfanne.settings.setGraphicsChoice(.legacyMetal, for: "ut.exe")
+        #expect(try !fingerprint(plain.version).contains("placeholders"))
+        #expect(try fingerprint(glide.version).hasSuffix("placeholders=glide2x.dll,glide3x.dll"))
+    }
+
     @Test func wineGetsTheFolderForTheChosenProgramsOnly() async throws {
         let scratch = try Scratch(); defer { scratch.remove() }
         let store = ComponentStore(root: scratch.url.appending(path: "Components"))

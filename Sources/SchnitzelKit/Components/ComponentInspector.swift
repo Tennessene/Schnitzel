@@ -169,10 +169,15 @@ public enum ComponentInspector {
     }
 
     /// Whether a DLL carries the text winebuild puts after the DOS header of Wine's own DLLs.
-    static func isWineBuiltin(_ file: URL) -> Bool {
+    static func isWineBuiltin(_ file: URL) -> Bool { hasMark("Wine builtin DLL", file) }
+
+    /// Whether a DLL carries the text of the stand-ins Wine puts into a prefix for its own DLLs.
+    static func isWinePlaceholder(_ file: URL) -> Bool { hasMark("Wine placeholder DLL", file) }
+
+    private static func hasMark(_ mark: String, _ file: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
         defer { try? handle.close() }
-        return (try? handle.read(upToCount: 0x50))?.dropFirst(0x40).elementsEqual(Data("Wine builtin DLL".utf8)) == true
+        return (try? handle.read(upToCount: 0x40 + mark.utf8.count))?.dropFirst(0x40).elementsEqual(Data(mark.utf8)) == true
     }
 
     // MARK: D3DMetal

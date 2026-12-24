@@ -14,7 +14,8 @@ import Foundation
 ///
 /// The folder holds Wine builtin DLLs in Wine's own layout: `i386-windows/ddraw.dll`,
 /// `x86_64-windows/ddraw.dll` and `x86_64-unix/ddraw.so`. Programs that use LegacyMetal search it
-/// first (`WineRuntime.legacyMetalEnvironment`); nothing is copied into a Pfanne or a game.
+/// first (`WineRuntime.legacyMetalEnvironment`); nothing is copied into a game,
+/// and into a Pfanne only the stand-ins for Glide (`LegacyMetalPlaceholders`).
 public enum LegacyMetalImport {
     /// `ComponentManifest.sourceID` of imported versions.
     public static let sourceID = "legacymetal-folder"

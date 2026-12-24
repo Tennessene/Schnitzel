@@ -10,7 +10,7 @@ import Foundation
 /// Which graphics interfaces a game uses, found by reading its files (Phase 6). Nothing is run.
 public struct GameGraphics: Equatable, Sendable {
     public enum API: String, CaseIterable, Sendable {
-        case d3d12, d3d11, d3d10, d3d9, directDraw, openGL, vulkan
+        case d3d12, d3d11, d3d10, d3d9, directDraw, glide, openGL, vulkan
 
         /// The DLL names that stand for it.
         var libraries: [String] {
@@ -20,6 +20,8 @@ public struct GameGraphics: Equatable, Sendable {
             case .d3d10: return ["d3d10.dll", "d3d10_1.dll", "d3d10core.dll"]
             case .d3d9: return ["d3d9.dll"]
             case .directDraw: return ["ddraw.dll"]
+            // 3dfx's own interface, in its three versions. Only LegacyMetal has it.
+            case .glide: return ["glide.dll", "glide2x.dll", "glide3x.dll"]
             case .openGL: return ["opengl32.dll"]
             case .vulkan: return ["vulkan-1.dll"]
             }

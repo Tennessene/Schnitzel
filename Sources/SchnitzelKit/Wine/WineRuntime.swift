@@ -180,6 +180,8 @@ public struct WineRuntime: Sendable {
     /// changes, the prefix needs to be updated before the next launch.
     public var appliedFingerprint: String {
         let settings = pfanne.settings
+        // Only the names: a new build of LegacyMetal alone changes nothing in the prefix.
+        let placeholders = legacyMetal.map(LegacyMetalPlaceholders.names(in:)) ?? []
         let parts = [
             // Raise this when applying the same settings does something new.
             "registry=4",
@@ -196,7 +198,7 @@ public struct WineRuntime: Sendable {
                     return "\(name):\(program?.commandLineAppend ?? "")" + (program?.avoidsDXVK.map { ":avoidsDXVK=\($0)" } ?? "")
                         + (program?.usesDXVK.map { ":usesDXVK=\($0)" } ?? "")
                 }.joined(separator: ",")
-        ]
+        ] + (placeholders.isEmpty ? [] : ["placeholders=" + placeholders.joined(separator: ",")])
         return parts.joined(separator: ";")
     }
 }
