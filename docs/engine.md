@@ -41,7 +41,7 @@ Test engines on Anston's Mac, never to be released: `26.3.0-4-test`, `26.3.0-11-
 
 ## Local test tools
 
-On Anston's Mac in `build/test-tools` of the main folder (ignored by git): `check-draft.sh VERSION RUN_ID` is the short check of a downloaded draft (what's good is in its header), `programs/` its small Windows programs, `thread-load.py PID` shows a program's load per thread without pausing it. `alloytest.sh` and `x87test.sh` are old and only for reading. Windows programs that run right now: `ps -axww -o command | grep -E '^[A-Z]:\\'`.
+On Anston's Mac in `build/test-tools` of the main folder (ignored by git): `check-draft.sh VERSION RUN_ID` is the short check of a downloaded draft (what's good is in its header), `programs/` its small Windows programs, `thread-load.py PID` shows a program's load per thread without pausing it. `graphics/run.sh FOLDER` compares DirectX 10, 11 and 12 with DXMT beside D3DMetal (needs `FOLDER/dx/` with `t-i686.exe` and `t-x86_64.exe` from `schnitzel-d3d-test.c`, and `d12.exe` from `d12.c`; its paths point to -12). `windows/winid.swift` lists a process's windows, `windows/watch.swift` records the Rockstar launcher's windows over time (compile both with `swiftc -O`). `alloytest.sh` and `x87test.sh` are old and only for reading. Windows programs that run right now: `ps -axww -o command | grep -E '^[A-Z]:\\'`.
 
 ## Own engine builds
 

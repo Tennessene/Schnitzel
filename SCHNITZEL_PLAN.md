@@ -53,7 +53,7 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 
   - Read from the game's files before a start, while nothing runs in the Pfanne (`GameGraphics`, `DetectedGraphics`). A choice on the game's page wins, and so does WineD3D or DXVK chosen for the whole Pfanne. Launchers are left out.
   - "Otherwise" applies without the component, or with an engine older than 26.3.0-12.
-  - **GTA V Legacy** draws with DirectX 11 but also names 12, so it stays on D3DMetal. That is wanted for now: with DXMT v0.80 its world washed out to white. To be tried with v0.81.
+  - **GTA V Legacy** draws with DirectX 11 but also names 12, so it stays on D3DMetal. That is wanted for now: with DXMT v0.80 its world washed out to white. To be tried with v0.81. Watching a running game to find out whether it uses 11 or 12: Anston said no (December 24, 2026).
   - **A whole Pfanne never gets DXMT by itself,** because launchers would get it too. The Rockstar Games Launcher always keeps WineD3D (`usesWineGraphics`): D3DMetal lacks a function it needs, and with DXMT v0.81 its loading window stays black.
 - **How one Pfanne holds several graphics layers:**
   - *The Pfanne's own* (the builtin slot): D3DMetal if it's imported, otherwise WineD3D. D3DMetal and DXMT replace Wine's builtin `d3d11` and `dxgi`, so only one of them can fill it. Schnitzel runs such a Pfanne from an *engine assembly*, an APFS clone of the engine with the layer's files laid over it (`Components/Assemblies/`, rebuilt if missing). It keeps the replaced originals in `lib/schnitzel-wine-graphics`.
