@@ -113,7 +113,7 @@ public struct PfanneWineConfig: Codable, Equatable, Sendable {
     /// Rosetta 2 reports AVX, AVX2, FMA, F16C and BMI2 to Windows programs
     /// (`ROSETTA_ADVERTISE_AVX=1`). Rosetta can run these instructions since macOS 15 but hides
     /// them unless asked; CrossOver turns this on for every bottle, and some games need AVX.
-    /// On by default; no effect on Intel Macs or before macOS 15. See SCHNITZEL_PLAN.md.
+    /// On by default; no effect on Intel Macs or before macOS 15. See docs/findings.md.
     public var avxEnabled: Bool = true
     /// Wine's Retina mode: full display resolution instead of scaled.
     public var highResolutionMode: Bool = false

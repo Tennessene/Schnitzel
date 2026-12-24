@@ -19,7 +19,7 @@
 import AppKit
 import SwiftUI
 
-// The look Anston chose (SCHNITZEL_PLAN.md, Phase 4): every size and color here is the one
+// The look Anston chose (docs/findings.md, Phase 4): every size and color here is the one
 // from the design drawing. The controls are real SwiftUI controls with their own styles, so
 // the keyboard, VoiceOver and menus work as everywhere on the Mac.
 

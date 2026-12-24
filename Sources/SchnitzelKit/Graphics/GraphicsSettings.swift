@@ -23,7 +23,7 @@ public enum GraphicsLayer: String, CaseIterable, Codable, Sendable {
     /// D3DMetal if imported, otherwise WineD3D. Never DXMT: DXMT's d3d11 lacks
     /// `SwapDeviceContextState`, which Chromium-based launchers call (the Rockstar Games
     /// Launcher never gets past it), and Auto applies to every program in the Pfanne.
-    /// DXMT is used only when chosen (see SCHNITZEL_PLAN.md, "Graphics layers").
+    /// Single games get DXMT by themselves, the whole Pfanne only when chosen (see SCHNITZEL_PLAN.md, Architecture).
     case auto
     case d3dMetal
     case dxmt
