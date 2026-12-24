@@ -25,6 +25,7 @@ struct ProgramPage: View {
     let program: InstalledProgram
     let pfanne: Pfanne
     @State private var editingVariables = false
+    @State private var reporting = false
 
     var body: some View {
         let busy = model.busy[pfanne.id]
@@ -50,6 +51,14 @@ struct ProgramPage: View {
                     if state != .ready, busy == nil {
                         WarningRow("This \(SchnitzelInfo.pfanneSingular) needs to be repaired before programs can run. Open its settings.")
                     }
+                }
+                if !program.isLauncher, program.executable != nil {
+                    PageSection(title: "Does it work?") {
+                        SettingRow(title: "Compatibility report", note: "Makes a preset from these settings, so others can use them.") {
+                            Button("Make Report…") { reporting = true }.buttonStyle(.pill)
+                        }
+                    }
+                    .sheet(isPresented: $reporting) { ReportSheet(program: program, pfanne: pfanne) }
                 }
                 PageSection(title: "Files") {
                     if let executable = program.executable {
