@@ -59,7 +59,7 @@ public enum RunLog {
         header += ", default \(runtime.graphics.defaultSlot == .native ? "DXVK" : "builtin")"
         header += runtime.dxvk.map { ", DXVK \($0.version) installed" } ?? ""
         header += "\nHigh Resolution Mode: \(settings.wine.highResolutionMode ? "on" : "off")\n"
-        header += "Force VSync: \(settings.metal.forceVSync ? "on" : "off")\n"
+        header += "Force VSync: \(settings.metal.vSync.pretty().lowercased())\n"
         for program in settings.effectivePrograms.keys.sorted() {
             if let append = settings.effectivePrograms[program]?.commandLineAppend, !append.isEmpty {
                 header += "Program setting: \(program) gets \(append)\n"

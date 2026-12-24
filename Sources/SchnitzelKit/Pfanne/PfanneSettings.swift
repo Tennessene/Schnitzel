@@ -129,6 +129,21 @@ public struct PfanneWineConfig: Codable, Equatable, Sendable {
     }
 }
 
+/// How Schnitzel keeps frames in step with the display, whatever a game asks for.
+public enum ForcedVSync: String, CaseIterable, Sendable {
+    case off, on, half
+
+    init(forceVSync: Bool, halfVSync: Bool) { self = !forceVSync ? .off : halfVSync ? .half : .on }
+
+    public func pretty() -> String {
+        switch self {
+        case .off: return "Off"
+        case .on: return "On"
+        case .half: return "Half refresh rate"
+        }
+    }
+}
+
 public struct PfanneMetalConfig: Codable, Equatable, Sendable {
     public var metalHud: Bool = false
     public var dxrEnabled: Bool = false
@@ -137,6 +152,15 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
     /// smooth, at most the display's refresh rate, a little more delay. Off by default
     /// (Anston, December 18, 2026): the game's own VSync setting decides, as in CrossOver.
     public var forceVSync: Bool = false
+    /// With `forceVSync`: every second refresh of the display, so 30 frames per second at 60 Hz (Wine
+    /// patch 0022). Older engines show the full rate.
+    public var halfVSync: Bool = false
+
+    /// Both as one choice.
+    public var vSync: ForcedVSync {
+        get { ForcedVSync(forceVSync: forceVSync, halfVSync: halfVSync) }
+        set { (forceVSync, halfVSync) = (newValue != .off, newValue == .half) }
+    }
 
     public init() {}
 
@@ -146,6 +170,7 @@ public struct PfanneMetalConfig: Codable, Equatable, Sendable {
         self.dxrEnabled = try container.decodeIfPresent(Bool.self, forKey: .dxrEnabled) ?? false
         self.dlssEnabled = try container.decodeIfPresent(Bool.self, forKey: .dlssEnabled) ?? false
         self.forceVSync = try container.decodeIfPresent(Bool.self, forKey: .forceVSync) ?? false
+        self.halfVSync = try container.decodeIfPresent(Bool.self, forKey: .halfVSync) ?? false
     }
 }
 
@@ -248,6 +273,11 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         fileVersion = Self.currentFileVersion
     }
 
+    /// Whether the engine can show every second refresh only (Wine patch 0022).
+    public var canHalveVSync: Bool {
+        pins.engine.map { WineRuntime.isSchnitzelEngine($0, atLeast: "26.3.0-15") } == true
+    }
+
     /// Changes the pins and remembers the old ones for rollback.
     public mutating func changePins(_ change: (inout ComponentPins) -> Void) {
         var new = pins
@@ -301,6 +331,9 @@ public struct PfanneSettings: Codable, Equatable, Sendable {
         if !metal.forceVSync {
             // Read by Wine patch 0006; engines without it ignore it.
             wineEnv["SCHNITZEL_DISPLAY_SYNC"] = "0"
+        } else if metal.halfVSync {
+            // Wine patch 0022; the same.
+            wineEnv["SCHNITZEL_FRAME_DIVISOR"] = "2"
         }
         if wine.avxEnabled {
             wineEnv["ROSETTA_ADVERTISE_AVX"] = "1"

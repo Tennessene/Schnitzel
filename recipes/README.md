@@ -36,6 +36,7 @@ One JSON file per preset, named after its `id` (`steam.json` has `"id": "steam"`
 | `graphics` | `auto`, `d3dMetal`, `dxmt`, `dxvk`, `wineD3D`. Use `auto` unless the game was tested and needs something else: every game then gets LegacyMetal (DirectX 1 to 9, Glide), DXMT (10 and 11) or D3DMetal (12). `d3dMetal` needs D3DMetal installed (it comes with the app). Never `dxmt` with the Rockstar Games Launcher. |
 | `sync` | `msync`, `esync`, `none` |
 | `highResolutionMode`, `dlss`, `forceVSync`, `metalHud` | `true` or `false` |
+| `halfVSync` | `true` next to `forceVSync`: at half the display's refresh rate |
 | `programs` | Settings for single programs, by file name (`"game.exe"`): `dlss`, `forceVSync`, `metalHud`, `environment` (variables), `commandLineAppend`, `fastMath`, and the graphics choices `usesDXVK`, `usesDXMT`, `usesLegacyMetal`. Only what the game really needs. |
 
 ### `installer`

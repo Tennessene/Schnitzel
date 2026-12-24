@@ -62,6 +62,8 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// the Pfanne has it. By file name only; see `PfanneSettings.environmentChanges`.
     public var dlss: Bool?
     public var forceVSync: Bool?
+    /// Only counts next to `forceVSync`; `vSync` is both as one choice.
+    public var halfVSync: Bool?
     public var metalHud: Bool?
     /// More environment variables for this program alone; an empty value removes one. Names that
     /// `ProgramEnvironment.isAllowed` refuses are left out. By file name only.
@@ -71,7 +73,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
                 avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, usesDXMT: Bool? = nil,
-                fastMath: Bool? = nil, dlss: Bool? = nil, forceVSync: Bool? = nil, metalHud: Bool? = nil,
+                fastMath: Bool? = nil, dlss: Bool? = nil, forceVSync: Bool? = nil, halfVSync: Bool? = nil, metalHud: Bool? = nil,
                 environment: [String: String]? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
@@ -83,9 +85,16 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
         self.fastMath = fastMath
         self.dlss = dlss
         self.forceVSync = forceVSync
+        self.halfVSync = halfVSync
         self.metalHud = metalHud
         self.environment = environment
         self.reason = reason
+    }
+
+    /// Nil: as the Pfanne has it.
+    public var vSync: ForcedVSync? {
+        get { forceVSync.map { ForcedVSync(forceVSync: $0, halfVSync: halfVSync == true) } }
+        set { (forceVSync, halfVSync) = (newValue.map { $0 != .off }, newValue == .half ? true : nil) }
     }
 
     /// These settings, with everything not set here taken from `other`.
@@ -100,6 +109,8 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         fastMath: fastMath ?? other?.fastMath,
                         dlss: dlss ?? other?.dlss,
                         forceVSync: forceVSync ?? other?.forceVSync,
+                        // They belong together: "on" must not pick up someone else's "half".
+                        halfVSync: forceVSync == nil ? other?.halfVSync : halfVSync,
                         metalHud: metalHud ?? other?.metalHud,
                         environment: environment.map { $0.merging(other?.environment ?? [:]) { own, _ in own } } ?? other?.environment,
                         reason: reason ?? other?.reason)

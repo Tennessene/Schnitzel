@@ -86,7 +86,7 @@ extension PfanneSettings {
     func environmentChanges(for program: ProgramSettings) -> [String: String?] {
         var own = self
         if let value = program.dlss { own.metal.dlssEnabled = value }
-        if let value = program.forceVSync { own.metal.forceVSync = value }
+        if let value = program.vSync { own.metal.vSync = value }
         if let value = program.metalHud { own.metal.metalHud = value }
         var before: [String: String] = [:], after: [String: String] = [:]
         environmentVariables(wineEnv: &before)

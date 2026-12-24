@@ -62,6 +62,8 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         public var highResolutionMode: Bool?
         public var dlss: Bool?
         public var forceVSync: Bool?
+        /// With `forceVSync`: at half the display's refresh rate.
+        public var halfVSync: Bool?
         public var metalHud: Bool?
         /// Settings for single programs, by file name (`game.exe`), as in `PfanneSettings.programs`.
         public var programs: [String: ProgramSettings]?
@@ -99,6 +101,7 @@ public struct Recipe: Codable, Equatable, Sendable, Identifiable {
         if let value = self.settings.highResolutionMode { settings.wine.highResolutionMode = value }
         if let value = self.settings.dlss { settings.metal.dlssEnabled = value }
         if let value = self.settings.forceVSync { settings.metal.forceVSync = value }
+        if let value = self.settings.halfVSync { settings.metal.halfVSync = value }
         if let value = self.settings.metalHud { settings.metal.metalHud = value }
         for (program, own) in self.settings.programs ?? [:] {
             settings.changeSettings(of: program) { $0 = own.filled(from: $0) }

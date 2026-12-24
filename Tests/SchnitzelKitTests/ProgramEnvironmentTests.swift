@@ -23,6 +23,29 @@ import Testing
         #expect(settings.programs.isEmpty && settings.environmentChanges.isEmpty)
     }
 
+    @Test func halfTheRefreshRateForOneProgramOrAll() throws {
+        var settings = PfanneSettings(name: "P")
+        settings.changeSettings(of: "game.exe") { $0.vSync = .half }
+        #expect(settings.environmentChanges == ["game.exe": ["SCHNITZEL_DISPLAY_SYNC": nil, "SCHNITZEL_FRAME_DIVISOR": "2"]])
+        // The other way round: the Pfanne halves, one program doesn't.
+        settings.metal.vSync = .half
+        #expect(settings.environmentChanges.isEmpty)
+        settings.changeSettings(of: "game.exe") { $0.vSync = .on }
+        #expect(settings.environmentChanges == ["game.exe": ["SCHNITZEL_FRAME_DIVISOR": nil]])
+        settings.changeSettings(of: "game.exe") { $0.vSync = .off }
+        #expect(settings.environmentChanges == ["game.exe": ["SCHNITZEL_FRAME_DIVISOR": nil, "SCHNITZEL_DISPLAY_SYNC": "0"]])
+        #expect(ProgramSettings(forceVSync: true).filled(from: ProgramSettings(forceVSync: true, halfVSync: true)).vSync == .on)
+        #expect(ProgramSettings().filled(from: ProgramSettings(forceVSync: true, halfVSync: true)).vSync == .half)
+        let copy = try PropertyListDecoder().decode(PfanneSettings.self, from: PropertyListEncoder().encode(settings))
+        #expect(copy == settings && copy.metal.vSync == .half)
+        settings.changeSettings(of: "game.exe") { $0.vSync = nil }
+        #expect(settings.programs.isEmpty)
+        for (engine, can) in [("schnitzel-engine-26.3.0-14", false), ("schnitzel-engine-26.3.0-15", true)] {
+            settings.pins.engine = engine
+            #expect(settings.canHalveVSync == can)
+        }
+    }
+
     @Test func variablesTheWholePfanneNeedsAreRefused() {
         for name in ["WINEPREFIX", "winemsync", "DYLD_LIBRARY_PATH", "SCHNITZEL_ENV_1", "CX_ROOT", "PATH", "1A", "A B", "", "Ä"] {
             #expect(!ProgramEnvironment.isAllowed(name), "\(name)")

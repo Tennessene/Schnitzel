@@ -161,7 +161,13 @@ struct ProgramPage: View {
             SettingRow(title: "Own DLSS, VSync and Metal HUD", note: "Steam starts this game, and that needs a newer engine (26.3.0-14).") {}
         } else {
             if settings.pins.d3dMetal != nil { ownSwitch("DLSS", \.dlss, pfannes: settings.metal.dlssEnabled, file) }
-            ownSwitch("Force VSync", \.forceVSync, pfannes: settings.metal.forceVSync, file)
+            let own = settings.ownSettings(of: file).vSync
+            SettingRow(title: "Force VSync", note: own == .half ? "An even 30 frames per second on a 60 Hz display. Meant for games that can't hold the full rate." : nil) {
+                PopUp(title: "Force VSync", selection: Binding(
+                    get: { own }, set: { value in model.update(pfanne) { $0.changeSettings(of: file) { $0.vSync = value } } }
+                ), options: [(nil, "As in the \(SchnitzelInfo.pfanneSingular) (\(settings.metal.vSync.pretty().lowercased()))")]
+                    + ForcedVSync.offered(in: settings, chosen: own).map { ($0, $0.pretty()) })
+            }
             ownSwitch("Metal HUD", \.metalHud, pfannes: settings.metal.metalHud, file)
             let names = settings.ownSettings(of: file).environment?.keys.sorted() ?? []
             SettingRow(title: "Environment variables", note: names.isEmpty ? nil : names.joined(separator: ", ")) {
@@ -195,6 +201,13 @@ struct ProgramPage: View {
     private var lastStarted: String {
         guard let date = program.lastStarted else { return "Not started yet" }
         return "Last started \(date.formatted(.relative(presentation: .named)))"
+    }
+}
+
+extension ForcedVSync {
+    /// Half only where the engine can do it, or where it's already chosen.
+    static func offered(in settings: PfanneSettings, chosen: ForcedVSync? = nil) -> [ForcedVSync] {
+        allCases.filter { $0 != .half || settings.canHalveVSync || settings.metal.vSync == .half || chosen == .half }
     }
 }
 

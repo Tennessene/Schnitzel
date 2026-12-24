@@ -84,7 +84,7 @@ public struct CompatibilityReport: Sendable, Equatable {
             settings: Recipe.Settings(
                 windowsVersion: settings.wine.windowsVersion, graphics: settings.graphics.layer,
                 sync: settings.wine.enhancedSync, highResolutionMode: settings.wine.highResolutionMode,
-                dlss: settings.metal.dlssEnabled, forceVSync: settings.metal.forceVSync, programs: programs),
+                dlss: settings.metal.dlssEnabled, forceVSync: settings.metal.forceVSync, halfVSync: settings.metal.vSync == .half ? true : nil, programs: programs),
             installs: known?.installs.filter { book.recipe($0) != nil } ?? launchers.filter { book.recipe($0) != nil },
             installer: nil, dependencies: Self.extras(in: pfanne),
             steps: steps + Self.lines(answers.steps), notes: (known?.notes ?? []) + Self.lines(answers.notes),
