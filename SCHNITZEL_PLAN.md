@@ -71,12 +71,12 @@ Comments in the code and in `engines/` name sections of the old, long plan. "Own
 - **Engine:** 26.3.0-13 (patches 0001 to 0020) is published since December 24, 2026, on Anston's word after its checks passed on his Mac; his own test of it is still open.
 - **Runs:** Steam, the Rockstar Games Launcher, GTA V Legacy (D3DMetal), TrackMania Nations Forever (WineD3D or LegacyMetal, with Faster math), the Unreal Tournament demo (LegacyMetal).
 - **DXMT v0.81** is recommended: small DirectX 10 and 11 programs draw right, 32-bit and 64-bit. **No real game has been tried with it.**
-- **The app itself isn't released yet;** 0.1.0 is a draft on GitHub.
+- **The app:** 0.1.0 is public on GitHub since December 24, 2026, as a test version (pre-release), signed ad hoc, so macOS blocks it at first. New versions come from `scripts/package-app.sh`, with the number in `VERSION`; the app doesn't update itself.
 
 ## Next
 
 1. **Anston's test of 26.3.0-13:** TrackMania with LegacyMetal and Faster math, GTA V, and if he has them a DirectX 10 or 11 game and a second old 32-bit game.
-2. **App release 0.1.0 on GitHub:** the draft is there (a test version, signed ad hoc, so macOS blocks it at first). Before publishing: Anston looks at it, and its branch goes into `main`.
+2. **Reports about 0.1.0** from other people, as they come in.
 3. **GTA V:** its small stutters are still there with -12. First test: a lower resolution, because the graphics chip needed 13 to 14 of 16.7 ms per frame. Also DXMT v0.81, for the white picture.
 4. **Launchers drawn by the graphics chip,** as on a Windows PC, done properly and not by workarounds (Anston, December 24, 2026): our own DXMT build with the two missing parts, and a Wine patch for Steam's window ([ideas.md](docs/ideas.md#launchers-drawn-by-the-graphics-chip)).
 5. **Then, from the ideas list** (Anston, December 24, 2026): a per-game launch shim for environment variables, compatibility reports, importing Sikarugir wrappers and CrossOver bottles, and GTA V's "VSync Half" with D3DMetal ([ideas.md](docs/ideas.md#smaller-ideas)).
