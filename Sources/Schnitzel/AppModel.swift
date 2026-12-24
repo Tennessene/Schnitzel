@@ -1008,6 +1008,17 @@ final class AppModel {
         return program.executable.flatMap { gameGraphics[$0] }?.couldUse(dlls) ?? true
     }
 
+    /// Whether to offer faster x87 for a program: a 32-bit one, and an engine that can do it.
+    func offersFastMath(for program: InstalledProgram, in pfanne: Pfanne) -> Bool {
+        guard let file = program.executable else { return false }
+        if pfanne.settings.hasFastMath(file.lastPathComponent) { return true }
+        return gameGraphics[file]?.is32Bit == true && engineHasFastMath(pfanne)
+    }
+
+    func engineHasFastMath(_ pfanne: Pfanne) -> Bool {
+        installed(.engine).first { $0.version == pfanne.settings.pins.engine }?.hasFastMath == true
+    }
+
     /// Sets a program's graphics. The first one that gets LegacyMetal also gives the Pfanne its
     /// version, the newest.
     func setGraphicsChoice(_ choice: ProgramGraphics?, for file: String, in pfanne: Pfanne) {

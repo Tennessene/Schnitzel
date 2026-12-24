@@ -119,6 +119,11 @@ public struct InstalledComponent: Equatable, Hashable, Sendable, Identifiable {
         kind == .engine && RuntimeLibraries.engineIncludesLibraries(root: root)
     }
 
+    /// Engines only: whether it can speed up x87 (`ProgramSettings.fastMath`): it brings x87sidecar.
+    public var hasFastMath: Bool {
+        kind == .engine && FileManager.default.isExecutableFile(atPath: root.appending(path: WineRuntime.x87Sidecar).path)
+    }
+
     public static func == (lhs: InstalledComponent, rhs: InstalledComponent) -> Bool { lhs.id == rhs.id && lhs.manifest == rhs.manifest }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }

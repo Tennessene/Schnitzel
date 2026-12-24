@@ -50,17 +50,21 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
     /// Run the program with LegacyMetal's DLLs (DirectDraw for now) in place of Wine's own. By file
     /// name only. Which version is pinned in the Pfanne; see `WineRuntime.legacyMetalEnvironment`.
     public var usesLegacyMetal: Bool?
+    /// Calculate the old floating point of 32-bit programs (x87) fast. Rosetta does it in software; how
+    /// it gets faster is the engine's business (`WineRuntime.fastMathEnvironment`). By file name only.
+    public var fastMath: Bool?
     /// Why the program needs this, for logs and the interface.
     public var reason: String?
 
     public init(commandLineAppend: String? = nil, usesWineGraphics: Bool? = nil, pathEnding: String? = nil,
-                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, reason: String? = nil) {
+                avoidsDXVK: Bool? = nil, usesDXVK: Bool? = nil, usesLegacyMetal: Bool? = nil, fastMath: Bool? = nil, reason: String? = nil) {
         self.commandLineAppend = commandLineAppend
         self.usesWineGraphics = usesWineGraphics
         self.pathEnding = pathEnding
         self.avoidsDXVK = avoidsDXVK
         self.usesDXVK = usesDXVK
         self.usesLegacyMetal = usesLegacyMetal
+        self.fastMath = fastMath
         self.reason = reason
     }
 
@@ -72,6 +76,7 @@ public struct ProgramSettings: Codable, Equatable, Sendable {
                         avoidsDXVK: avoidsDXVK ?? other?.avoidsDXVK,
                         usesDXVK: usesDXVK ?? other?.usesDXVK,
                         usesLegacyMetal: usesLegacyMetal ?? other?.usesLegacyMetal,
+                        fastMath: fastMath ?? other?.fastMath,
                         reason: reason ?? other?.reason)
     }
 
@@ -143,6 +148,11 @@ public enum ProgramDefaults {
     /// The programs that use LegacyMetal, as Wine reads them from its variable.
     public static func legacyMetalList(_ programs: [String: ProgramSettings]) -> String {
         programs.keys.sorted().filter { programs[$0]?.usesLegacyMetal == true && isListable($0) }.joined(separator: ";")
+    }
+
+    /// The programs with `fastMath`, as Wine patch 0020 reads them.
+    public static func fastMathList(_ programs: [String: ProgramSettings]) -> String {
+        programs.keys.sorted().filter { programs[$0]?.fastMath == true && isListable($0) }.joined(separator: ";")
     }
 
     private static func isListable(_ entry: String) -> Bool {

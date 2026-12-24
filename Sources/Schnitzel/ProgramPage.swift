@@ -35,6 +35,7 @@ struct ProgramPage: View {
                 if !program.isLauncher, let executable = program.executable {
                     PageSection(title: program.isSteamGame ? "This game" : "This program") {
                         graphicsRow(executable.lastPathComponent)
+                        if model.offersFastMath(for: program, in: pfanne) { fastMathRow(executable.lastPathComponent) }
                     }
                 }
                 PageSection(title: "From its \(SchnitzelInfo.pfanneSingular)") {
@@ -103,6 +104,18 @@ struct ProgramPage: View {
                           + (offersLegacyMetal ? [(.legacyMetal, "LegacyMetal")] : []))
                     .help("Auto uses DXVK for a \(kind) that needs DirectX 10, and otherwise what its \(SchnitzelInfo.pfanneSingular) uses.")
             }
+        }
+    }
+
+    /// Faster x87 for old 32-bit games. The page doesn't say how; that depends on the engine.
+    private func fastMathRow(_ file: String) -> some View {
+        SettingRow(title: "Faster math", note: model.engineHasFastMath(pfanne)
+                   ? "Can help old games that lag or crackle. Experimental: turn it off if the game misbehaves."
+                   : "This \(SchnitzelInfo.pfanneSingular)'s engine can't do this. Pick a newer one under Versions.") {
+            Toggle("Faster math", isOn: Binding(
+                get: { pfanne.settings.hasFastMath(file) },
+                set: { isOn in model.update(pfanne) { $0.setFastMath(isOn, for: file) } }
+            )).toggleStyle(DesignSwitch())
         }
     }
 

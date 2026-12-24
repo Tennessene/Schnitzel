@@ -105,6 +105,19 @@ extension PfanneSettings {
         if choice == nil, detectedDXVK[key] == nil { detectedDXVK[key] = false }
     }
 
+    /// Whether faster x87 is on for a program.
+    public func hasFastMath(_ program: String) -> Bool {
+        effectivePrograms[ProgramSettings.key(for: program)]?.fastMath == true
+    }
+
+    public mutating func setFastMath(_ isOn: Bool, for program: String) {
+        let key = ProgramSettings.key(for: program)
+        let name = programs.keys.first { ProgramSettings.key(for: $0) == key } ?? key
+        var settings = programs[name] ?? ProgramSettings()
+        settings.fastMath = isOn ? true : nil
+        programs[name] = settings == ProgramSettings() ? nil : settings
+    }
+
     /// Whether the program draws with LegacyMetal: it was chosen, and the Pfanne has a version of it.
     public func drawsWithLegacyMetal(_ program: String) -> Bool {
         graphicsChoice(for: program) == .legacyMetal && pins.legacyMetal != nil

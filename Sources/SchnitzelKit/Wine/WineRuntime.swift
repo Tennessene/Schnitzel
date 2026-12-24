@@ -102,6 +102,7 @@ public struct WineRuntime: Sendable {
         env.merge(graphicsEnvironment) { $1 }
         env.merge(wineGraphicsEnvironment) { $1 }
         env.merge(legacyMetalEnvironment()) { $1 }
+        env.merge(fastMathEnvironment) { $1 }
         env.merge(gstreamerEnvironment) { $1 }
         pfanne.settings.environmentVariables(wineEnv: &env)
         env.merge(extra) { $1 }
@@ -162,6 +163,19 @@ public struct WineRuntime: Sendable {
         let isLaunched = launched.map { effective[ProgramSettings.key(for: $0)]?.usesLegacyMetal == true } ?? false
         guard isLaunched || wineGraphicsEnvironment.isEmpty else { return [:] }
         return ["SCHNITZEL_WINE_GRAPHICS_DLLPATH": folder, "SCHNITZEL_WINE_GRAPHICS_PROGRAMS": programs]
+    }
+
+    /// Where an engine keeps x87sidecar (https://github.com/athei/x87sidecar).
+    static let x87Sidecar = "bin/x87sidecar"
+
+    /// Read by Wine patch 0020, which starts these 32-bit programs through x87sidecar: it replaces
+    /// Rosetta's slow translation of x87 while they run. An engine without Rosetta would turn on
+    /// its emulator's own setting here instead. Empty for engines that have neither.
+    var fastMathEnvironment: [String: String] {
+        let programs = ProgramDefaults.fastMathList(pfanne.settings.effectivePrograms)
+        let sidecar = engineRoot.appending(path: Self.x87Sidecar)
+        guard !programs.isEmpty, FileManager.default.isExecutableFile(atPath: sidecar.path) else { return [:] }
+        return ["SCHNITZEL_FAST_X87": sidecar.path, "SCHNITZEL_FAST_X87_PROGRAMS": programs]
     }
 
     /// For engines with GStreamer (game videos): its plugin list, which GStreamer rebuilds when
