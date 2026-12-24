@@ -362,6 +362,19 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - Tested by Anston in the app (build 362, same day): all good.
 - Presets can't set the variables that `ProgramEnvironment.isAllowed` refuses; `RecipeBook.problems` checks it.
 
+### Importing bottles and wrappers (December 24, 2026)
+
+**Import…** in the New Pfanne sheet and in the File menu makes a Pfanne from a copy of a CrossOver bottle or a Sikarugir (Kegworks, Wineskin) wrapper (`ImportSource`, `PrefixImport`, `ImportSheet`; `schnitzel-cli import FOLDER NAME --engine VERSION`). The original is only read, and nothing of the other app (engine, graphics, launcher) is taken along.
+- **Where things are:** a bottle is a prefix with `cxbottle.conf` in `~/Library/Application Support/CrossOver/Bottles`; a wrapper has its prefix in `Contents/SharedSupport/prefix` and its settings in `Info.plist` (names from Sikarugir's open source Configure: `Program Name and Path`, `Program Flags`, `WINEMSYNC`, `WINEESYNC`, `DXVK`, `DXMT`).
+- **Copied:** `drive_c` (an APFS clone on the same disk; elsewhere the free space is checked first), the registry files, `winetricks.log`, the drive letters. `.update-timestamp` stays behind and `wineboot --init --update` runs, so our engine brings the copy up to date.
+- **Links:** one that leads into the original gets the same place in the copy, or a program could change the original through it.
+- **User name:** our engine's is `schnitzel`, CrossOver's `crossover`. The user's folder with the savegames is renamed, and the old name stays as a link.
+- **Taken over:** Windows version, MSync or ESync, High Resolution Mode, a wrapper's program with its options. **Graphics becomes Auto,** whatever it was; old overrides for the DirectX DLLs, Winetricks' starred ones too, leave the copied registry, because they'd win over Schnitzel's.
+- **Refused:** 32-bit prefixes (`#arch=win32`), and anything a Wine server runs in, seen by its lock in `/tmp/.wine-<user>`.
+- **Tried with a real bottle** (December 24, 2026): Anston's CrossOver bottle "GTA V" (125 GB, 17,331 files) into a throwaway data folder, engine 26.3.0-14, D3DMetal 3.0. Copied in 1 s with about 6 MB of extra space, brought up to date in 31 s, nothing started by itself (Steam is set to open at login). 64-bit and 32-bit test programs run and see the renamed user folder, a Direct3D 11 program draws with D3DMetal, and Schnitzel lists GTA V, the Rockstar Games Launcher and Steam. The bottle was the same before and after (every size, date and link).
+- **In the app** (build 368, same day): Anston says all good.
+- **Not tried here:** a real Sikarugir wrapper (there's none on his Mac), and starting an imported Steam, launcher or game; that would use his accounts.
+
 ### Building with the Command Line Tools 27 (December 21, 2026)
 
 macOS updated them to 27.3 on December 18, and the app stopped compiling: in the 27 SDK SwiftUI's `@State` is a macro, and its plugin only comes with full Xcode. `scripts/sdk.sh` makes `test.sh` and `build-app.sh` use the macOS 26.5 SDK that the tools still bring, the one the app was built with before, so its look stays the same. Plain `swift build` needs `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk`. When Apple drops that SDK, building needs Xcode selected, and the app's look has to be checked with the new one.

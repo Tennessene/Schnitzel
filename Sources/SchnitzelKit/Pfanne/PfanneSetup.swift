@@ -50,7 +50,13 @@ public struct PfanneSetup: Sendable {
         try await initializePrefix(for: pfanne)
     }
 
-    private func initializePrefix(for pfanne: Pfanne) async throws {
+    /// Brings a prefix copied from another Wine (`PrefixImport`) up to date with the Pfanne's engine and
+    /// applies its settings.
+    public func adoptPrefix(for pfanne: Pfanne) async throws {
+        try await initializePrefix(for: pfanne, update: true)
+    }
+
+    private func initializePrefix(for pfanne: Pfanne, update: Bool = false) async throws {
         guard Rosetta.canRunWine else { throw WineError.rosettaMissing }
         let runtime = try WineRuntime.prepare(for: pfanne, store: store)
         try FileManager.default.createDirectory(at: pfanne.prefixURL, withIntermediateDirectories: true)
@@ -58,7 +64,7 @@ public struct PfanneSetup: Sendable {
         // Skip the Mono and Gecko install prompts (winebootEnvironment).
         var failure: WineError?
         do {
-            try await Wine.runWine(["wineboot", "--init"], runtime: runtime, logName: "wineboot",
+            try await Wine.runWine(["wineboot", "--init"] + (update ? ["--update"] : []), runtime: runtime, logName: "wineboot",
                                    environment: Self.winebootEnvironment, timeout: Self.winebootTimeout)
             try await Wine.waitForExit(runtime: runtime)
         } catch let error as WineError {

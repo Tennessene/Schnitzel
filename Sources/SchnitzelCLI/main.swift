@@ -31,6 +31,8 @@ let usage = """
       import-d3dmetal FOLDER             import D3DMetal from a Game Porting Toolkit folder, as Components does
       import-legacymetal FOLDER          import a LegacyMetal build (its repository after "make component", or build/component)
       create NAME --engine VERSION       new Pfanne with the app's default components, then its Windows environment
+      import FOLDER NAME --engine VERSION
+                                         new Pfanne from a copy of a CrossOver bottle or a Sikarugir wrapper, as the app does
       run NAME FILE [ARGS...]            run a Windows program as the app does; waits until it exits
       run [--winedebug CHANNELS] [--env KEY=VALUE]... NAME FILE [ARGS...]
                                          the same with WINEDEBUG or other variables changed (for diagnosis only;
@@ -114,6 +116,24 @@ func run(_ arguments: [String]) async throws -> Int32 {
         }
         print("created \(pfanne.name) at \(pfanne.url.path)")
         print("pins: engine \(pfanne.settings.pins.engine ?? "-"), DXMT \(pfanne.settings.pins.dxmt ?? "-"), DXVK \(pfanne.settings.pins.dxvk ?? "-"), D3DMetal \(pfanne.settings.pins.d3dMetal ?? "-")")
+
+    case ("import", 4...) where rest[2] == "--engine":
+        guard let source = ImportSource.inspect(URL(filePath: rest[0])) else { throw Failure(description: "\(rest[0]) is neither a CrossOver bottle nor a Sikarugir wrapper") }
+        let found = try source.settings()
+        var pfanne = try pfanneStore.create(name: rest[1], engine: rest[3])
+        do {
+            pfanne.settings.pins = componentStore.defaultPins(engine: rest[3])
+            PrefixImport.apply(found, name: source.name, to: &pfanne.settings)
+            try pfanne.save()
+            try PrefixImport.copy(source, to: pfanne.prefixURL)
+            try await PfanneSetup(store: componentStore).adoptPrefix(for: pfanne)
+        } catch {
+            if let runtime = try? WineRuntime.prepare(for: pfanne, store: componentStore) { try? await Wine.kill(runtime: runtime) }
+            try? FileManager.default.removeItem(at: pfanne.url)
+            throw error
+        }
+        print("imported \(source.name) as \(pfanne.name) at \(pfanne.url.path)")
+        for note in found.notes { print("note: \(note)") }
 
     case ("run", 2...):
         var rest = rest

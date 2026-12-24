@@ -62,6 +62,7 @@ struct ContentView: View {
         .navigationTitle(SchnitzelInfo.appName)
         .focusedSceneValue(\.showingNewPfanne, $showingNewPfanne)
         .background { Color.clear.sheet(isPresented: $showingNewPfanne) { NewPfanneSheet() } }
+        .background { Color.clear.sheet(isPresented: Binding(get: { model.showsImport }, set: { model.showsImport = $0 })) { ImportSheet() } }
         .background {
             Color.clear.sheet(isPresented: Binding(get: { model.asksAboutD3DMetal }, set: { _ in })) {
                 D3DMetalLicenseSheet().interactiveDismissDisabled()
@@ -179,6 +180,17 @@ struct NewPfanneSheet: View {
             Text("Windows 10, \(model.installed(.d3dMetal).isEmpty ? "no D3DMetal yet" : "D3DMetal") and the default versions of the other components. You can change all of this later.")
                 .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         } buttons: {
+            Button("Import…") {
+                let model = model
+                dismiss()
+                // Two sheets of one window can't change places at once.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    model.showsImport = true
+                }
+            }
+            .buttonStyle(.pill)
+            .help("Make a \(SchnitzelInfo.pfanneSingular) from a CrossOver bottle or a Sikarugir wrapper")
             Button("Cancel") { dismiss() }.buttonStyle(.pill).keyboardShortcut(.cancelAction)
             Button("Create") {
                 guard let engine else { return }
