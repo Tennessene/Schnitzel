@@ -372,7 +372,8 @@ DLSS, Force VSync, Metal HUD and any other variable can be set for one program o
 - **Taken over:** Windows version, MSync or ESync, High Resolution Mode, a wrapper's program with its options. **Graphics becomes Auto,** whatever it was; old overrides for the DirectX DLLs, Winetricks' starred ones too, leave the copied registry, because they'd win over Schnitzel's.
 - **Refused:** 32-bit prefixes (`#arch=win32`), and anything a Wine server runs in, seen by its lock in `/tmp/.wine-<user>`.
 - **Tried with a real bottle** (December 24, 2026): Anston's CrossOver bottle "GTA V" (125 GB, 17,331 files) into a throwaway data folder, engine 26.3.0-14, D3DMetal 3.0. Copied in 1 s with about 6 MB of extra space, brought up to date in 31 s, nothing started by itself (Steam is set to open at login). 64-bit and 32-bit test programs run and see the renamed user folder, a Direct3D 11 program draws with D3DMetal, and Schnitzel lists GTA V, the Rockstar Games Launcher and Steam. The bottle was the same before and after (every size, date and link).
-- **Not tried yet:** a real Sikarugir wrapper (there's none on his Mac), and starting an imported Steam, launcher or game; that would use his accounts.
+- **In the app** (build 368, same day): Anston says all good.
+- **Not tried here:** a real Sikarugir wrapper (there's none on his Mac), and starting an imported Steam, launcher or game; that would use his accounts.
 
 ### Building with the Command Line Tools 27 (December 21, 2026)
 
