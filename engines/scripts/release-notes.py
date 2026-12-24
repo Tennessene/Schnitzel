@@ -36,6 +36,8 @@ def main():
     w("- Wine with CodeWeavers' changes: **MSync** (turned on with `WINEMSYNC=1`, which Schnitzel sets for "
       "the default Sync setting), the **Mac driver hooks D3DMetal uses**, and CodeWeavers' Mac fixes.")
     w("- **32-bit and 64-bit** Windows programs (WoW64). x86_64 only: on Apple Silicon it runs under Rosetta 2.")
+    w("- **Faster math for old 32-bit games:** [x87sidecar](https://github.com/athei/x87sidecar) (MIT) replaces "
+      "Rosetta's slow x87 calculations while such a game runs. Schnitzel turns it on; every game's page can turn it off.")
     w("- Its own runtime libraries: FreeType, GnuTLS (CodeWeavers' copy), GMP, SDL2, libinotify and "
       "MoltenVK (CodeWeavers' copy). Pfannen using it don't need the separate runtime-libraries component.")
     w("- **GStreamer** for game videos: GLib 2.78.0 and GStreamer 1.24.4 with the same plugins CrossOver ships "

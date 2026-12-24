@@ -89,6 +89,7 @@ Schnitzel builds on the work of these projects and people:
 - [Wine](https://www.winehq.org), which does the actual work of running Windows programs.
 - [CodeWeavers](https://www.codeweavers.com), whose open-source Wine, DXVK, MoltenVK and vkd3d changes Schnitzel's own engine is built from. They also sponsor and write much of Wine. CrossOver is their trademark.
 - [Alloy](https://github.com/FlakeIdea/alloy) by Flake, a Mac app for Windows games. Ten of its fixes for Wine are in Schnitzel's engine; each patch says so.
+- [x87sidecar](https://github.com/athei/x87sidecar), which speeds up the math of old 32-bit games under Rosetta.
 - [Gcenx](https://github.com/Gcenx), who maintains the Wine builds for macOS, DXVK-macOS and much more.
 
 Schnitzel is not affiliated with or endorsed by any of these projects.

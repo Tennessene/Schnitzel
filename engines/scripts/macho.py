@@ -8,7 +8,8 @@
 # Usage:
 #   macho.py list  PACKAGE   print every Mach-O file (relative paths)
 #   macho.py fix   PACKAGE   rewrite links into the package, drop build-path rpaths, re-sign
-#   macho.py check PACKAGE   every link resolves inside PACKAGE or to the system; x86_64 only
+#   macho.py check PACKAGE   every link resolves inside PACKAGE or to the system; x86_64 only,
+#                            except the tools in ARM64_TOOLS
 #
 # "Inside the package" means a file the link points to through @loader_path, @rpath (with
 # the file's own LC_RPATHs) or @executable_path (bin/wine or the second-stage loader). A
@@ -23,6 +24,8 @@ import sys
 MACHO_MAGICS = {0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE, 0xCAFEBABE, 0xBEBAFECA}
 SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 EXECUTABLES = ("bin/wine", "lib/wine/x86_64-unix/wine")
+# Works on Rosetta itself, so it has to be ARM code (build-x87sidecar.sh).
+ARM64_TOOLS = ("bin/x87sidecar",)
 
 
 def macho_files(root):
@@ -152,8 +155,9 @@ def check(root):
     for path in files:
         rel = os.path.relpath(path, root)
         archs = run("lipo", "-archs", path).split()
-        if archs != ["x86_64"]:
-            print(f"error: {rel} is built for {' '.join(archs)}, not x86_64 only", file=sys.stderr)
+        expected = "arm64" if rel in ARM64_TOOLS else "x86_64"
+        if archs != [expected]:
+            print(f"error: {rel} is built for {' '.join(archs)}, not {expected} only", file=sys.stderr)
             failed = True
         for link in dependencies(path):
             if link.startswith(SYSTEM_PREFIXES):

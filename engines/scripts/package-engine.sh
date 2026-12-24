@@ -5,13 +5,14 @@
 # This file is part of Schnitzel, licensed under the GNU General Public License v3.0 or later.
 #
 # Usage: engines/scripts/package-engine.sh INPUTS_DIR OUTPUT_DIR VERSION
-#   Needs OUTPUT_DIR/wine (build-wine.sh), OUTPUT_DIR/deps and OUTPUT_DIR/moltenvk.
+#   Needs OUTPUT_DIR/wine (build-wine.sh), OUTPUT_DIR/deps, OUTPUT_DIR/moltenvk and
+#   OUTPUT_DIR/x87sidecar (build-x87sidecar.sh).
 #   VERSION is <CrossOver version>-<build>, for example 26.3.0-1.
 #   Writes OUTPUT_DIR/dist/schnitzel-engine-VERSION.tar.xz and its .sha256 file.
 #
 # Layout of the archive (one top folder, named like the archive):
 #   bin/              wine, wineserver and Wine's own programs (no developer tools), and
-#                     cabextract for Winetricks, as CrossOver ships it
+#                     cabextract for Winetricks, as CrossOver ships it, and x87sidecar
 #   lib/              FreeType, GnuTLS, GMP, SDL2, libinotify and MoltenVK
 #   lib/wine/         Wine's unix and Windows-side modules (no import libraries)
 #   share/wine/       wine.inf, NLS files and fonts
@@ -35,7 +36,8 @@ wine="$output/wine"
 deps="$output/deps"
 moltenvk="$output/moltenvk"
 gstreamer="$output/gstreamer"
-for folder in "$wine/bin" "$wine/lib/wine" "$deps/lib" "$moltenvk/lib" "$gstreamer/lib/gstreamer-1.0"; do
+x87sidecar="$output/x87sidecar"
+for folder in "$wine/bin" "$wine/lib/wine" "$deps/lib" "$moltenvk/lib" "$gstreamer/lib/gstreamer-1.0" "$x87sidecar/bin"; do
     [[ -d "$folder" ]] || { echo "error: $folder is missing; build first" >&2; exit 1; }
 done
 stage="$output/package/$name"
@@ -61,6 +63,7 @@ done
 find "$stage/lib/wine" -name '*.a' -delete
 
 cp -a "$deps/bin/cabextract" "$stage/bin/cabextract"
+cp -a "$x87sidecar/bin/x87sidecar" "$stage/bin/x87sidecar"
 
 step "Copy the libraries"
 # Only the shared libraries; headers, static archives and pkg-config files stay behind.
@@ -84,6 +87,7 @@ cp "$wine/COPYING.vkd3d" "$licenses/vkd3d-COPYING"
 cp "$deps/licenses/"* "$licenses/"
 cp "$moltenvk/licenses/"* "$licenses/"
 cp "$gstreamer/licenses/"* "$licenses/"
+cp "$x87sidecar/licenses/"* "$licenses/"
 # Wine's Windows-side modules are built with MinGW-w64 GCC and contain parts of its runtime
 # (libgcc, under the GCC Runtime Library Exception; MinGW-w64 runtime pieces).
 toolchain="$output/mingw-gcc-x86_64"
@@ -147,11 +151,12 @@ info = {
             + ", MinGW-w64 " + next(i["version"] for i in inputs if i["id"] == "mingw-w64"),
         "deploymentTarget": os.environ.get("MACOSX_DEPLOYMENT_TARGET"),
     },
-    "architecture": "x86_64 (runs under Rosetta 2 on Apple Silicon); WoW64: 32-bit and 64-bit Windows programs",
+    "architecture": "x86_64 (runs under Rosetta 2 on Apple Silicon; bin/x87sidecar is arm64); WoW64: 32-bit and 64-bit Windows programs",
     "features": {
         "msync": "compiled in; turned on with WINEMSYNC=1 for every Wine process and wineserver",
         "d3dmetalHooks": "Wine's side only; Apple's D3DMetal is never included",
         "gstreamer": "GLib 2.78.0 and GStreamer 1.24.4 with CrossOver's plugin set (lib/gstreamer-1.0)",
+        "x87": "faster x87 for the 32-bit programs in SCHNITZEL_FAST_X87_PROGRAMS (patch 0020, x87sidecar)",
         "vkd3d": "CodeWeavers' snapshot as libvkd3d-*.dll in lib/wine/<arch>-windows, linked by wined3d",
     },
     "configure": configure_args,

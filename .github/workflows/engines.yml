@@ -701,6 +701,9 @@ jobs:
           path: engines/build/mingw-gcc-x86_64
           key: engine-${{ needs.config.outputs.toolchain-key }}-x86_64-${{ needs.config.outputs.build-runner }}
           fail-on-cache-miss: true
+      # Under a minute, so it isn't cached.
+      - name: Build x87sidecar
+        run: ${{ needs.config.outputs.run }} engines/scripts/build-x87sidecar.sh engines/.cache/inputs engines/build
       - name: Package, then check the package
         run: ${{ needs.config.outputs.run }} engines/scripts/package-engine.sh engines/.cache/inputs engines/build "${{ steps.version.outputs.version }}"
       - name: Restore the built DXVK
